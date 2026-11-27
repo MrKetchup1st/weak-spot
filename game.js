@@ -15,6 +15,7 @@
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  const BUILD = "20261127h";
 
   const C = {
     text: "#e8f3ff",
@@ -269,7 +270,7 @@
   }
 
   const pPool = makePool(
-    new THREE.SphereGeometry(0.17, 6, 4),
+    new THREE.SphereGeometry(0.24, 6, 4),
     new THREE.MeshBasicMaterial({ color: 0xbfe9ff }),
     80
   );
@@ -278,6 +279,20 @@
     new THREE.MeshBasicMaterial({ color: 0xff5a5a }),
     50
   );
+
+  const muzzleMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.34, 6, 4),
+    new THREE.MeshBasicMaterial({
+      color: 0xfff2a0,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  muzzleMesh.visible = false;
+  scene.add(muzzleMesh);
+  let muzzleTimer = 0;
 
   // ---------------------------------------------------------------------------
   // State
@@ -351,7 +366,7 @@
   }
 
   const SFX = {
-    shoot: [520, 0.04, "square", 0.016, -260],
+    shoot: [520, 0.04, "square", 0.03, -260],
     kill: [190, 0.14, "sawtooth", 0.05, -120],
     body: [95, 0.05, "square", 0.028, -35],
     dash: [300, 0.09, "triangle", 0.026, 260],
@@ -440,7 +455,6 @@
   function toMouse(e) {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
-    if (typeof e.buttons === "number" && (e.buttons & 1) === 0) mouseDown = false;
   }
 
   window.addEventListener("resize", refreshRect);
@@ -499,6 +513,10 @@
   });
 
   window.addEventListener("mouseup", () => {
+    mouseDown = false;
+  });
+
+  document.addEventListener("mouseleave", () => {
     mouseDown = false;
   });
 
@@ -609,6 +627,8 @@
     ebullets.length = 0;
     markers.length = 0;
     particles.length = 0;
+    muzzleTimer = 0;
+    muzzleMesh.visible = false;
 
     player.x = 0;
     player.z = 0;
@@ -780,6 +800,14 @@
 
     m.visible = true;
     m.position.set(mx, BULLET_Y, mz);
+
+    muzzleMesh.position.set(
+      player.x + player.aimX * 1.05,
+      0.95,
+      player.z + player.aimZ * 1.05
+    );
+    muzzleMesh.visible = true;
+    muzzleTimer = 0.06;
 
     pbullets.push({
       x: mx,
@@ -1190,6 +1218,10 @@
       }
       if (p.life <= 0) p.dead = true;
     }
+    if (muzzleTimer > 0) {
+      muzzleTimer -= dt;
+      if (muzzleTimer <= 0) muzzleMesh.visible = false;
+    }
     compact(particles);
   }
 
@@ -1272,6 +1304,12 @@
     octx.fillStyle = player.dashCool > 0 ? "#46566c" : "#6fd0ff";
     octx.font = "12px " + FONT;
     octx.fillText(player.dashCool > 0 ? "DASH RECHARGING" : "DASH [SPACE]", 18, H - 52);
+
+    octx.textAlign = "right";
+    octx.fillStyle = "#3a4759";
+    octx.font = "10px " + FONT;
+    octx.fillText("v" + BUILD, W - 18, H - 16);
+    octx.textAlign = "left";
   }
 
   function drawTitle() {
@@ -1309,6 +1347,10 @@
     octx.fillStyle = C.dim;
     octx.font = "12px " + FONT;
     octx.fillText("BEST " + best, W / 2, 496);
+
+    octx.fillStyle = "#3a4759";
+    octx.font = "11px " + FONT;
+    octx.fillText("BUILD " + BUILD, W / 2, 520);
 
     octx.textAlign = "left";
   }
@@ -1471,16 +1513,17 @@
     }
 
     if (state === "playing" && !paused && player.overheated) {
+      const remain = Math.max(0, (player.heat - OVERHEAT_RESET) / OVERHEAT_COOL);
       const a = 0.55 + 0.45 * Math.sin(time * 12);
       octx.globalAlpha = a;
       octx.textAlign = "center";
       octx.fillStyle = C.alert;
-      octx.font = "bold 20px " + FONT;
+      octx.font = "bold 26px " + FONT;
       octx.fillText("OVERHEATED", W / 2, 132);
       octx.globalAlpha = 1;
       octx.fillStyle = C.dim;
-      octx.font = "12px " + FONT;
-      octx.fillText("gun cooling", W / 2, 152);
+      octx.font = "14px " + FONT;
+      octx.fillText("COOLING " + remain.toFixed(1) + "s", W / 2, 158);
       octx.textAlign = "left";
     }
 
