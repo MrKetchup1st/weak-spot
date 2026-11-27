@@ -475,17 +475,17 @@
     unlockAudio();
     if (e.button !== 0) return;
     toMouse(e);
-    if (paused && blurPaused) {
+    if (state === "playing" && paused) {
       paused = false;
       blurPaused = false;
     }
     if (state === "title" || state === "dead") {
       startGame();
+      mouseDown = true;
       return;
     }
     if (state === "playing") {
       refreshRect();
-      if (paused) return;
       mouseDown = true;
       updateAim();
       fireOnce();
