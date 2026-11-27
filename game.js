@@ -457,7 +457,10 @@
     } else if (e.code === "KeyR") {
       if (state === "playing" || state === "dead") startGame();
     } else if (e.code === "KeyP" || e.code === "Escape") {
-      if (state === "playing") paused = !paused;
+      if (state === "playing") {
+        paused = !paused;
+        if (paused) mouseDown = false;
+      }
     }
   });
 
@@ -469,19 +472,31 @@
     unlockAudio();
     if (e.button !== 0) return;
     toMouse(e);
+    if (state === "playing" && paused) paused = false;
     if (state === "title" || state === "dead") {
       startGame();
+      mouseDown = true;
       return;
     }
     if (state === "playing") {
       refreshRect();
       mouseDown = true;
+      updateAim();
+      fireOnce();
     }
   });
 
   window.addEventListener("pointermove", toMouse);
 
   window.addEventListener("pointerup", () => {
+    mouseDown = false;
+  });
+
+  window.addEventListener("mouseup", () => {
+    mouseDown = false;
+  });
+
+  document.addEventListener("mouseleave", () => {
     mouseDown = false;
   });
 
@@ -565,6 +580,7 @@
   function startGame() {
     state = "playing";
     paused = false;
+    mouseDown = false;
     wave = 1;
     score = 0;
     kills = 0;
@@ -764,6 +780,19 @@
       dead: false,
     });
     tone("shoot");
+  }
+
+  function fireOnce() {
+    if (state !== "playing" || paused || player.overheated || player.cool > 0) return false;
+    shoot();
+    player.cool = player.fireRate;
+    player.heat += HEAT_PER_SHOT;
+    if (player.heat >= 1) {
+      player.heat = 1;
+      player.overheated = true;
+      tone("overheat");
+    }
+    return true;
   }
 
   function burst(x, y, z, color, sMin, sMax, count) {
@@ -1007,16 +1036,7 @@
     player.z = clamp(player.z, -HALF_D + player.r, HALF_D - player.r);
 
     player.cool -= dt;
-    if (mouseDown && !player.overheated && player.cool <= 0) {
-      shoot();
-      player.cool = player.fireRate;
-      player.heat += HEAT_PER_SHOT;
-      if (player.heat >= 1) {
-        player.heat = 1;
-        player.overheated = true;
-        tone("overheat");
-      }
-    }
+    if (mouseDown) fireOnce();
     if (player.overheated) {
       player.heat -= OVERHEAT_COOL * dt;
       if (player.heat <= 0) player.heat = 0;
