@@ -26,12 +26,18 @@
   };
 
   const TYPES = {
-    grunt: { r: 1.1, speed: 4.5, weakR: 0.4, orbit: 1.65, orbitSpd: 1.8, color: "#6b5bd6", score: 100, spin: 0.8 },
-    runner: { r: 0.72, speed: 8.8, weakR: 0.3, orbit: 1.17, orbitSpd: 3.3, color: "#d94f74", score: 120, spin: 2.2 },
-    spitter: { r: 1.02, speed: 3.9, weakR: 0.36, orbit: 1.53, orbitSpd: 1.3, color: "#d99a3a", score: 150, spin: 0.5 },
-    brute: { r: 1.8, speed: 2.7, weakR: 0.52, orbit: 2.47, orbitSpd: 1.0, color: "#3fae9a", score: 220, spin: 0.35 },
-    charger: { r: 0.9, speed: 3.6, weakR: 0.33, orbit: 1.38, orbitSpd: 2.5, color: "#b44fd9", score: 160, spin: 0 },
+    grunt: { r: 1.1, speed: 4.5, weakR: 0.4, orbit: 1.65, orbitSpd: 1.8, color: "#6b5bd6", score: 100, spin: 0.8, hp: 6, barY: 2.05 },
+    runner: { r: 0.72, speed: 8.8, weakR: 0.3, orbit: 1.17, orbitSpd: 3.3, color: "#d94f74", score: 120, spin: 2.2, hp: 3, barY: 1.8 },
+    spitter: { r: 1.02, speed: 3.9, weakR: 0.36, orbit: 1.53, orbitSpd: 1.3, color: "#d99a3a", score: 150, spin: 0.5, hp: 6, barY: 2.05 },
+    brute: { r: 1.8, speed: 2.7, weakR: 0.52, orbit: 2.47, orbitSpd: 1.0, color: "#3fae9a", score: 220, spin: 0.35, hp: 24, barY: 2.6 },
+    charger: { r: 0.9, speed: 3.6, weakR: 0.33, orbit: 1.38, orbitSpd: 2.5, color: "#b44fd9", score: 160, spin: 0, hp: 5, barY: 1.75 },
   };
+
+  const BODY_DAMAGE = 1;
+  const HEAT_PER_SHOT = 0.075;
+  const HEAT_COOL = 0.5;
+  const OVERHEAT_COOL = 0.55;
+  const OVERHEAT_RESET = 0.35;
 
   // ---------------------------------------------------------------------------
   // DOM / three.js setup
@@ -139,6 +145,9 @@
   // ---------------------------------------------------------------------------
 
   const playerGroup = new THREE.Group();
+  const gunMat = new THREE.MeshLambertMaterial({ color: 0x9fb6c9, emissive: 0x000000 });
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0x2b8cff });
+  let coreMesh;
   {
     const ship = new THREE.Mesh(
       new THREE.ConeGeometry(0.72, 1.7, 6),
@@ -148,19 +157,13 @@
     ship.position.y = 0.95;
     playerGroup.add(ship);
 
-    const gun = new THREE.Mesh(
-      new THREE.BoxGeometry(0.16, 0.16, 0.95),
-      new THREE.MeshLambertMaterial({ color: 0x9fb6c9 })
-    );
+    const gun = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.95), gunMat);
     gun.position.set(0, 0.95, 0.55);
     playerGroup.add(gun);
 
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 8, 6),
-      new THREE.MeshBasicMaterial({ color: 0x2b8cff })
-    );
-    core.position.set(0, 1.5, 0.05);
-    playerGroup.add(core);
+    coreMesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), coreMat);
+    coreMesh.position.set(0, 1.5, 0.05);
+    playerGroup.add(coreMesh);
   }
   playerGroup.visible = false;
   scene.add(playerGroup);
@@ -301,6 +304,8 @@
     dashDx: 0,
     dashDz: 0,
     invuln: 0,
+    heat: 0,
+    overheated: false,
     alive: false,
   };
 
@@ -347,11 +352,13 @@
   const SFX = {
     shoot: [520, 0.04, "square", 0.016, -260],
     kill: [190, 0.14, "sawtooth", 0.05, -120],
-    deflect: [1100, 0.035, "square", 0.012, -500],
+    body: [95, 0.05, "square", 0.028, -35],
     dash: [300, 0.09, "triangle", 0.026, 260],
     espit: [260, 0.08, "sawtooth", 0.028, -120],
     wave: [420, 0.16, "triangle", 0.04, 200],
     hurt: [140, 0.35, "sawtooth", 0.09, -90],
+    overheat: [220, 0.26, "sawtooth", 0.05, -140],
+    cool: [700, 0.06, "triangle", 0.018, 200],
   };
 
   function tone(name) {
@@ -583,6 +590,8 @@
     player.dashTime = 0;
     player.dashCool = 0;
     player.invuln = 1.4;
+    player.heat = 0;
+    player.overheated = false;
     player.alive = true;
 
     playerGroup.visible = true;
@@ -673,6 +682,9 @@
       r: t.r,
       color: t.color,
       score: t.score,
+      hp: t.hp,
+      maxHp: t.hp,
+      barY: t.barY,
       weakR: t.weakR,
       orbit: t.orbit,
       weakAngle: Math.random() * TAU,
@@ -797,9 +809,9 @@
     tone("kill");
   }
 
-  function deflect(b) {
+  function bodyHit(b) {
     burst(b.x, BULLET_Y, b.z, "#cfe8ff", 2, 6, 3);
-    tone("deflect");
+    tone("body");
   }
 
   function killPlayer() {
@@ -995,9 +1007,26 @@
     player.z = clamp(player.z, -HALF_D + player.r, HALF_D - player.r);
 
     player.cool -= dt;
-    if (mouseDown && player.cool <= 0) {
+    if (mouseDown && !player.overheated && player.cool <= 0) {
       shoot();
       player.cool = player.fireRate;
+      player.heat += HEAT_PER_SHOT;
+      if (player.heat >= 1) {
+        player.heat = 1;
+        player.overheated = true;
+        tone("overheat");
+      }
+    }
+    if (player.overheated) {
+      player.heat -= OVERHEAT_COOL * dt;
+      if (player.heat <= 0) player.heat = 0;
+      if (player.heat <= OVERHEAT_RESET) {
+        player.overheated = false;
+        tone("cool");
+      }
+    } else if (!mouseDown) {
+      player.heat -= HEAT_COOL * dt;
+      if (player.heat < 0) player.heat = 0;
     }
 
     for (let i = markers.length - 1; i >= 0; i--) {
@@ -1083,7 +1112,12 @@
           const rr = e.r + b.r;
           if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < rr * rr) {
             b.dead = true;
-            deflect(b);
+            e.hp -= BODY_DAMAGE;
+            if (e.hp <= 0) {
+              killEnemy(e);
+            } else {
+              bodyHit(b);
+            }
             break;
           }
         }
@@ -1135,6 +1169,15 @@
     playerGroup.position.set(player.x, 0.12 * Math.sin(time * 4), player.z);
     playerGroup.rotation.y = player.yaw;
 
+    const heat = clamp(player.heat, 0, 1);
+    coreMat.color.setHSL(0.58 * (1 - heat), 0.95, 0.55);
+    gunMat.emissive.setHSL(0.58 * (1 - heat), 0.95, 0.05 + 0.2 * heat);
+    if (player.overheated) {
+      coreMesh.scale.setScalar(1 + 0.25 * Math.sin(time * 22));
+    } else {
+      coreMesh.scale.setScalar(1);
+    }
+
     playerRing.position.set(player.x, 0.02, player.z);
     if (player.dashCool > 0) {
       ringMat.color.setHex(0x2a455c);
@@ -1170,6 +1213,29 @@
     octx.font = "bold 15px " + FONT;
     octx.fillText("1 HP", 36, H - 30);
 
+    const hbX = 18;
+    const hbY = H - 94;
+    const hbW = 150;
+    const hbH = 8;
+    const heat = clamp(player.heat, 0, 1);
+    octx.font = "11px " + FONT;
+    if (player.overheated) {
+      octx.globalAlpha = 0.55 + 0.45 * Math.sin(time * 18);
+      octx.fillStyle = C.alert;
+      octx.fillText("OVERHEATED", hbX, hbY - 6);
+      octx.globalAlpha = 1;
+    } else {
+      octx.fillStyle = C.dim;
+      octx.fillText("GUN HEAT", hbX, hbY - 6);
+    }
+    octx.fillStyle = "#151d29";
+    octx.fillRect(hbX, hbY, hbW, hbH);
+    octx.fillStyle = "hsl(" + (190 * (1 - heat)).toFixed(0) + ", 90%, 55%)";
+    octx.fillRect(hbX, hbY, hbW * heat, hbH);
+    octx.strokeStyle = player.overheated ? "rgba(255,107,125,0.9)" : "#2a3a4c";
+    octx.lineWidth = 1;
+    octx.strokeRect(hbX + 0.5, hbY + 0.5, hbW - 1, hbH - 1);
+
     octx.fillStyle = player.dashCool > 0 ? "#46566c" : "#6fd0ff";
     octx.font = "12px " + FONT;
     octx.fillText(player.dashCool > 0 ? "DASH RECHARGING" : "DASH [SPACE]", 18, H - 52);
@@ -1194,8 +1260,8 @@
     const lines = [
       "WASD / ARROWS  move        MOUSE  aim        HOLD CLICK  fire",
       "SPACE  dash (dodges damage)        P / ESC  pause",
-      "Only the glowing cores can be hit. Armored bodies deflect bullets.",
-      "Survive the waves. No cards, no power-ups — only aim.",
+      "Glowing cores = one-shot kills. Body shots chip health.",
+      "Sustained fire overheats the gun. No cards, no power-ups.",
     ];
     let y = 296;
     for (let i = 0; i < lines.length; i++) {
@@ -1324,6 +1390,22 @@
         octx.moveTo(px, py + 8);
         octx.lineTo(px, py + 20);
         octx.stroke();
+      }
+
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.dead) continue;
+        const p = projectTo(e.x, e.barY, e.z);
+        const px = p.x;
+        const py = p.y;
+        if (px < -40 || px > W + 40 || py < -40 || py > H + 40) continue;
+        const w = Math.max(16, e.r * 24);
+        const hgt = 4;
+        const frac = clamp(e.hp / e.maxHp, 0, 1);
+        octx.fillStyle = "rgba(6,10,15,0.82)";
+        octx.fillRect(px - w / 2 - 1, py - hgt / 2 - 1, w + 2, hgt + 2);
+        octx.fillStyle = frac > 0.5 ? "#6ee7a0" : frac > 0.25 ? "#ffd95e" : "#ff6b7d";
+        octx.fillRect(px - w / 2, py - hgt / 2, w * frac, hgt);
       }
     }
 
