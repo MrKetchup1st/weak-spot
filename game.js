@@ -15,6 +15,7 @@
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  const BUILD = "20261127r3";
 
   const C = {
     text: "#e8f3ff",
@@ -1259,6 +1260,12 @@
     octx.fillStyle = player.dashCool > 0 ? "#46566c" : "#6fd0ff";
     octx.font = "12px " + FONT;
     octx.fillText(player.dashCool > 0 ? "DASH RECHARGING" : "DASH [SPACE]", 18, H - 52);
+
+    octx.textAlign = "right";
+    octx.fillStyle = "#3a4759";
+    octx.font = "10px " + FONT;
+    octx.fillText("v" + BUILD, W - 18, H - 16);
+    octx.textAlign = "left";
   }
 
   function drawTitle() {
@@ -1454,6 +1461,21 @@
       octx.font = "bold 30px " + FONT;
       octx.fillText(banner.text, W / 2, 96);
       octx.globalAlpha = 1;
+      octx.textAlign = "left";
+    }
+
+    if (state === "playing" && !paused && player.overheated) {
+      const remain = Math.max(0, (player.heat - OVERHEAT_RESET) / OVERHEAT_COOL);
+      const a = 0.55 + 0.45 * Math.sin(time * 12);
+      octx.globalAlpha = a;
+      octx.textAlign = "center";
+      octx.fillStyle = C.alert;
+      octx.font = "bold 26px " + FONT;
+      octx.fillText("OVERHEATED", W / 2, 132);
+      octx.globalAlpha = 1;
+      octx.fillStyle = C.dim;
+      octx.font = "14px " + FONT;
+      octx.fillText("COOLING " + remain.toFixed(1) + "s", W / 2, 158);
       octx.textAlign = "left";
     }
 
