@@ -15,7 +15,7 @@
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r4";
+  const BUILD = "20261127r5";
 
   const C = {
     text: "#e8f3ff",
@@ -54,16 +54,16 @@
     },
     shotgun: {
       name: "SHOTGUN",
-      blurb: "8-pellet spread",
+      blurb: "6-pellet spread",
       sfx: "shotgun",
-      fireRate: 0.62,
-      heat: 0.3,
-      pellets: 8,
-      spread: 0.5,
-      speed: 38,
-      damage: 0.75,
-      bulletR: 0.15,
-      life: 0.5,
+      fireRate: 0.75,
+      heat: 0.34,
+      pellets: 6,
+      spread: 0.62,
+      speed: 36,
+      damage: 0.65,
+      bulletR: 0.14,
+      life: 0.45,
     },
   };
 
