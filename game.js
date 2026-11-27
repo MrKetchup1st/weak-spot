@@ -15,7 +15,7 @@
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r3";
+  const BUILD = "20261127r4";
 
   const C = {
     text: "#e8f3ff",
@@ -34,11 +34,46 @@
     charger: { r: 0.9, speed: 3.6, weakR: 0.33, orbit: 1.38, orbitSpd: 2.5, color: "#b44fd9", score: 160, spin: 0, hp: 5, barY: 1.75 },
   };
 
-  const BODY_DAMAGE = 1;
-  const HEAT_PER_SHOT = 0.075;
   const HEAT_COOL = 0.5;
   const OVERHEAT_COOL = 0.55;
   const OVERHEAT_RESET = 0.35;
+
+  const WEAPONS = {
+    rifle: {
+      name: "RIFLE",
+      blurb: "Precise single shot",
+      sfx: "shoot",
+      fireRate: 0.16,
+      heat: 0.075,
+      pellets: 1,
+      spread: 0,
+      speed: 49,
+      damage: 1,
+      bulletR: 0.17,
+      life: 1.4,
+    },
+    shotgun: {
+      name: "SHOTGUN",
+      blurb: "8-pellet spread",
+      sfx: "shotgun",
+      fireRate: 0.62,
+      heat: 0.3,
+      pellets: 8,
+      spread: 0.5,
+      speed: 38,
+      damage: 0.75,
+      bulletR: 0.15,
+      life: 0.5,
+    },
+  };
+
+  const WEAPON_ORDER = ["rifle", "shotgun"];
+  const CARD_W = 230;
+  const CARD_H = 78;
+  const CARD_GAP = 32;
+  const CARD_Y = 380;
+  const CARD_X0 = (W - (CARD_W * 2 + CARD_GAP)) / 2;
+  const START_RECT = { x: W / 2 - 100, y: 478, w: 200, h: 38 };
 
   // ---------------------------------------------------------------------------
   // DOM / three.js setup
@@ -324,6 +359,9 @@
   let banner = null;
   let time = 0;
 
+  let selectedWeapon = "rifle";
+  let activeWeapon = WEAPONS.rifle;
+
   let best = 0;
   try {
     best = parseInt(localStorage.getItem("weakspot3d_best") || "0", 10) || 0;
@@ -352,6 +390,7 @@
 
   const SFX = {
     shoot: [520, 0.04, "square", 0.016, -260],
+    shotgun: [120, 0.14, "sawtooth", 0.05, -60],
     kill: [190, 0.14, "sawtooth", 0.05, -120],
     body: [95, 0.05, "square", 0.028, -35],
     dash: [300, 0.09, "triangle", 0.026, 260],
@@ -433,6 +472,20 @@
     };
   }
 
+  function pointInRect(px, py, r) {
+    return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+  }
+
+  function weaponCardAt(px, py) {
+    for (let i = 0; i < WEAPON_ORDER.length; i++) {
+      const x = CARD_X0 + i * (CARD_W + CARD_GAP);
+      if (px >= x && px <= x + CARD_W && py >= CARD_Y && py <= CARD_Y + CARD_H) {
+        return WEAPON_ORDER[i];
+      }
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------------------
   // Input
   // ---------------------------------------------------------------------------
@@ -450,6 +503,16 @@
     if (e.repeat) return;
     unlockAudio();
 
+    if (state === "title") {
+      if (e.code === "Digit1") {
+        selectedWeapon = "rifle";
+        tone("cool");
+      } else if (e.code === "Digit2") {
+        selectedWeapon = "shotgun";
+        tone("cool");
+      }
+    }
+
     if (e.code === "Space") {
       if (state === "title" || state === "dead") startGame();
       else if (state === "playing") tryDash();
@@ -457,6 +520,8 @@
       if (state === "title" || state === "dead") startGame();
     } else if (e.code === "KeyR") {
       if (state === "playing" || state === "dead") startGame();
+    } else if (e.code === "KeyM") {
+      if (state === "dead") returnToMenu();
     } else if (e.code === "KeyP" || e.code === "Escape") {
       if (state === "playing") {
         paused = !paused;
@@ -474,7 +539,22 @@
     if (e.button !== 0) return;
     toMouse(e);
     if (state === "playing" && paused) paused = false;
-    if (state === "title" || state === "dead") {
+    if (state === "title") {
+      refreshRect();
+      const p = mouseScreen();
+      const card = weaponCardAt(p.x, p.y);
+      if (card) {
+        selectedWeapon = card;
+        tone("cool");
+        return;
+      }
+      if (pointInRect(p.x, p.y, START_RECT)) {
+        startGame();
+        mouseDown = true;
+      }
+      return;
+    }
+    if (state === "dead") {
       startGame();
       mouseDown = true;
       return;
@@ -578,10 +658,38 @@
   // Run / waves
   // ---------------------------------------------------------------------------
 
+  function returnToMenu() {
+    state = "title";
+    paused = false;
+    mouseDown = false;
+    for (let i = 0; i < enemies.length; i++) scene.remove(enemies[i].mesh);
+    enemies.length = 0;
+    for (let i = 0; i < pbullets.length; i++) pPool.give(pbullets[i].mesh);
+    for (let i = 0; i < ebullets.length; i++) ePool.give(ebullets[i].mesh);
+    pbullets.length = 0;
+    ebullets.length = 0;
+    markers.length = 0;
+    particles.length = 0;
+    banner = null;
+    intermission = 0;
+    time = 0;
+    player.x = 0;
+    player.z = 0;
+    player.aimX = 0;
+    player.aimZ = -1;
+    player.yaw = Math.PI;
+    player.heat = 0;
+    player.overheated = false;
+    player.alive = false;
+    playerGroup.visible = false;
+    playerRing.visible = false;
+  }
+
   function startGame() {
     state = "playing";
     paused = false;
     mouseDown = false;
+    activeWeapon = WEAPONS[selectedWeapon];
     wave = 1;
     score = 0;
     kills = 0;
@@ -759,35 +867,47 @@
   }
 
   function shoot() {
-    const m = pPool.take();
-    if (!m) return;
+    const w = activeWeapon;
+    const base = Math.atan2(player.aimZ, player.aimX);
+    const ox = player.x + player.aimX * (player.r + 0.25);
+    const oz = player.z + player.aimZ * (player.r + 0.25);
+    let fired = false;
 
-    const sp = 49;
-    const mx = player.x + player.aimX * (player.r + 0.25);
-    const mz = player.z + player.aimZ * (player.r + 0.25);
+    for (let i = 0; i < w.pellets; i++) {
+      const m = pPool.take();
+      if (!m) break;
+      const spread = w.spread ? (Math.random() - 0.5) * w.spread : 0;
+      const a = base + spread;
+      const dx = Math.cos(a);
+      const dz = Math.sin(a);
 
-    m.visible = true;
-    m.position.set(mx, BULLET_Y, mz);
+      m.visible = true;
+      m.position.set(ox, BULLET_Y, oz);
 
-    pbullets.push({
-      x: mx,
-      z: mz,
-      px: mx,
-      pz: mz,
-      vx: player.aimX * sp,
-      vz: player.aimZ * sp,
-      r: 0.17,
-      mesh: m,
-      dead: false,
-    });
-    tone("shoot");
+      pbullets.push({
+        x: ox,
+        z: oz,
+        px: ox,
+        pz: oz,
+        vx: dx * w.speed,
+        vz: dz * w.speed,
+        r: w.bulletR,
+        damage: w.damage,
+        life: w.life,
+        mesh: m,
+        dead: false,
+      });
+      fired = true;
+    }
+
+    if (fired) tone(w.sfx);
   }
 
   function fireOnce() {
     if (state !== "playing" || paused || player.overheated || player.cool > 0) return false;
     shoot();
-    player.cool = player.fireRate;
-    player.heat += HEAT_PER_SHOT;
+    player.cool = activeWeapon.fireRate;
+    player.heat += activeWeapon.heat;
     if (player.heat >= 1) {
       player.heat = 1;
       player.overheated = true;
@@ -1066,6 +1186,10 @@
       b.x += b.vx * dt;
       b.z += b.vz * dt;
       b.mesh.position.set(b.x, BULLET_Y, b.z);
+      if (b.life !== undefined) {
+        b.life -= dt;
+        if (b.life <= 0) b.dead = true;
+      }
       if (b.x < -34 || b.x > 34 || b.z < -22 || b.z > 22) b.dead = true;
     }
 
@@ -1133,7 +1257,7 @@
           const rr = e.r + b.r;
           if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < rr * rr) {
             b.dead = true;
-            e.hp -= BODY_DAMAGE;
+            e.hp -= b.damage;
             if (e.hp <= 0) {
               killEnemy(e);
             } else {
@@ -1247,7 +1371,7 @@
       octx.globalAlpha = 1;
     } else {
       octx.fillStyle = C.dim;
-      octx.fillText("GUN HEAT", hbX, hbY - 6);
+      octx.fillText(activeWeapon.name + " HEAT", hbX, hbY - 6);
     }
     octx.fillStyle = "#151d29";
     octx.fillRect(hbX, hbY, hbW, hbH);
@@ -1268,6 +1392,27 @@
     octx.textAlign = "left";
   }
 
+  function drawWeaponIcon(key, x, y, sel) {
+    octx.save();
+    octx.translate(x, y);
+    octx.fillStyle = sel ? "#bfe9ff" : "#5b6b80";
+    if (key === "rifle") {
+      octx.fillRect(-30, -3, 58, 6);
+      octx.fillRect(-34, 1, 10, 10);
+      octx.fillRect(6, 3, 7, 10);
+      octx.fillRect(14, -6, 6, 3);
+    } else {
+      octx.fillRect(-28, -5, 54, 10);
+      octx.fillRect(-34, 1, 10, 12);
+      octx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        octx.arc(16 + i * 9, -12 - i * 6, 2.5, 0, TAU);
+      }
+      octx.fill();
+    }
+    octx.restore();
+  }
+
   function drawTitle() {
     octx.fillStyle = "rgba(6,9,14,0.82)";
     octx.fillRect(0, 0, W, H);
@@ -1276,11 +1421,11 @@
 
     octx.fillStyle = C.text;
     octx.font = "bold 64px " + FONT;
-    octx.fillText("WEAKPOINT 3D", W / 2, 182);
+    octx.fillText("WEAKPOINT 3D", W / 2, 172);
 
     octx.fillStyle = C.alert;
     octx.font = "bold 16px " + FONT;
-    octx.fillText("ONE SHOT KILLS. ONE SHOT DEATHS.", W / 2, 216);
+    octx.fillText("ONE SHOT KILLS. ONE SHOT DEATHS.", W / 2, 206);
 
     octx.fillStyle = C.dim;
     octx.font = "15px " + FONT;
@@ -1290,19 +1435,58 @@
       "Glowing cores = one-shot kills. Body shots chip health.",
       "Sustained fire overheats the gun. No cards, no power-ups.",
     ];
-    let y = 296;
+    let y = 272;
     for (let i = 0; i < lines.length; i++) {
       octx.fillText(lines[i], W / 2, y);
       y += 26;
     }
 
+    octx.textAlign = "left";
+    for (let i = 0; i < WEAPON_ORDER.length; i++) {
+      const key = WEAPON_ORDER[i];
+      const wdef = WEAPONS[key];
+      const x = CARD_X0 + i * (CARD_W + CARD_GAP);
+      const sel = selectedWeapon === key;
+
+      octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.72)";
+      octx.fillRect(x, CARD_Y, CARD_W, CARD_H);
+      octx.strokeStyle = sel ? "#6fd0ff" : "#2a3a4c";
+      octx.lineWidth = sel ? 2 : 1;
+      octx.strokeRect(x + 0.5, CARD_Y + 0.5, CARD_W - 1, CARD_H - 1);
+
+      octx.fillStyle = sel ? C.text : "#9fb0c6";
+      octx.font = "bold 18px " + FONT;
+      octx.fillText(wdef.name, x + 16, CARD_Y + 28);
+
+      octx.fillStyle = C.dim;
+      octx.font = "11px " + FONT;
+      octx.fillText(wdef.blurb, x + 16, CARD_Y + 46);
+
+      octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
+      octx.font = "10px " + FONT;
+      octx.fillText(sel ? "SELECTED" : "PRESS " + (i + 1), x + 16, CARD_Y + 66);
+
+      drawWeaponIcon(key, x + CARD_W - 46, CARD_Y + 32, sel);
+    }
+
+    octx.textAlign = "center";
+    octx.fillStyle = "#4a5a6e";
+    octx.font = "10px " + FONT;
+    octx.fillText("1 / 2 SELECT   ·   ENTER START", W / 2, 470);
+
+    const sb = START_RECT;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(sb.x, sb.y, sb.w, sb.h);
+    octx.strokeStyle = C.gold;
+    octx.lineWidth = 2;
+    octx.strokeRect(sb.x + 0.5, sb.y + 0.5, sb.w - 1, sb.h - 1);
     octx.fillStyle = C.gold;
     octx.font = "bold 18px " + FONT;
-    octx.fillText("CLICK TO START", W / 2, 456);
+    octx.fillText("START", W / 2, sb.y + 26);
 
     octx.fillStyle = C.dim;
     octx.font = "12px " + FONT;
-    octx.fillText("BEST " + best, W / 2, 496);
+    octx.fillText("BEST " + best, W / 2, 546);
 
     octx.textAlign = "left";
   }
@@ -1328,7 +1512,7 @@
 
     octx.fillStyle = C.gold;
     octx.font = "bold 18px " + FONT;
-    octx.fillText("CLICK / R TO RETRY", W / 2, 420);
+    octx.fillText("CLICK / R RETRY   ·   M MENU", W / 2, 420);
 
     octx.textAlign = "left";
   }
