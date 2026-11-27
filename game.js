@@ -33,10 +33,10 @@
     charger: { r: 0.9, speed: 3.6, weakR: 0.33, orbit: 1.38, orbitSpd: 2.5, color: "#b44fd9", score: 160, spin: 0, hp: 5, barY: 1.75 },
   };
 
-  const BODY_DAMAGE = 1;
-  const HEAT_PER_SHOT = 0.075;
+  const BODY_DAMAGE = 0.8;
+  const HEAT_PER_SHOT = 0.03125;
   const HEAT_COOL = 0.5;
-  const OVERHEAT_COOL = 0.55;
+  const OVERHEAT_COOL = 0.275;
   const OVERHEAT_RESET = 0.35;
 
   // ---------------------------------------------------------------------------
@@ -298,7 +298,7 @@
     aimZ: -1,
     yaw: Math.PI,
     cool: 0,
-    fireRate: 0.16,
+    fireRate: 0.08,
     dashTime: 0,
     dashCool: 0,
     dashDx: 0,
