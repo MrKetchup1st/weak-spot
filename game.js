@@ -15,7 +15,6 @@
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127h";
 
   const C = {
     text: "#e8f3ff",
@@ -34,10 +33,10 @@
     charger: { r: 0.9, speed: 3.6, weakR: 0.33, orbit: 1.38, orbitSpd: 2.5, color: "#b44fd9", score: 160, spin: 0, hp: 5, barY: 1.75 },
   };
 
-  const BODY_DAMAGE = 0.8;
-  const HEAT_PER_SHOT = 0.03125;
+  const BODY_DAMAGE = 1;
+  const HEAT_PER_SHOT = 0.075;
   const HEAT_COOL = 0.5;
-  const OVERHEAT_COOL = 0.24;
+  const OVERHEAT_COOL = 0.55;
   const OVERHEAT_RESET = 0.35;
 
   // ---------------------------------------------------------------------------
@@ -270,7 +269,7 @@
   }
 
   const pPool = makePool(
-    new THREE.SphereGeometry(0.24, 6, 4),
+    new THREE.SphereGeometry(0.17, 6, 4),
     new THREE.MeshBasicMaterial({ color: 0xbfe9ff }),
     80
   );
@@ -279,20 +278,6 @@
     new THREE.MeshBasicMaterial({ color: 0xff5a5a }),
     50
   );
-
-  const muzzleMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.34, 6, 4),
-    new THREE.MeshBasicMaterial({
-      color: 0xfff2a0,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  muzzleMesh.visible = false;
-  scene.add(muzzleMesh);
-  let muzzleTimer = 0;
 
   // ---------------------------------------------------------------------------
   // State
@@ -313,7 +298,7 @@
     aimZ: -1,
     yaw: Math.PI,
     cool: 0,
-    fireRate: 0.08,
+    fireRate: 0.16,
     dashTime: 0,
     dashCool: 0,
     dashDx: 0,
@@ -331,7 +316,6 @@
 
   let state = "title";
   let paused = false;
-  let blurPaused = false;
   let wave = 1;
   let score = 0;
   let kills = 0;
@@ -366,7 +350,7 @@
   }
 
   const SFX = {
-    shoot: [520, 0.04, "square", 0.03, -260],
+    shoot: [520, 0.04, "square", 0.016, -260],
     kill: [190, 0.14, "sawtooth", 0.05, -120],
     body: [95, 0.05, "square", 0.028, -35],
     dash: [300, 0.09, "triangle", 0.026, 260],
@@ -473,11 +457,7 @@
     } else if (e.code === "KeyR") {
       if (state === "playing" || state === "dead") startGame();
     } else if (e.code === "KeyP" || e.code === "Escape") {
-      if (state === "playing") {
-        paused = !paused;
-        blurPaused = false;
-        if (paused) mouseDown = false;
-      }
+      if (state === "playing") paused = !paused;
     }
   });
 
@@ -489,20 +469,13 @@
     unlockAudio();
     if (e.button !== 0) return;
     toMouse(e);
-    if (state === "playing" && paused) {
-      paused = false;
-      blurPaused = false;
-    }
     if (state === "title" || state === "dead") {
       startGame();
-      mouseDown = true;
       return;
     }
     if (state === "playing") {
       refreshRect();
       mouseDown = true;
-      updateAim();
-      fireOnce();
     }
   });
 
@@ -512,31 +485,13 @@
     mouseDown = false;
   });
 
-  window.addEventListener("mouseup", () => {
-    mouseDown = false;
-  });
-
-  document.addEventListener("mouseleave", () => {
-    mouseDown = false;
-  });
-
   window.addEventListener("pointercancel", () => {
     mouseDown = false;
   });
 
   window.addEventListener("blur", () => {
     mouseDown = false;
-    if (state === "playing" && !paused) {
-      paused = true;
-      blurPaused = true;
-    }
-  });
-
-  window.addEventListener("focus", () => {
-    if (blurPaused) {
-      paused = false;
-      blurPaused = false;
-    }
+    if (state === "playing") paused = true;
   });
 
   window.addEventListener("contextmenu", (e) => {
@@ -610,8 +565,6 @@
   function startGame() {
     state = "playing";
     paused = false;
-    blurPaused = false;
-    mouseDown = false;
     wave = 1;
     score = 0;
     kills = 0;
@@ -627,8 +580,6 @@
     ebullets.length = 0;
     markers.length = 0;
     particles.length = 0;
-    muzzleTimer = 0;
-    muzzleMesh.visible = false;
 
     player.x = 0;
     player.z = 0;
@@ -801,14 +752,6 @@
     m.visible = true;
     m.position.set(mx, BULLET_Y, mz);
 
-    muzzleMesh.position.set(
-      player.x + player.aimX * 1.05,
-      0.95,
-      player.z + player.aimZ * 1.05
-    );
-    muzzleMesh.visible = true;
-    muzzleTimer = 0.06;
-
     pbullets.push({
       x: mx,
       z: mz,
@@ -821,19 +764,6 @@
       dead: false,
     });
     tone("shoot");
-  }
-
-  function fireOnce() {
-    if (state !== "playing" || paused || player.overheated || player.cool > 0) return false;
-    shoot();
-    player.cool = player.fireRate;
-    player.heat += HEAT_PER_SHOT;
-    if (player.heat >= 1) {
-      player.heat = 1;
-      player.overheated = true;
-      tone("overheat");
-    }
-    return true;
   }
 
   function burst(x, y, z, color, sMin, sMax, count) {
@@ -1077,7 +1007,16 @@
     player.z = clamp(player.z, -HALF_D + player.r, HALF_D - player.r);
 
     player.cool -= dt;
-    if (mouseDown) fireOnce();
+    if (mouseDown && !player.overheated && player.cool <= 0) {
+      shoot();
+      player.cool = player.fireRate;
+      player.heat += HEAT_PER_SHOT;
+      if (player.heat >= 1) {
+        player.heat = 1;
+        player.overheated = true;
+        tone("overheat");
+      }
+    }
     if (player.overheated) {
       player.heat -= OVERHEAT_COOL * dt;
       if (player.heat <= 0) player.heat = 0;
@@ -1218,10 +1157,6 @@
       }
       if (p.life <= 0) p.dead = true;
     }
-    if (muzzleTimer > 0) {
-      muzzleTimer -= dt;
-      if (muzzleTimer <= 0) muzzleMesh.visible = false;
-    }
     compact(particles);
   }
 
@@ -1304,12 +1239,6 @@
     octx.fillStyle = player.dashCool > 0 ? "#46566c" : "#6fd0ff";
     octx.font = "12px " + FONT;
     octx.fillText(player.dashCool > 0 ? "DASH RECHARGING" : "DASH [SPACE]", 18, H - 52);
-
-    octx.textAlign = "right";
-    octx.fillStyle = "#3a4759";
-    octx.font = "10px " + FONT;
-    octx.fillText("v" + BUILD, W - 18, H - 16);
-    octx.textAlign = "left";
   }
 
   function drawTitle() {
@@ -1347,10 +1276,6 @@
     octx.fillStyle = C.dim;
     octx.font = "12px " + FONT;
     octx.fillText("BEST " + best, W / 2, 496);
-
-    octx.fillStyle = "#3a4759";
-    octx.font = "11px " + FONT;
-    octx.fillText("BUILD " + BUILD, W / 2, 520);
 
     octx.textAlign = "left";
   }
@@ -1509,21 +1434,6 @@
       octx.font = "bold 30px " + FONT;
       octx.fillText(banner.text, W / 2, 96);
       octx.globalAlpha = 1;
-      octx.textAlign = "left";
-    }
-
-    if (state === "playing" && !paused && player.overheated) {
-      const remain = Math.max(0, (player.heat - OVERHEAT_RESET) / OVERHEAT_COOL);
-      const a = 0.55 + 0.45 * Math.sin(time * 12);
-      octx.globalAlpha = a;
-      octx.textAlign = "center";
-      octx.fillStyle = C.alert;
-      octx.font = "bold 26px " + FONT;
-      octx.fillText("OVERHEATED", W / 2, 132);
-      octx.globalAlpha = 1;
-      octx.fillStyle = C.dim;
-      octx.font = "14px " + FONT;
-      octx.fillText("COOLING " + remain.toFixed(1) + "s", W / 2, 158);
       octx.textAlign = "left";
     }
 
