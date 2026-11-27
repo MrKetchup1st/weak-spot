@@ -440,6 +440,7 @@
   function toMouse(e) {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
+    if (typeof e.buttons === "number" && (e.buttons & 1) === 0) mouseDown = false;
   }
 
   window.addEventListener("resize", refreshRect);
@@ -461,6 +462,7 @@
       if (state === "playing") {
         paused = !paused;
         blurPaused = false;
+        if (paused) mouseDown = false;
       }
     }
   });
@@ -477,11 +479,7 @@
       paused = false;
       blurPaused = false;
     }
-    if (state === "title" || state === "dead") {
-      startGame();
-      mouseDown = true;
-      return;
-    }
+    if (state === "title" || state === "dead") return;
     if (state === "playing") {
       refreshRect();
       if (paused) return;
@@ -493,7 +491,14 @@
 
   window.addEventListener("pointermove", toMouse);
 
-  window.addEventListener("pointerup", () => {
+  window.addEventListener("pointerup", (e) => {
+    mouseDown = false;
+    if (e.button === 0 && (state === "title" || state === "dead")) {
+      startGame();
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
     mouseDown = false;
   });
 
@@ -588,6 +593,7 @@
     state = "playing";
     paused = false;
     blurPaused = false;
+    mouseDown = false;
     wave = 1;
     score = 0;
     kills = 0;
