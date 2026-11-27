@@ -36,7 +36,7 @@
   const BODY_DAMAGE = 0.8;
   const HEAT_PER_SHOT = 0.03125;
   const HEAT_COOL = 0.5;
-  const OVERHEAT_COOL = 0.18;
+  const OVERHEAT_COOL = 0.24;
   const OVERHEAT_RESET = 0.35;
 
   // ---------------------------------------------------------------------------
@@ -316,6 +316,7 @@
 
   let state = "title";
   let paused = false;
+  let blurPaused = false;
   let wave = 1;
   let score = 0;
   let kills = 0;
@@ -457,7 +458,10 @@
     } else if (e.code === "KeyR") {
       if (state === "playing" || state === "dead") startGame();
     } else if (e.code === "KeyP" || e.code === "Escape") {
-      if (state === "playing") paused = !paused;
+      if (state === "playing") {
+        paused = !paused;
+        blurPaused = false;
+      }
     }
   });
 
@@ -469,13 +473,21 @@
     unlockAudio();
     if (e.button !== 0) return;
     toMouse(e);
+    if (paused && blurPaused) {
+      paused = false;
+      blurPaused = false;
+    }
     if (state === "title" || state === "dead") {
       startGame();
+      mouseDown = true;
       return;
     }
     if (state === "playing") {
       refreshRect();
+      if (paused) return;
       mouseDown = true;
+      updateAim();
+      fireOnce();
     }
   });
 
@@ -491,7 +503,17 @@
 
   window.addEventListener("blur", () => {
     mouseDown = false;
-    if (state === "playing") paused = true;
+    if (state === "playing" && !paused) {
+      paused = true;
+      blurPaused = true;
+    }
+  });
+
+  window.addEventListener("focus", () => {
+    if (blurPaused) {
+      paused = false;
+      blurPaused = false;
+    }
   });
 
   window.addEventListener("contextmenu", (e) => {
@@ -565,6 +587,7 @@
   function startGame() {
     state = "playing";
     paused = false;
+    blurPaused = false;
     wave = 1;
     score = 0;
     kills = 0;
@@ -764,6 +787,19 @@
       dead: false,
     });
     tone("shoot");
+  }
+
+  function fireOnce() {
+    if (state !== "playing" || paused || player.overheated || player.cool > 0) return false;
+    shoot();
+    player.cool = player.fireRate;
+    player.heat += HEAT_PER_SHOT;
+    if (player.heat >= 1) {
+      player.heat = 1;
+      player.overheated = true;
+      tone("overheat");
+    }
+    return true;
   }
 
   function burst(x, y, z, color, sMin, sMax, count) {
@@ -1007,16 +1043,7 @@
     player.z = clamp(player.z, -HALF_D + player.r, HALF_D - player.r);
 
     player.cool -= dt;
-    if (mouseDown && !player.overheated && player.cool <= 0) {
-      shoot();
-      player.cool = player.fireRate;
-      player.heat += HEAT_PER_SHOT;
-      if (player.heat >= 1) {
-        player.heat = 1;
-        player.overheated = true;
-        tone("overheat");
-      }
-    }
+    if (mouseDown) fireOnce();
     if (player.overheated) {
       player.heat -= OVERHEAT_COOL * dt;
       if (player.heat <= 0) player.heat = 0;
@@ -1434,6 +1461,20 @@
       octx.font = "bold 30px " + FONT;
       octx.fillText(banner.text, W / 2, 96);
       octx.globalAlpha = 1;
+      octx.textAlign = "left";
+    }
+
+    if (state === "playing" && !paused && player.overheated) {
+      const a = 0.55 + 0.45 * Math.sin(time * 12);
+      octx.globalAlpha = a;
+      octx.textAlign = "center";
+      octx.fillStyle = C.alert;
+      octx.font = "bold 20px " + FONT;
+      octx.fillText("OVERHEATED", W / 2, 132);
+      octx.globalAlpha = 1;
+      octx.fillStyle = C.dim;
+      octx.font = "12px " + FONT;
+      octx.fillText("gun cooling", W / 2, 152);
       octx.textAlign = "left";
     }
 
