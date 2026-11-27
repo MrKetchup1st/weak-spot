@@ -479,7 +479,10 @@
       paused = false;
       blurPaused = false;
     }
-    if (state === "title" || state === "dead") return;
+    if (state === "title" || state === "dead") {
+      startGame();
+      return;
+    }
     if (state === "playing") {
       refreshRect();
       if (paused) return;
@@ -491,11 +494,8 @@
 
   window.addEventListener("pointermove", toMouse);
 
-  window.addEventListener("pointerup", (e) => {
+  window.addEventListener("pointerup", () => {
     mouseDown = false;
-    if (e.button === 0 && (state === "title" || state === "dead")) {
-      startGame();
-    }
   });
 
   window.addEventListener("mouseup", () => {
