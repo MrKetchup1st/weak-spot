@@ -15,7 +15,7 @@
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r6";
+  const BUILD = "20261127r7";
 
   const C = {
     text: "#e8f3ff",
@@ -54,7 +54,7 @@
     },
     shotgun: {
       name: "SHOTGUN",
-      blurb: "6-pellet spread",
+      blurb: "Full-hit one-shot",
       sfx: "shotgun",
       fireRate: 0.75,
       heat: 0.34,
@@ -872,10 +872,12 @@
     const ox = player.x + player.aimX * (player.r + 0.25);
     const oz = player.z + player.aimZ * (player.r + 0.25);
     let fired = false;
+    const blast = w.pellets > 1 ? { total: 0, hits: new Map() } : null;
 
     for (let i = 0; i < w.pellets; i++) {
       const m = pPool.take();
       if (!m) break;
+      if (blast) blast.total++;
       const spread = w.spread ? (Math.random() - 0.5) * w.spread : 0;
       const a = base + spread;
       const dx = Math.cos(a);
@@ -894,6 +896,7 @@
         r: w.bulletR,
         damage: w.damage,
         life: w.life,
+        blast: blast,
         mesh: m,
         dead: false,
       });
@@ -1260,6 +1263,14 @@
             e.hp -= b.damage;
             if (e.hp <= 0) {
               killEnemy(e);
+            } else if (b.blast) {
+              const hitCount = (b.blast.hits.get(e) || 0) + 1;
+              b.blast.hits.set(e, hitCount);
+              if (hitCount >= b.blast.total) {
+                killEnemy(e);
+              } else {
+                bodyHit(b);
+              }
             } else {
               bodyHit(b);
             }
