@@ -15,7 +15,7 @@
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r7";
+  const BUILD = "20261127r8";
 
   const C = {
     text: "#e8f3ff",
@@ -41,12 +41,12 @@
   const WEAPONS = {
     rifle: {
       name: "RIFLE",
-      blurb: "Precise single shot",
+      blurb: "Fast · slight spread",
       sfx: "shoot",
       fireRate: 0.16,
       heat: 0.075,
       pellets: 1,
-      spread: 0,
+      spread: 0.05,
       speed: 49,
       damage: 1,
       bulletR: 0.17,
@@ -65,14 +65,28 @@
       bulletR: 0.14,
       life: 0.45,
     },
+    sniper: {
+      name: "SNIPER",
+      blurb: "Perfect accuracy",
+      sfx: "sniper",
+      fireRate: 0.95,
+      heat: 0.4,
+      pellets: 1,
+      spread: 0,
+      speed: 68,
+      damage: 4,
+      bulletR: 0.15,
+      life: 1.6,
+    },
   };
 
-  const WEAPON_ORDER = ["rifle", "shotgun"];
+  const WEAPON_ORDER = ["rifle", "shotgun", "sniper"];
   const CARD_W = 230;
   const CARD_H = 78;
   const CARD_GAP = 32;
   const CARD_Y = 380;
-  const CARD_X0 = (W - (CARD_W * 2 + CARD_GAP)) / 2;
+  const CARD_X0 =
+    (W - (CARD_W * WEAPON_ORDER.length + CARD_GAP * (WEAPON_ORDER.length - 1))) / 2;
   const START_RECT = { x: W / 2 - 100, y: 478, w: 200, h: 38 };
 
   // ---------------------------------------------------------------------------
@@ -391,6 +405,7 @@
   const SFX = {
     shoot: [520, 0.04, "square", 0.016, -260],
     shotgun: [120, 0.14, "sawtooth", 0.05, -60],
+    sniper: [900, 0.08, "square", 0.045, -500],
     kill: [190, 0.14, "sawtooth", 0.05, -120],
     body: [95, 0.05, "square", 0.028, -35],
     dash: [300, 0.09, "triangle", 0.026, 260],
@@ -509,6 +524,9 @@
         tone("cool");
       } else if (e.code === "Digit2") {
         selectedWeapon = "shotgun";
+        tone("cool");
+      } else if (e.code === "Digit3") {
+        selectedWeapon = "sniper";
         tone("cool");
       }
     }
@@ -1412,6 +1430,13 @@
       octx.fillRect(-34, 1, 10, 10);
       octx.fillRect(6, 3, 7, 10);
       octx.fillRect(14, -6, 6, 3);
+    } else if (key === "sniper") {
+      octx.fillRect(-32, -2, 62, 4);
+      octx.fillRect(-36, 1, 10, 10);
+      octx.fillRect(16, -3, 12, 6);
+      octx.beginPath();
+      octx.arc(4, -8, 4, 0, TAU);
+      octx.fill();
     } else {
       octx.fillRect(-28, -5, 54, 10);
       octx.fillRect(-34, 1, 10, 12);
@@ -1483,7 +1508,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("1 / 2 SELECT   ·   ENTER START", W / 2, 470);
+    octx.fillText("1 / 2 / 3 SELECT   ·   ENTER START", W / 2, 470);
 
     const sb = START_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -1551,7 +1576,7 @@
       const px = p.x;
       const py = p.y;
 
-      if (activeWeapon.spread > 0) {
+      if (activeWeapon.pellets > 1) {
         const base = Math.atan2(player.aimZ, player.aimX);
         const half = activeWeapon.spread / 2;
         const range = activeWeapon.speed * activeWeapon.life;
