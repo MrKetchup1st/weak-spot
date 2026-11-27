@@ -15,7 +15,7 @@
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r8";
+  const BUILD = "20261127r9";
 
   const C = {
     text: "#e8f3ff",
@@ -42,6 +42,7 @@
     rifle: {
       name: "RIFLE",
       blurb: "Fast · slight spread",
+      stats: ["DMG 1", "RATE 6.3/s", "SLIGHT SPREAD"],
       sfx: "shoot",
       fireRate: 0.16,
       heat: 0.075,
@@ -55,6 +56,7 @@
     shotgun: {
       name: "SHOTGUN",
       blurb: "Full-hit one-shot",
+      stats: ["DMG 0.65 x6", "RATE 1.3/s", "FULL-HIT KILL"],
       sfx: "shotgun",
       fireRate: 0.75,
       heat: 0.34,
@@ -68,25 +70,27 @@
     sniper: {
       name: "SNIPER",
       blurb: "Perfect accuracy",
+      stats: ["DMG 2.5", "2-SHOT BODY", "100% ACC"],
       sfx: "sniper",
       fireRate: 0.95,
       heat: 0.4,
       pellets: 1,
       spread: 0,
       speed: 68,
-      damage: 4,
+      damage: 2.5,
       bulletR: 0.15,
       life: 1.6,
     },
   };
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper"];
-  const CARD_W = 230;
-  const CARD_H = 78;
-  const CARD_GAP = 32;
-  const CARD_Y = 380;
-  const CARD_X0 =
-    (W - (CARD_W * WEAPON_ORDER.length + CARD_GAP * (WEAPON_ORDER.length - 1))) / 2;
+  const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
+  const GARAGE_ROW_X = 200;
+  const GARAGE_ROW_W = 600;
+  const GARAGE_ROW_H = 86;
+  const GARAGE_ROW_GAP = 16;
+  const GARAGE_ROW_Y0 = 200;
+  const GARAGE_BACK_RECT = { x: W / 2 - 90, y: 515, w: 180, h: 38 };
   const START_RECT = { x: W / 2 - 100, y: 478, w: 200, h: 38 };
 
   // ---------------------------------------------------------------------------
@@ -491,10 +495,15 @@
     return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
   }
 
-  function weaponCardAt(px, py) {
+  function garageRowAt(px, py) {
     for (let i = 0; i < WEAPON_ORDER.length; i++) {
-      const x = CARD_X0 + i * (CARD_W + CARD_GAP);
-      if (px >= x && px <= x + CARD_W && py >= CARD_Y && py <= CARD_Y + CARD_H) {
+      const y = GARAGE_ROW_Y0 + i * (GARAGE_ROW_H + GARAGE_ROW_GAP);
+      if (
+        px >= GARAGE_ROW_X &&
+        px <= GARAGE_ROW_X + GARAGE_ROW_W &&
+        py >= y &&
+        py <= y + GARAGE_ROW_H
+      ) {
         return WEAPON_ORDER[i];
       }
     }
@@ -518,7 +527,7 @@
     if (e.repeat) return;
     unlockAudio();
 
-    if (state === "title") {
+    if (state === "garage") {
       if (e.code === "Digit1") {
         selectedWeapon = "rifle";
         tone("cool");
@@ -538,12 +547,21 @@
       if (state === "title" || state === "dead") startGame();
     } else if (e.code === "KeyR") {
       if (state === "playing" || state === "dead") startGame();
+    } else if (e.code === "KeyG") {
+      if (state === "title") {
+        state = "garage";
+        mouseDown = false;
+        tone("cool");
+      }
     } else if (e.code === "KeyM") {
-      if (state === "dead") returnToMenu();
+      if (state === "playing" || state === "dead" || state === "garage") returnToMenu();
     } else if (e.code === "KeyP" || e.code === "Escape") {
       if (state === "playing") {
         paused = !paused;
         if (paused) mouseDown = false;
+      } else if (state === "garage") {
+        state = "title";
+        mouseDown = false;
       }
     }
   });
@@ -560,15 +578,31 @@
     if (state === "title") {
       refreshRect();
       const p = mouseScreen();
-      const card = weaponCardAt(p.x, p.y);
-      if (card) {
-        selectedWeapon = card;
+      if (pointInRect(p.x, p.y, GARAGE_BTN)) {
+        state = "garage";
+        mouseDown = false;
         tone("cool");
         return;
       }
       if (pointInRect(p.x, p.y, START_RECT)) {
         startGame();
         mouseDown = true;
+      }
+      return;
+    }
+    if (state === "garage") {
+      refreshRect();
+      const p = mouseScreen();
+      const key = garageRowAt(p.x, p.y);
+      if (key) {
+        selectedWeapon = key;
+        tone("cool");
+        return;
+      }
+      if (pointInRect(p.x, p.y, GARAGE_BACK_RECT)) {
+        state = "title";
+        mouseDown = false;
+        return;
       }
       return;
     }
@@ -828,6 +862,7 @@
       hp: t.hp,
       maxHp: t.hp,
       barY: t.barY,
+      sniperHits: 0,
       weakR: t.weakR,
       orbit: t.orbit,
       weakAngle: Math.random() * TAU,
@@ -914,6 +949,7 @@
         r: w.bulletR,
         damage: w.damage,
         life: w.life,
+        sniper: w === WEAPONS.sniper,
         blast: blast,
         mesh: m,
         dead: false,
@@ -1281,6 +1317,13 @@
             e.hp -= b.damage;
             if (e.hp <= 0) {
               killEnemy(e);
+            } else if (b.sniper) {
+              e.sniperHits = (e.sniperHits || 0) + 1;
+              if (e.sniperHits >= 2) {
+                killEnemy(e);
+              } else {
+                bodyHit(b);
+              }
             } else if (b.blast) {
               const hitCount = (b.blast.hits.get(e) || 0) + 1;
               b.blast.hits.set(e, hitCount);
@@ -1417,6 +1460,7 @@
     octx.textAlign = "right";
     octx.fillStyle = "#3a4759";
     octx.font = "10px " + FONT;
+    octx.fillText("M MENU", W - 18, H - 30);
     octx.fillText("v" + BUILD, W - 18, H - 16);
     octx.textAlign = "left";
   }
@@ -1477,38 +1521,15 @@
       y += 26;
     }
 
-    octx.textAlign = "left";
-    for (let i = 0; i < WEAPON_ORDER.length; i++) {
-      const key = WEAPON_ORDER[i];
-      const wdef = WEAPONS[key];
-      const x = CARD_X0 + i * (CARD_W + CARD_GAP);
-      const sel = selectedWeapon === key;
+    const wdef = WEAPONS[selectedWeapon];
+    octx.fillStyle = C.text;
+    octx.font = "bold 18px " + FONT;
+    octx.fillText("LOADOUT  ·  " + wdef.name, W / 2, 414);
 
-      octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.72)";
-      octx.fillRect(x, CARD_Y, CARD_W, CARD_H);
-      octx.strokeStyle = sel ? "#6fd0ff" : "#2a3a4c";
-      octx.lineWidth = sel ? 2 : 1;
-      octx.strokeRect(x + 0.5, CARD_Y + 0.5, CARD_W - 1, CARD_H - 1);
-
-      octx.fillStyle = sel ? C.text : "#9fb0c6";
-      octx.font = "bold 18px " + FONT;
-      octx.fillText(wdef.name, x + 16, CARD_Y + 28);
-
-      octx.fillStyle = C.dim;
-      octx.font = "11px " + FONT;
-      octx.fillText(wdef.blurb, x + 16, CARD_Y + 46);
-
-      octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
-      octx.font = "10px " + FONT;
-      octx.fillText(sel ? "SELECTED" : "PRESS " + (i + 1), x + 16, CARD_Y + 66);
-
-      drawWeaponIcon(key, x + CARD_W - 46, CARD_Y + 32, sel);
-    }
-
-    octx.textAlign = "center";
-    octx.fillStyle = "#4a5a6e";
-    octx.font = "10px " + FONT;
-    octx.fillText("1 / 2 / 3 SELECT   ·   ENTER START", W / 2, 470);
+    octx.fillStyle = C.dim;
+    octx.font = "11px " + FONT;
+    octx.fillText(wdef.blurb, W / 2, 436);
+    octx.fillText("ENTER START   ·   G GARAGE", W / 2, 460);
 
     const sb = START_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -1523,6 +1544,84 @@
     octx.fillStyle = C.dim;
     octx.font = "12px " + FONT;
     octx.fillText("BEST " + best, W / 2, 546);
+
+    const gb = GARAGE_BTN;
+    octx.fillStyle = "rgba(30,80,120,0.30)";
+    octx.fillRect(gb.x, gb.y, gb.w, gb.h);
+    octx.strokeStyle = "#6fd0ff";
+    octx.lineWidth = 1.5;
+    octx.strokeRect(gb.x + 0.5, gb.y + 0.5, gb.w - 1, gb.h - 1);
+    octx.fillStyle = "#bfe9ff";
+    octx.font = "bold 15px " + FONT;
+    octx.fillText("WEAPON GARAGE", gb.x + gb.w / 2, gb.y + 25);
+
+    octx.textAlign = "left";
+  }
+
+  function drawGarage() {
+    octx.fillStyle = "rgba(6,9,14,0.88)";
+    octx.fillRect(0, 0, W, H);
+
+    octx.textAlign = "center";
+    octx.fillStyle = C.text;
+    octx.font = "bold 42px " + FONT;
+    octx.fillText("WEAPON GARAGE", W / 2, 118);
+
+    octx.fillStyle = C.dim;
+    octx.font = "13px " + FONT;
+    octx.fillText("SELECT YOUR LOADOUT", W / 2, 144);
+
+    for (let i = 0; i < WEAPON_ORDER.length; i++) {
+      const key = WEAPON_ORDER[i];
+      const wdef = WEAPONS[key];
+      const x = GARAGE_ROW_X;
+      const y = GARAGE_ROW_Y0 + i * (GARAGE_ROW_H + GARAGE_ROW_GAP);
+      const sel = selectedWeapon === key;
+
+      octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.78)";
+      octx.fillRect(x, y, GARAGE_ROW_W, GARAGE_ROW_H);
+      octx.strokeStyle = sel ? "#6fd0ff" : "#2a3a4c";
+      octx.lineWidth = sel ? 2 : 1;
+      octx.strokeRect(x + 0.5, y + 0.5, GARAGE_ROW_W - 1, GARAGE_ROW_H - 1);
+
+      drawWeaponIcon(key, x + 52, y + GARAGE_ROW_H / 2, sel);
+
+      octx.textAlign = "left";
+      octx.fillStyle = sel ? C.text : "#9fb0c6";
+      octx.font = "bold 20px " + FONT;
+      octx.fillText(wdef.name, x + 96, y + 32);
+
+      octx.fillStyle = C.dim;
+      octx.font = "11px " + FONT;
+      octx.fillText(wdef.blurb, x + 96, y + 54);
+
+      octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
+      octx.font = "10px " + FONT;
+      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 96, y + 74);
+
+      octx.textAlign = "right";
+      octx.font = "10px " + FONT;
+      for (let s = 0; s < wdef.stats.length; s++) {
+        octx.fillStyle = s === 0 ? "#9fb0c6" : C.dim;
+        octx.fillText(wdef.stats[s], x + GARAGE_ROW_W - 24, y + 30 + s * 18);
+      }
+      octx.textAlign = "left";
+    }
+
+    octx.textAlign = "center";
+    octx.fillStyle = "#4a5a6e";
+    octx.font = "10px " + FONT;
+    octx.fillText("1 / 2 / 3 SELECT   ·   M / ESC BACK", W / 2, 506);
+
+    const bb = GARAGE_BACK_RECT;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(bb.x, bb.y, bb.w, bb.h);
+    octx.strokeStyle = C.gold;
+    octx.lineWidth = 2;
+    octx.strokeRect(bb.x + 0.5, bb.y + 0.5, bb.w - 1, bb.h - 1);
+    octx.fillStyle = C.gold;
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("BACK", W / 2, bb.y + 25);
 
     octx.textAlign = "left";
   }
@@ -1565,6 +1664,7 @@
     octx.fillStyle = C.dim;
     octx.font = "14px " + FONT;
     octx.fillText("P / ESC TO RESUME", W / 2, H / 2 + 34);
+    octx.fillText("M · RETURN TO MENU", W / 2, H / 2 + 60);
     octx.textAlign = "left";
   }
 
@@ -1696,7 +1796,7 @@
 
     drawWorldAnnotations();
 
-    if (state !== "title") drawHud();
+    if (state === "playing" || state === "dead") drawHud();
 
     if (banner) {
       const a = Math.min(1, banner.timer / 0.5);
@@ -1725,6 +1825,7 @@
     }
 
     if (state === "title") drawTitle();
+    else if (state === "garage") drawGarage();
     else if (state === "dead") drawDead();
     else if (paused) drawPaused();
   }
