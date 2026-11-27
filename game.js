@@ -36,7 +36,7 @@
   const BODY_DAMAGE = 0.8;
   const HEAT_PER_SHOT = 0.03125;
   const HEAT_COOL = 0.5;
-  const OVERHEAT_COOL = 0.275;
+  const OVERHEAT_COOL = 0.18;
   const OVERHEAT_RESET = 0.35;
 
   // ---------------------------------------------------------------------------
