@@ -15,7 +15,7 @@
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r5";
+  const BUILD = "20261127r6";
 
   const C = {
     text: "#e8f3ff",
@@ -1536,15 +1536,40 @@
     const m = mouseScreen();
 
     if (state === "playing" && !paused) {
-      let q = projectTo(player.x, 0.9, player.z);
-      octx.strokeStyle = "rgba(160,220,255,0.14)";
-      octx.lineWidth = 1;
-      octx.beginPath();
-      octx.moveTo(q.x, q.y);
-      octx.lineTo(m.x, m.y);
-      octx.stroke();
+      const p = projectTo(player.x, BULLET_Y, player.z);
+      const px = p.x;
+      const py = p.y;
 
-      q = projectTo(aimPoint.x, AIM_Y + 0.02, aimPoint.z);
+      if (activeWeapon.spread > 0) {
+        const base = Math.atan2(player.aimZ, player.aimX);
+        const half = activeWeapon.spread / 2;
+        const range = activeWeapon.speed * activeWeapon.life;
+        const segs = 12;
+        octx.beginPath();
+        octx.moveTo(px, py);
+        for (let i = 0; i <= segs; i++) {
+          const a = base - half + (activeWeapon.spread * i) / segs;
+          const wx = player.x + Math.cos(a) * range;
+          const wz = player.z + Math.sin(a) * range;
+          const point = projectTo(wx, BULLET_Y, wz);
+          octx.lineTo(point.x, point.y);
+        }
+        octx.closePath();
+        octx.fillStyle = "rgba(120,220,255,0.08)";
+        octx.fill();
+        octx.strokeStyle = "rgba(120,220,255,0.30)";
+        octx.lineWidth = 1;
+        octx.stroke();
+      } else {
+        octx.strokeStyle = "rgba(160,220,255,0.14)";
+        octx.lineWidth = 1;
+        octx.beginPath();
+        octx.moveTo(px, py);
+        octx.lineTo(m.x, m.y);
+        octx.stroke();
+      }
+
+      const q = projectTo(aimPoint.x, AIM_Y + 0.02, aimPoint.z);
       octx.strokeStyle = "rgba(120,220,255,0.55)";
       octx.lineWidth = 2;
       octx.beginPath();
