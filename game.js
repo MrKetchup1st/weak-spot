@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r25";
+  const BUILD = "20261127r26";
 
   const C = {
     text: "#e8f3ff",
@@ -120,16 +120,16 @@
     },
     sword: {
       name: "SWORD",
-      blurb: "75° sweep · hits all in the cone",
-      stats: ["DMG 3.75", "75° · RANGE 4.2", "0.5s · NO HEAT"],
+      blurb: "150° sweep · hits all in the cone",
+      stats: ["DMG 3.75", "150° · RANGE 8.4", "0.5s · NO HEAT"],
       sfx: "sword",
       melee: true,
       semi: false,
       cooldownBar: true,
       fireRate: 0.5,
       damage: 3.75,
-      range: 4.2,
-      cone: (75 * Math.PI) / 180,
+      range: 8.4,
+      cone: (150 * Math.PI) / 180,
     },
   };
 
@@ -160,7 +160,7 @@
     },
     mods: {
       name: "WEAPON MODS",
-      blurb: "Reworks your gun arsenal",
+      blurb: "Reworks your arsenal",
       stats: ["AUTO SHOT", "3-BURST RIFLE", "HITSCAN/RAIL"],
       coolBonus: 1,
     },
@@ -1494,6 +1494,11 @@
         heat: 0.45,
       });
     }
+    if (selectedWeapon === "sword") {
+      return Object.assign({}, base, {
+        range: base.range * 0.75,
+      });
+    }
     return base;
   }
 
@@ -1847,8 +1852,10 @@
     const ax = player.aimX;
     const az = player.aimZ;
     swordArcT = 0.2;
+    const coneScale = w.range / WEAPONS.sword.range;
     swordConeGroup.position.set(player.x, 0.04, player.z);
     swordConeGroup.rotation.y = Math.atan2(ax, az);
+    swordConeGroup.scale.set(coneScale, 1, coneScale);
     swordConeGroup.visible = true;
     swordConeGroup.children[0].material.opacity = 0.22;
     swordConeGroup.children[1].material.opacity = 0.85;
