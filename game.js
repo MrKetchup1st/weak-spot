@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r37";
+  const BUILD = "20261127r38";
 
   const C = {
     text: "#e8f3ff",
@@ -1871,10 +1871,11 @@
     body.position.y = BODY_Y[type] * sizeScale;
     body.scale.setScalar(sizeScale);
     g.add(body);
+    let batonMesh = null;
     if (type === "warden") {
-      const baton = new THREE.Mesh(WARDEN_BATON_GEO, WARDEN_BATON_MAT);
-      baton.position.set(0.55, 0.2, 0.9);
-      body.add(baton);
+      batonMesh = new THREE.Mesh(WARDEN_BATON_GEO, WARDEN_BATON_MAT);
+      batonMesh.position.set(0.55, 0.2, 0.9);
+      body.add(batonMesh);
     }
 
     const sh = new THREE.Mesh(shadowGeo, shadowMat);
@@ -1941,6 +1942,7 @@
       mesh: g,
       body,
       weakMesh: weak,
+      baton: batonMesh,
       dead: false,
     };
 
@@ -1961,6 +1963,27 @@
     e.shieldMesh.position.set(fx * (e.r + 0.35), 0.95, fz * (e.r + 0.35));
     e.shieldMesh.rotation.y = Math.atan2(fx, fz);
     e.shieldMesh.visible = e.shieldHp > 0;
+  }
+
+  function animateWarden(e) {
+    if (!e.baton) return;
+    if (e.st === "wind") {
+      const p = 1 - clamp(e.stT / WARDEN_WINDUP, 0, 1);
+      e.baton.position.set(0.55, 0.2 + p * 0.5, 0.9 - p * 0.6);
+      e.baton.rotation.x = -p * 0.9;
+      e.baton.rotation.z = p * 0.2;
+      if (e.body) e.body.rotation.x = -p * 0.08;
+    } else if (e.st === "swing") {
+      const q = 1 - clamp(e.stT / 0.15, 0, 1);
+      e.baton.position.set(0.55, 0.7 - q * 0.4, 0.3 + q * 0.95);
+      e.baton.rotation.x = -0.9 + q * 2.0;
+      e.baton.rotation.z = 0.2 - q * 0.2;
+      if (e.body) e.body.rotation.x = -0.08 + q * 0.18;
+    } else {
+      e.baton.position.set(0.55, 0.2, 0.9);
+      e.baton.rotation.set(0, 0, 0);
+      if (e.body) e.body.rotation.x = 0;
+    }
   }
 
   function shieldCenter(e) {
@@ -2684,7 +2707,7 @@
         e.stT -= dt;
         if (e.stT <= 0) {
           e.st = "swing";
-          e.stT = 0.12;
+          e.stT = 0.15;
           e.swingNow = true;
         }
       } else if (e.st === "swing") {
@@ -2756,6 +2779,7 @@
       const fz = typeof e.faceZ === "number" ? e.faceZ : 1;
       e.body.rotation.y = Math.atan2(fx, fz);
       if (e.type === "shield") poseShield(e);
+      if (e.type === "warden") animateWarden(e);
     } else if (e.type === "charger") {
       e.body.rotation.y = Math.atan2(e.faceX, e.faceZ);
     } else if (e.spin) {
@@ -4797,6 +4821,7 @@
         Math.round((e.dvz || 0) * 100) / 100,
         Math.round((e.shieldHp || 0) * 10) / 10,
         Math.round((e.shieldMax || 0) * 10) / 10,
+        Math.round((e.stT || 0) * 100) / 100,
       ]);
     }
     return {
@@ -4822,10 +4847,11 @@
     body.position.y = BODY_Y[type] * sizeScale;
     body.scale.setScalar(sizeScale);
     g.add(body);
+    let batonMesh = null;
     if (type === "warden") {
-      const baton = new THREE.Mesh(WARDEN_BATON_GEO, WARDEN_BATON_MAT);
-      baton.position.set(0.55, 0.2, 0.9);
-      body.add(baton);
+      batonMesh = new THREE.Mesh(WARDEN_BATON_GEO, WARDEN_BATON_MAT);
+      batonMesh.position.set(0.55, 0.2, 0.9);
+      body.add(batonMesh);
     }
     const sh = new THREE.Mesh(shadowGeo, shadowMat);
     sh.rotation.x = -Math.PI / 2;
@@ -4873,6 +4899,7 @@
       mesh: g,
       body: body,
       weakMesh: weak,
+      baton: batonMesh,
       dead: false,
       mirror: true,
     };
@@ -4924,6 +4951,7 @@
       e.dvz = row[10];
       e.shieldHp = row[11] || 0;
       e.shieldMax = row[12] || 0;
+      e.stT = row[13] || 0;
       e.mesh.position.set(e.x, 0, e.z);
       e.weakMesh.position.set(
         Math.cos(e.weakAngle) * e.orbit,
@@ -4931,6 +4959,7 @@
         Math.sin(e.weakAngle) * e.orbit
       );
       if (e.shieldMesh) poseShield(e);
+      if (e.baton) animateWarden(e);
     }
     for (let i = enemies.length - 1; i >= 0; i--) {
       const e = enemies[i];
