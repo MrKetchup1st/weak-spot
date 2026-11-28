@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r15";
+  const BUILD = "20261127r16";
 
   const C = {
     text: "#e8f3ff",
@@ -95,6 +95,21 @@
       bulletR: 0.15,
       life: 1.6,
     },
+    railgun: {
+      name: "RAILGUN",
+      blurb: "Pierces one enemy",
+      stats: ["PIERCE 1", "SLOW FIRE", "NO WALLS"],
+      sfx: "railgun",
+      fireRate: 1.1,
+      heat: 0.35,
+      pellets: 1,
+      spread: 0.02,
+      speed: 70,
+      damage: 2,
+      bulletR: 0.12,
+      life: 1.6,
+      rail: true,
+    },
   };
 
   const ABILITIES = {
@@ -122,23 +137,24 @@
       stats: ["F TO USE", "6s DUR", "18s CD"],
       coolBonus: 1,
     },
+    mods: {
+      name: "WEAPON MODS",
+      blurb: "Reworks all 4 weapons",
+      stats: ["AUTO/BURST", "HITSCAN SNIPER", "RAIL +DMG/HT/RATE"],
+      coolBonus: 1,
+    },
   };
 
-  const WEAPON_ORDER = ["rifle", "shotgun", "sniper"];
-  const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage"];
+  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun"];
+  const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods"];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
   const GARAGE_ROW_X = 200;
   const GARAGE_ROW_W = 600;
-  const GARAGE_ROW_H = 86;
-  const GARAGE_ROW_GAP = 16;
-  const GARAGE_ROW_Y0 = 200;
+  const GARAGE_ROW_H = 56;
+  const GARAGE_ROW_GAP = 8;
+  const GARAGE_ROW_Y0 = 176;
   const GARAGE_BACK_RECT = { x: W / 2 - 90, y: 515, w: 180, h: 38 };
-  const ABILITY_ROW_X = 200;
-  const ABILITY_ROW_W = 600;
-  const ABILITY_ROW_H = 66;
-  const ABILITY_ROW_GAP = 10;
-  const ABILITY_ROW_Y0 = 188;
   const START_RECT = { x: W / 2 - 100, y: 478, w: 200, h: 38 };
 
   // ---------------------------------------------------------------------------
@@ -503,6 +519,10 @@
   let rampageTime = 0;
   let rampageCd = 0;
   let rampageFxT = 0;
+  let burstShots = 0;
+  let burstTimer = 0;
+  const hitBeam = { x: 0, z: 0 };
+  let hitscanBeamT = 0;
 
   let best = 0;
   try {
@@ -534,6 +554,7 @@
     shoot: [520, 0.04, "square", 0.016, -260],
     shotgun: [120, 0.14, "sawtooth", 0.05, -60],
     sniper: [900, 0.08, "square", 0.045, -500],
+    railgun: [320, 0.2, "sawtooth", 0.05, -220],
     kill: [190, 0.14, "sawtooth", 0.05, -120],
     body: [95, 0.05, "square", 0.028, -35],
     dash: [300, 0.09, "triangle", 0.026, 260],
@@ -637,12 +658,12 @@
 
   function abilityRowAt(px, py) {
     for (let i = 0; i < ABILITY_ORDER.length; i++) {
-      const y = ABILITY_ROW_Y0 + i * (ABILITY_ROW_H + ABILITY_ROW_GAP);
+      const y = GARAGE_ROW_Y0 + i * (GARAGE_ROW_H + GARAGE_ROW_GAP);
       if (
-        px >= ABILITY_ROW_X &&
-        px <= ABILITY_ROW_X + ABILITY_ROW_W &&
+        px >= GARAGE_ROW_X &&
+        px <= GARAGE_ROW_X + GARAGE_ROW_W &&
         py >= y &&
-        py <= y + ABILITY_ROW_H
+        py <= y + GARAGE_ROW_H
       ) {
         return ABILITY_ORDER[i];
       }
@@ -677,6 +698,9 @@
       } else if (e.code === "Digit3") {
         selectedWeapon = "sniper";
         tone("cool");
+      } else if (e.code === "Digit4") {
+        selectedWeapon = "railgun";
+        tone("cool");
       }
     } else if (state === "abilities") {
       if (e.code === "Digit1") {
@@ -690,6 +714,9 @@
         tone("cool");
       } else if (e.code === "Digit4") {
         selectedAbility = "rampage";
+        tone("cool");
+      } else if (e.code === "Digit5") {
+        selectedAbility = "mods";
         tone("cool");
       }
     }
@@ -1115,6 +1142,9 @@
     rampageTime = 0;
     rampageCd = 0;
     rampageFxT = 0;
+    burstShots = 0;
+    burstTimer = 0;
+    hitscanBeamT = 0;
     for (let i = 0; i < enemies.length; i++) scene.remove(enemies[i].mesh);
     enemies.length = 0;
     for (let i = 0; i < pbullets.length; i++) pPool.give(pbullets[i].mesh);
@@ -1138,6 +1168,44 @@
     playerRing.visible = false;
   }
 
+  function buildActiveWeapon() {
+    const base = WEAPONS[selectedWeapon];
+    if (selectedAbility !== "mods") return base;
+    if (selectedWeapon === "rifle") {
+      return Object.assign({}, base, {
+        spread: 0.03,
+        fireRate: 0.55,
+        heat: 0.075,
+        burst: 3,
+        burstDelay: 0.06,
+      });
+    }
+    if (selectedWeapon === "shotgun") {
+      return Object.assign({}, base, {
+        pellets: 4,
+        fireRate: 0.28,
+        heat: 0.14,
+        noFullBlast: true,
+      });
+    }
+    if (selectedWeapon === "sniper") {
+      return Object.assign({}, base, {
+        hitscan: true,
+        fireRate: 1.8,
+        heat: 0.4,
+        spread: 0,
+      });
+    }
+    if (selectedWeapon === "railgun") {
+      return Object.assign({}, base, {
+        damage: 3,
+        fireRate: 0.65,
+        heat: 0.6,
+      });
+    }
+    return base;
+  }
+
   function startGame() {
     state = "playing";
     paused = false;
@@ -1146,7 +1214,10 @@
     rampageTime = 0;
     rampageCd = 0;
     rampageFxT = 0;
-    activeWeapon = WEAPONS[selectedWeapon];
+    burstShots = 0;
+    burstTimer = 0;
+    hitscanBeamT = 0;
+    activeWeapon = buildActiveWeapon();
     wave = 1;
     score = 0;
     kills = 0;
@@ -1345,11 +1416,17 @@
 
   function shoot() {
     const w = activeWeapon;
+    if (w.hitscan) {
+      performHitscan();
+      return;
+    }
     const base = Math.atan2(player.aimZ, player.aimX);
     const ox = player.x + player.aimX * (player.r + 0.25);
     const oz = player.z + player.aimZ * (player.r + 0.25);
     let fired = false;
-    const blast = w.pellets > 1 ? { total: 0, hits: new Map() } : null;
+    const blast =
+      w.pellets > 1 && !w.noFullBlast ? { total: 0, hits: new Map() } : null;
+    const rail = !!w.rail;
 
     for (let i = 0; i < w.pellets; i++) {
       const m = pPool.take();
@@ -1374,6 +1451,9 @@
         damage: w.damage,
         life: w.life,
         sniper: w === WEAPONS.sniper,
+        rail: rail,
+        railHits: 0,
+        hitEnemies: rail ? [] : null,
         blast: blast,
         mesh: m,
         dead: false,
@@ -1384,18 +1464,92 @@
     if (fired) tone(w.sfx);
   }
 
-  function fireOnce() {
-    if (state !== "playing" || paused || player.overheated || player.cool > 0) return false;
+  function performHitscan() {
+    const range = 120;
+    const x1 = player.x;
+    const z1 = player.z;
+    const x2 = player.x + player.aimX * range;
+    const z2 = player.z + player.aimZ * range;
+    hitBeam.x = x2;
+    hitBeam.z = z2;
+    hitscanBeamT = 0.08;
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+      const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+      const wr = e.weakR + 0.08;
+      if (segDist2(x1, z1, x2, z2, wx, wz) < wr * wr) {
+        killEnemy(e);
+        continue;
+      }
+      if (segDist2(x1, z1, x2, z2, e.x, e.z) < e.r * e.r) {
+        e.hp -= activeWeapon.damage;
+        if (e.hp <= 0) {
+          killEnemy(e);
+        } else if (LOW_HP_TYPES.has(e.type)) {
+          killEnemy(e);
+        } else {
+          e.sniperHits = (e.sniperHits || 0) + 1;
+          if (e.sniperHits >= 2) {
+            killEnemy(e);
+          } else {
+            burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
+            tone("body");
+          }
+        }
+      }
+    }
+    tone("sniper");
+  }
+
+  function fireWeaponShot() {
+    if (state !== "playing" || paused || player.overheated) return false;
     const ramp = rampageTime > 0;
     shoot();
-    player.cool = activeWeapon.fireRate * (ramp ? 0.5 : 1);
     player.heat += activeWeapon.heat * (ramp ? RAMPAGE_HEAT_GAIN : 1);
     if (player.heat >= 1) {
       player.heat = 1;
       player.overheated = true;
+      burstShots = 0;
       tone("overheat");
     }
     return true;
+  }
+
+  function fireOnce() {
+    if (state !== "playing" || paused || player.overheated || player.cool > 0 || burstShots > 0) {
+      return false;
+    }
+    const ramp = rampageTime > 0;
+    if (activeWeapon.burst) {
+      player.cool = activeWeapon.fireRate * (ramp ? 0.5 : 1);
+      burstShots = activeWeapon.burst - 1;
+      burstTimer = activeWeapon.burstDelay * (ramp ? 0.5 : 1);
+      fireWeaponShot();
+      return true;
+    }
+    if (!fireWeaponShot()) return false;
+    player.cool = activeWeapon.fireRate * (ramp ? 0.5 : 1);
+    return true;
+  }
+
+  function updateBurst(dt) {
+    if (burstShots <= 0) return;
+    if (player.overheated) {
+      burstShots = 0;
+      return;
+    }
+    burstTimer -= dt;
+    if (burstTimer <= 0) {
+      if (fireWeaponShot()) {
+        burstShots--;
+        burstTimer =
+          activeWeapon.burstDelay * (rampageTime > 0 ? 0.5 : 1);
+      } else {
+        burstShots = 0;
+      }
+    }
   }
 
   function burst(x, y, z, color, sMin, sMax, count) {
@@ -1657,6 +1811,7 @@
     updateNav();
 
     player.cool -= dt;
+    updateBurst(dt);
     if (mouseDown) fireOnce();
     const coolBonus = ABILITIES[selectedAbility].coolBonus;
     const drainMul = rampageTime > 0 ? RAMPAGE_HEAT_DRAIN : 1;
@@ -1762,6 +1917,40 @@
           continue;
         }
 
+        if (b.rail) {
+          for (let k = 0; k < enemies.length; k++) {
+            const e = enemies[k];
+            if (e.dead) continue;
+            if (b.hitEnemies.indexOf(e) !== -1) continue;
+            const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+            const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+            const wr = e.weakR + b.r;
+            if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < wr * wr) {
+              b.hitEnemies.push(e);
+              b.railHits++;
+              killEnemy(e);
+              if (b.railHits >= 2) {
+                b.dead = true;
+                break;
+              }
+              continue;
+            }
+            const rr = e.r + b.r;
+            if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < rr * rr) {
+              b.hitEnemies.push(e);
+              b.railHits++;
+              e.hp -= b.damage;
+              if (e.hp <= 0) killEnemy(e);
+              else bodyHit(b);
+              if (b.railHits >= 2) {
+                b.dead = true;
+                break;
+              }
+            }
+          }
+          continue;
+        }
+
         let hit = false;
         for (let k = 0; k < enemies.length; k++) {
           const e = enemies[k];
@@ -1848,6 +2037,7 @@
       }
       if (p.life <= 0) p.dead = true;
     }
+    if (hitscanBeamT > 0) hitscanBeamT -= dt;
     compact(particles);
   }
 
@@ -1962,6 +2152,12 @@
       octx.fillText(label, 18, H - 66);
     }
 
+    if (selectedAbility === "mods") {
+      octx.fillStyle = "#6fd0ff";
+      octx.font = "11px " + FONT;
+      octx.fillText("WEAPON MODS ACTIVE", 18, H - 66);
+    }
+
     if (selectedAbility === "dash") {
       octx.fillStyle = player.dashCool > 0 ? "#46566c" : "#6fd0ff";
       octx.font = "12px " + FONT;
@@ -2000,6 +2196,11 @@
       octx.beginPath();
       octx.arc(4, -8, 4, 0, TAU);
       octx.fill();
+    } else if (key === "railgun") {
+      octx.fillRect(-34, -2, 64, 4);
+      octx.fillRect(-38, 1, 10, 9);
+      octx.fillRect(8, -5, 18, 2);
+      octx.fillRect(8, 3, 18, 2);
     } else {
       octx.fillRect(-28, -5, 54, 10);
       octx.fillRect(-34, 1, 10, 12);
@@ -2115,26 +2316,27 @@
       octx.lineWidth = sel ? 2 : 1;
       octx.strokeRect(x + 0.5, y + 0.5, GARAGE_ROW_W - 1, GARAGE_ROW_H - 1);
 
-      drawWeaponIcon(key, x + 52, y + GARAGE_ROW_H / 2, sel);
+      drawWeaponIcon(key, x + 48, y + GARAGE_ROW_H / 2, sel);
 
       octx.textAlign = "left";
       octx.fillStyle = sel ? C.text : "#9fb0c6";
-      octx.font = "bold 20px " + FONT;
-      octx.fillText(wdef.name, x + 96, y + 32);
+      octx.font = "bold 16px " + FONT;
+      octx.fillText(wdef.name, x + 92, y + 20);
 
       octx.fillStyle = C.dim;
-      octx.font = "11px " + FONT;
-      octx.fillText(wdef.blurb, x + 96, y + 54);
+      octx.font = "9px " + FONT;
+      octx.fillText(wdef.blurb, x + 92, y + 36);
 
       octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
-      octx.font = "10px " + FONT;
-      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 96, y + 74);
+      octx.font = "8px " + FONT;
+      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 92, y + 50);
 
       octx.textAlign = "right";
-      octx.font = "10px " + FONT;
-      for (let s = 0; s < wdef.stats.length; s++) {
-        octx.fillStyle = s === 0 ? "#9fb0c6" : C.dim;
-        octx.fillText(wdef.stats[s], x + GARAGE_ROW_W - 24, y + 30 + s * 18);
+      octx.font = "8px " + FONT;
+      for (let st = 0; st < wdef.stats.length; st++) {
+        if (!wdef.stats[st]) continue;
+        octx.fillStyle = st === 0 ? "#9fb0c6" : C.dim;
+        octx.fillText(wdef.stats[st], x + GARAGE_ROW_W - 24, y + 20 + st * 16);
       }
       octx.textAlign = "left";
     }
@@ -2142,7 +2344,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("1 / 2 / 3 SELECT   ·   M / ESC BACK", W / 2, 506);
+    octx.fillText("1 / 2 / 3 / 4 SELECT   ·   M / ESC BACK", W / 2, 504);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -2196,6 +2398,20 @@
       octx.lineTo(-11, 5);
       octx.closePath();
       octx.stroke();
+    } else if (key === "mods") {
+      octx.beginPath();
+      octx.arc(0, 0, 13, 0, TAU);
+      octx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        octx.beginPath();
+        octx.moveTo(Math.cos(a) * 13, Math.sin(a) * 13);
+        octx.lineTo(Math.cos(a) * 18, Math.sin(a) * 18);
+        octx.stroke();
+      }
+      octx.beginPath();
+      octx.arc(0, 0, 5, 0, TAU);
+      octx.stroke();
     } else {
       octx.beginPath();
       octx.arc(0, 0, 16, 0, TAU);
@@ -2224,37 +2440,37 @@
     for (let i = 0; i < ABILITY_ORDER.length; i++) {
       const key = ABILITY_ORDER[i];
       const adef = ABILITIES[key];
-      const x = ABILITY_ROW_X;
-      const y = ABILITY_ROW_Y0 + i * (ABILITY_ROW_H + ABILITY_ROW_GAP);
+      const x = GARAGE_ROW_X;
+      const y = GARAGE_ROW_Y0 + i * (GARAGE_ROW_H + GARAGE_ROW_GAP);
       const sel = selectedAbility === key;
 
       octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.78)";
-      octx.fillRect(x, y, ABILITY_ROW_W, ABILITY_ROW_H);
+      octx.fillRect(x, y, GARAGE_ROW_W, GARAGE_ROW_H);
       octx.strokeStyle = sel ? "#6fd0ff" : "#2a3a4c";
       octx.lineWidth = sel ? 2 : 1;
-      octx.strokeRect(x + 0.5, y + 0.5, ABILITY_ROW_W - 1, ABILITY_ROW_H - 1);
+      octx.strokeRect(x + 0.5, y + 0.5, GARAGE_ROW_W - 1, GARAGE_ROW_H - 1);
 
-      drawAbilityIcon(key, x + 48, y + ABILITY_ROW_H / 2, sel);
+      drawAbilityIcon(key, x + 48, y + GARAGE_ROW_H / 2, sel);
 
       octx.textAlign = "left";
       octx.fillStyle = sel ? C.text : "#9fb0c6";
-      octx.font = "bold 17px " + FONT;
-      octx.fillText(adef.name, x + 92, y + 24);
+      octx.font = "bold 16px " + FONT;
+      octx.fillText(adef.name, x + 92, y + 20);
 
       octx.fillStyle = C.dim;
-      octx.font = "10px " + FONT;
-      octx.fillText(adef.blurb, x + 92, y + 42);
+      octx.font = "9px " + FONT;
+      octx.fillText(adef.blurb, x + 92, y + 36);
 
       octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
-      octx.font = "9px " + FONT;
-      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 92, y + 58);
+      octx.font = "8px " + FONT;
+      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 92, y + 50);
 
       octx.textAlign = "right";
-      octx.font = "9px " + FONT;
-      for (let s = 0; s < adef.stats.length; s++) {
-        if (!adef.stats[s]) continue;
-        octx.fillStyle = s === 0 ? "#9fb0c6" : C.dim;
-        octx.fillText(adef.stats[s], x + ABILITY_ROW_W - 24, y + 24 + s * 17);
+      octx.font = "8px " + FONT;
+      for (let st = 0; st < adef.stats.length; st++) {
+        if (!adef.stats[st]) continue;
+        octx.fillStyle = st === 0 ? "#9fb0c6" : C.dim;
+        octx.fillText(adef.stats[st], x + GARAGE_ROW_W - 24, y + 20 + st * 16);
       }
       octx.textAlign = "left";
     }
@@ -2262,7 +2478,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("1 / 2 / 3 / 4 SELECT   ·   M / ESC BACK", W / 2, 500);
+    octx.fillText("1 / 2 / 3 / 4 / 5 SELECT   ·   M / ESC BACK", W / 2, 504);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -2362,6 +2578,19 @@
       octx.beginPath();
       octx.arc(q.x, q.y, 6, 0, TAU);
       octx.stroke();
+
+      if (hitscanBeamT > 0) {
+        let ba = projectTo(player.x, BULLET_Y, player.z);
+        const bax = ba.x;
+        const bay = ba.y;
+        ba = projectTo(hitBeam.x, BULLET_Y, hitBeam.z);
+        octx.strokeStyle = "rgba(180,240,255,0.85)";
+        octx.lineWidth = 3;
+        octx.beginPath();
+        octx.moveTo(bax, bay);
+        octx.lineTo(ba.x, ba.y);
+        octx.stroke();
+      }
 
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
