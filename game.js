@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r36";
+  const BUILD = "20261127r37";
 
   const C = {
     text: "#e8f3ff",
@@ -131,6 +131,19 @@
       range: 8.4,
       cone: (150 * Math.PI) / 180,
     },
+    laser: {
+      name: "LASER",
+      blurb: "Hitscan · one target",
+      stats: ["DMG 1", "AUTO · 100% ACC", "HEAT .14 · HITSCAN"],
+      sfx: "laser",
+      fireRate: 0.16,
+      heat: 0.14,
+      damage: 1,
+      hitscan: true,
+      laser: true,
+      pierce: 0,
+      range: 120,
+    },
   };
 
   const ABILITIES = {
@@ -142,19 +155,19 @@
     },
     cooldown: {
       name: "COOLDOWN",
-      blurb: "Gun heat drains 20% faster",
-      stats: ["COOLING +20%", "", ""],
-      coolBonus: 1.2,
+      blurb: "Gun heat drains 50% faster",
+      stats: ["COOLING +50%", "", ""],
+      coolBonus: 1.5,
     },
     dash: {
       name: "DASH",
-      blurb: "Space dash · brief i-frames",
+      blurb: "Dash · brief i-frames",
       stats: ["SPACE", "0.15s", "1.1s CD"],
       coolBonus: 1,
     },
     rampage: {
       name: "RAMPAGE",
-      blurb: "F: 2x fire · fire aura",
+      blurb: "2x fire · fire aura",
       stats: ["F TO USE", "6s DUR", "18s CD"],
       coolBonus: 1,
     },
@@ -164,13 +177,48 @@
       stats: ["AUTO SHOT", "3-BURST RIFLE", "HITSCAN/RAIL"],
       coolBonus: 1,
     },
+    magazine: {
+      name: "BIGGER MAGAZINE",
+      blurb: "2x heat capacity · same cooling",
+      stats: ["HEAT CAP 2x", "SAME DRAIN", ""],
+      coolBonus: 1,
+      heatCap: 2,
+    },
   };
 
-  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword"];
-  const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods"];
+  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser"];
+  const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods", "magazine"];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
   const ONLINE_BTN = { x: W - 190, y: 62, w: 172, h: 38 };
+  const CONTROLS_BTN = { x: 18, y: 18, w: 172, h: 38 };
+  const CONTROLS_ROW_X = 300;
+  const CONTROLS_ROW_W = 400;
+  const CONTROLS_ROW_H = 34;
+  const CONTROLS_ROW_GAP = 8;
+  const CONTROLS_ROW_Y0 = 160;
+  const BINDING_ROWS = [
+    ["up", "MOVE UP"],
+    ["down", "MOVE DOWN"],
+    ["left", "MOVE LEFT"],
+    ["right", "MOVE RIGHT"],
+    ["dash", "DASH"],
+    ["rampage", "RAMPAGE"],
+    ["pause", "PAUSE"],
+    ["menu", "MENU"],
+  ];
+  const DEFAULT_BINDINGS = {
+    up: "KeyW",
+    down: "KeyS",
+    left: "KeyA",
+    right: "KeyD",
+    dash: "Space",
+    rampage: "KeyF",
+    pause: "KeyP",
+    menu: "KeyM",
+  };
+  let bindings = Object.assign({}, DEFAULT_BINDINGS);
+  let bindingEdit = null;
   const MODE_PVP_BTN = { x: 360, y: 172, w: 132, h: 34 };
   const MODE_COOP_BTN = { x: 508, y: 172, w: 132, h: 34 };
   const HOST_BTN = { x: 200, y: 224, w: 260, h: 46 };
@@ -759,6 +807,16 @@
   } catch (err) {
     best = 0;
   }
+  try {
+    const saved = JSON.parse(localStorage.getItem("weakspot3d_controls") || "null");
+    if (saved && typeof saved === "object") {
+      for (const k in DEFAULT_BINDINGS) {
+        if (typeof saved[k] === "string" && saved[k]) bindings[k] = saved[k];
+      }
+    }
+  } catch (err) {
+    /* keep defaults */
+  }
 
   // ---------------------------------------------------------------------------
   // Audio (tiny synth)
@@ -794,6 +852,7 @@
     cool: [700, 0.06, "triangle", 0.018, 200],
     rampage: [120, 0.4, "sawtooth", 0.06, 160],
     sword: [180, 0.14, "triangle", 0.045, 700],
+    laser: [1250, 0.06, "square", 0.03, -850],
     shield: [520, 0.16, "square", 0.04, -380],
   };
 
@@ -960,6 +1019,62 @@
   // Input
   // ---------------------------------------------------------------------------
 
+  function actionDown(action) {
+    const code = bindings[action];
+    if (code && keys.has(code)) return true;
+    if (action === "up") return keys.has("ArrowUp");
+    if (action === "down") return keys.has("ArrowDown");
+    if (action === "left") return keys.has("ArrowLeft");
+    if (action === "right") return keys.has("ArrowRight");
+    return false;
+  }
+
+  function saveBindings() {
+    try {
+      localStorage.setItem(
+        "weakspot3d_controls",
+        JSON.stringify(bindings)
+      );
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  function keyLabel(code) {
+    if (!code) return "-";
+    const map = {
+      Space: "SPACE",
+      ArrowUp: "UP",
+      ArrowDown: "DOWN",
+      ArrowLeft: "LEFT",
+      ArrowRight: "RIGHT",
+      Escape: "ESC",
+      Enter: "ENTER",
+      Tab: "TAB",
+      ShiftLeft: "L SHIFT",
+      ShiftRight: "R SHIFT",
+      ControlLeft: "L CTRL",
+      ControlRight: "R CTRL",
+      AltLeft: "L ALT",
+      AltRight: "R ALT",
+    };
+    if (map[code]) return map[code];
+    return code
+      .replace(/^Key/, "")
+      .replace(/^Digit/, "")
+      .replace(/^Numpad/, "NUM ")
+      .toUpperCase();
+  }
+
+  function controlsRowAt(px, py) {
+    if (px < CONTROLS_ROW_X || px > CONTROLS_ROW_X + CONTROLS_ROW_W) return null;
+    for (let i = 0; i < BINDING_ROWS.length; i++) {
+      const y = CONTROLS_ROW_Y0 + i * (CONTROLS_ROW_H + CONTROLS_ROW_GAP);
+      if (py >= y && py <= y + CONTROLS_ROW_H) return BINDING_ROWS[i][0];
+    }
+    return null;
+  }
+
   function toMouse(e) {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
@@ -973,6 +1088,10 @@
     if (e.repeat) return;
     unlockAudio();
 
+    if (state === "controls") {
+      controlsKeyDown(e);
+      return;
+    }
     if (state === "online") {
       onlineKeyDown(e);
       return;
@@ -1003,6 +1122,10 @@
         selectedWeapon = "sword";
         ensureGarageVisible(4);
         tone("cool");
+      } else if (e.code === "Digit6") {
+        selectedWeapon = "laser";
+        ensureGarageVisible(5);
+        tone("cool");
       }
     } else if (state === "abilities") {
       if (e.code === "Digit1") {
@@ -1025,12 +1148,17 @@
         selectedAbility = "mods";
         ensureAbilityVisible(4);
         tone("cool");
+      } else if (e.code === "Digit6") {
+        selectedAbility = "magazine";
+        ensureAbilityVisible(5);
+        tone("cool");
       }
     }
 
+    if (e.code === bindings.dash && state === "playing") tryDash();
+
     if (e.code === "Space") {
       if (state === "title" || state === "dead") startGame();
-      else if (state === "playing") tryDash();
     } else if (e.code === "Enter") {
       if (state === "title" || state === "dead") startGame();
     } else if (e.code === "KeyR") {
@@ -1051,13 +1179,13 @@
         mouseDown = false;
         tone("cool");
       }
-    } else if (e.code === "KeyF") {
+    } else if (e.code === bindings.rampage) {
       if (state === "playing") tryRampage();
-    } else if (e.code === "KeyM") {
+    } else if (e.code === bindings.menu) {
       if (state === "playing" || state === "dead" || state === "garage" || state === "abilities") {
         returnToMenu();
       }
-    } else if (e.code === "KeyP" || e.code === "Escape") {
+    } else if (e.code === bindings.pause || e.code === "Escape") {
       if (state === "playing" && mode !== "pvp" && mode !== "coop") {
         paused = !paused;
         if (paused) mouseDown = false;
@@ -1098,6 +1226,13 @@
       }
       if (pointInRect(p.x, p.y, ONLINE_BTN)) {
         openOnlineMenu();
+        return;
+      }
+      if (pointInRect(p.x, p.y, CONTROLS_BTN)) {
+        state = "controls";
+        bindingEdit = null;
+        mouseDown = false;
+        tone("cool");
         return;
       }
       if (pointInRect(p.x, p.y, START_RECT)) {
@@ -1142,6 +1277,12 @@
       refreshRect();
       const p = mouseScreen();
       onlinePointerDown(p.x, p.y);
+      return;
+    }
+    if (state === "controls") {
+      refreshRect();
+      const p = mouseScreen();
+      controlsPointerDown(p.x, p.y);
       return;
     }
     if (state === "dead") {
@@ -1533,6 +1674,10 @@
     playerRing.visible = false;
   }
 
+  function heatCapacity() {
+    return ABILITIES[selectedAbility].heatCap || 1;
+  }
+
   function buildActiveWeapon() {
     const base = WEAPONS[selectedWeapon];
     if (selectedAbility !== "mods") return base;
@@ -1575,6 +1720,11 @@
       return Object.assign({}, base, {
         range: base.range * 0.75,
         cone: Math.PI * 2,
+      });
+    }
+    if (selectedWeapon === "laser") {
+      return Object.assign({}, base, {
+        pierce: 1,
       });
     }
     return base;
@@ -1806,16 +1956,16 @@
 
   function poseShield(e) {
     if (!e.shieldMesh) return;
-    const fx = e.faceX || 0;
-    const fz = e.faceZ || 1;
+    const fx = typeof e.faceX === "number" ? e.faceX : 0;
+    const fz = typeof e.faceZ === "number" ? e.faceZ : 1;
     e.shieldMesh.position.set(fx * (e.r + 0.35), 0.95, fz * (e.r + 0.35));
     e.shieldMesh.rotation.y = Math.atan2(fx, fz);
     e.shieldMesh.visible = e.shieldHp > 0;
   }
 
   function shieldCenter(e) {
-    const fx = e.faceX || 0;
-    const fz = e.faceZ || 1;
+    const fx = typeof e.faceX === "number" ? e.faceX : 0;
+    const fz = typeof e.faceZ === "number" ? e.faceZ : 1;
     const d = e.r + 0.35;
     return { x: e.x + fx * d, z: e.z + fz * d, fx: fx, fz: fz };
   }
@@ -1825,7 +1975,9 @@
     const dx = x - e.x;
     const dz = z - e.z;
     const d = Math.hypot(dx, dz) || 1;
-    return ((dx * (e.faceX || 0) + dz * (e.faceZ || 1)) / d) > 0.2;
+    const fx = typeof e.faceX === "number" ? e.faceX : 0;
+    const fz = typeof e.faceZ === "number" ? e.faceZ : 1;
+    return ((dx * fx + dz * fz) / d) > 0.2;
   }
 
   function wardenHits(e, x, z, r) {
@@ -1834,7 +1986,9 @@
     const dz = z - e.z;
     const d = Math.hypot(dx, dz) || 1;
     if (d > WARDEN_RANGE + r) return false;
-    const dot = (dx * (e.faceX || 0) + dz * (e.faceZ || 1)) / d;
+    const fx = typeof e.faceX === "number" ? e.faceX : 0;
+    const fz = typeof e.faceZ === "number" ? e.faceZ : 1;
+    const dot = (dx * fx + dz * fz) / d;
     return dot >= Math.cos(WARDEN_CONE / 2);
   }
 
@@ -1895,10 +2049,10 @@
 
     let dx = 0;
     let dz = 0;
-    if (keys.has("KeyD") || keys.has("ArrowRight")) dx += 1;
-    if (keys.has("KeyA") || keys.has("ArrowLeft")) dx -= 1;
-    if (keys.has("KeyS") || keys.has("ArrowDown")) dz += 1;
-    if (keys.has("KeyW") || keys.has("ArrowUp")) dz -= 1;
+    if (actionDown("right")) dx += 1;
+    if (actionDown("left")) dx -= 1;
+    if (actionDown("down")) dz += 1;
+    if (actionDown("up")) dz -= 1;
     if (!dx && !dz) {
       dx = player.aimX;
       dz = player.aimZ;
@@ -2035,6 +2189,10 @@
       swingSword();
       return;
     }
+    if (w.laser) {
+      performLaser(w);
+      return;
+    }
     if (w.hitscan) {
       performHitscan();
       return;
@@ -2085,6 +2243,171 @@
     }
 
     if (fired) tone(w.sfx);
+  }
+
+  function laserCandidates(ax, az, range, usePvp, pierceShield) {
+    const maxX = player.x + ax * range;
+    const maxZ = player.z + az * range;
+    const list = [];
+    if (usePvp) {
+      for (const id in onlineRemote) {
+        const r = onlineRemote[id];
+        if (!r || r.alive === false) continue;
+        if (segWallHit(player.x, player.z, r.x, r.z, 0.05)) continue;
+        const dx = r.x - player.x;
+        const dz = r.z - player.z;
+        const bodyT = dx * ax + dz * az;
+        const bodyP = Math.abs(dx * az - dz * ax);
+        const wx = r.x + Math.cos(r.weakAngle || 0) * PVP_WEAK_ORBIT;
+        const wz = r.z + Math.sin(r.weakAngle || 0) * PVP_WEAK_ORBIT;
+        const wdx = wx - player.x;
+        const wdz = wz - player.z;
+        const weakT = wdx * ax + wdz * az;
+        const weakP = Math.abs(wdx * az - wdz * ax);
+        const weak = weakT > 0 && weakP <= PVP_WEAK_R + 0.08;
+        const body = bodyT > 0 && bodyP <= PVP_BODY_R;
+        if (!weak && !body) continue;
+        list.push({
+          id: id,
+          r: r,
+          t: Math.min(weak ? weakT : Infinity, body ? bodyT : Infinity),
+          weak: weak,
+          body: body,
+        });
+      }
+      list.sort((a, b) => a.t - b.t);
+      return { list: list, maxX: maxX, maxZ: maxZ };
+    }
+    const client = mode === "coop" && onlineRole === "client";
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      if (segWallHit(player.x, player.z, e.x, e.z, 0.05)) continue;
+      if (
+        !pierceShield &&
+        e.type === "shield" &&
+        e.shieldHp > 0 &&
+        shieldBlocksBullet(e, player.x, player.z, maxX, maxZ)
+      ) {
+        const c = shieldCenter(e);
+        const t = (c.x - player.x) * ax + (c.z - player.z) * az;
+        list.push({ e: e, t: t, shield: true, client: client });
+        continue;
+      }
+      const dx = e.x - player.x;
+      const dz = e.z - player.z;
+      const bodyT = dx * ax + dz * az;
+      const bodyP = Math.abs(dx * az - dz * ax);
+      const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+      const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+      const wdx = wx - player.x;
+      const wdz = wz - player.z;
+      const weakT = wdx * ax + wdz * az;
+      const weakP = Math.abs(wdx * az - wdz * ax);
+      const weak = weakT > 0 && weakP <= e.weakR + 0.08;
+      const body = bodyT > 0 && bodyP <= e.r;
+      if (!weak && !body) continue;
+      list.push({
+        e: e,
+        t: Math.min(weak ? weakT : Infinity, body ? bodyT : Infinity),
+        weak: weak,
+        body: body,
+        client: client,
+      });
+    }
+    list.sort((a, b) => a.t - b.t);
+    return { list: list, maxX: maxX, maxZ: maxZ };
+  }
+
+  function performLaser(w) {
+    const range = w.range || 120;
+    const ax = player.aimX;
+    const az = player.aimZ;
+    const pvp = mode === "pvp";
+    const pierceShield = (w.pierce || 0) > 0;
+    const data = laserCandidates(ax, az, range, pvp, pierceShield);
+    hitBeam.x = data.maxX;
+    hitBeam.z = data.maxZ;
+    hitscanBeamT = 0.08;
+    tone("laser");
+    const maxHits = 1 + (w.pierce || 0);
+    let hits = 0;
+    let weakUsed = false;
+
+    for (let i = 0; i < data.list.length; i++) {
+      if (hits >= maxHits) break;
+      const c = data.list[i];
+      if (c.shield) {
+        if (c.client) {
+          sendCoopEnemyHit(c.e, false, w.damage, null, false, true);
+        } else {
+          damageShield(c.e, w.damage);
+        }
+        const sc = shieldCenter(c.e);
+        burst(sc.x, 1.05, sc.z, "#ff9b9b", 2, 7, 5);
+        hitBeam.x = player.x + ax * c.t;
+        hitBeam.z = player.z + az * c.t;
+        hits++;
+        break;
+      }
+      if (c.r) {
+        if (c.r.alive === false) continue;
+        const weak = c.weak && !weakUsed;
+        if (weak) {
+          weakUsed = true;
+          sendPvpHit(c.id, true, 0);
+          burst(
+            c.r.x + Math.cos(c.r.weakAngle || 0) * PVP_WEAK_ORBIT,
+            BULLET_Y,
+            c.r.z + Math.sin(c.r.weakAngle || 0) * PVP_WEAK_ORBIT,
+            "#ffe873",
+            2,
+            7,
+            5
+          );
+        } else if (c.body) {
+          sendPvpHit(c.id, false, w.damage);
+          burst(c.r.x, BULLET_Y, c.r.z, "#ffb0b0", 2, 6, 4);
+        } else {
+          continue;
+        }
+        hitBeam.x = player.x + ax * c.t;
+        hitBeam.z = player.z + az * c.t;
+        hits++;
+        continue;
+      }
+      const e = c.e;
+      if (e.dead) continue;
+      const weak = c.weak && !weakUsed;
+      if (weak) {
+        weakUsed = true;
+        if (c.client) {
+          sendCoopEnemyHit(e, true, 0, null, false, false);
+        } else {
+          killEnemy(e);
+        }
+        const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+        const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+        burst(wx, BULLET_Y, wz, "#ffe873", 2, 7, 5);
+      } else if (c.body) {
+        if (c.client) {
+          sendCoopEnemyHit(e, false, w.damage, null, false, false);
+        } else {
+          e.hp -= w.damage;
+          if (e.hp <= 0) killEnemy(e);
+          else {
+            burst(e.x, BULLET_Y, e.z, "#ffb0b0", 2, 6, 4);
+            tone("body");
+          }
+        }
+        burst(e.x, BULLET_Y, e.z, "#ffb0b0", 2, 6, 4);
+      } else {
+        continue;
+      }
+      hitBeam.x = player.x + ax * c.t;
+      hitBeam.z = player.z + az * c.t;
+      hits++;
+    }
   }
 
   function performHitscan() {
@@ -2144,9 +2467,10 @@
       player.heat = 0;
       player.overheated = false;
     } else {
+      const cap = heatCapacity();
       player.heat += activeWeapon.heat * (ramp ? RAMPAGE_HEAT_GAIN : 1);
-      if (player.heat >= 1) {
-        player.heat = 1;
+      if (player.heat >= cap) {
+        player.heat = cap;
         player.overheated = true;
         burstShots = 0;
         tone("overheat");
@@ -2428,7 +2752,9 @@
 
     e.mesh.position.set(e.x, 0, e.z);
     if (e.type === "shield" || e.type === "warden") {
-      e.body.rotation.y = Math.atan2(e.faceX, e.faceZ);
+      const fx = typeof e.faceX === "number" ? e.faceX : 0;
+      const fz = typeof e.faceZ === "number" ? e.faceZ : 1;
+      e.body.rotation.y = Math.atan2(fx, fz);
       if (e.type === "shield") poseShield(e);
     } else if (e.type === "charger") {
       e.body.rotation.y = Math.atan2(e.faceX, e.faceZ);
@@ -2506,10 +2832,10 @@
     } else {
       let mx = 0;
       let mz = 0;
-      if (keys.has("KeyD") || keys.has("ArrowRight")) mx += 1;
-      if (keys.has("KeyA") || keys.has("ArrowLeft")) mx -= 1;
-      if (keys.has("KeyS") || keys.has("ArrowDown")) mz += 1;
-      if (keys.has("KeyW") || keys.has("ArrowUp")) mz -= 1;
+      if (actionDown("right")) mx += 1;
+      if (actionDown("left")) mx -= 1;
+      if (actionDown("down")) mz += 1;
+      if (actionDown("up")) mz -= 1;
       if (mx || mz) {
         const l = Math.hypot(mx, mz);
         moveCircle(player, (mx / l) * player.speed * dt, (mz / l) * player.speed * dt, player.r);
@@ -2534,10 +2860,11 @@
     if (mouseDown && !activeWeapon.semi && !activeWeapon.burst) fireOnce();
     const coolBonus = ABILITIES[selectedAbility].coolBonus;
     const drainMul = rampageTime > 0 ? RAMPAGE_HEAT_DRAIN : 1;
+    const cap = heatCapacity();
     if (player.overheated) {
       player.heat -= OVERHEAT_COOL * coolBonus * drainMul * dt;
       if (player.heat <= 0) player.heat = 0;
-      if (player.heat <= OVERHEAT_RESET) {
+      if (player.heat <= OVERHEAT_RESET * cap) {
         player.overheated = false;
         tone("cool");
       }
@@ -2832,7 +3159,7 @@
       gunMat.emissive.setHex(0x5a2200);
       coreMesh.scale.setScalar(1 + 0.22 * Math.sin(time * 20));
     } else {
-      const heat = clamp(player.heat, 0, 1);
+      const heat = clamp(player.heat / heatCapacity(), 0, 1);
       coreMat.color.setHSL(0.58 * (1 - heat), 0.95, 0.55);
       gunMat.emissive.setHSL(0.58 * (1 - heat), 0.95, 0.05 + 0.2 * heat);
       if (player.overheated) {
@@ -2945,7 +3272,7 @@
       octx.lineWidth = 1;
       octx.strokeRect(hbX + 0.5, hbY + 0.5, hbW - 1, hbH - 1);
     } else {
-      const heat = clamp(player.heat, 0, 1);
+      const heat = clamp(player.heat / heatCapacity(), 0, 1);
       if (player.overheated) {
         octx.globalAlpha = 0.55 + 0.45 * Math.sin(time * 18);
         octx.fillStyle = C.alert;
@@ -3005,7 +3332,7 @@
     octx.textAlign = "right";
     octx.fillStyle = "#3a4759";
     octx.font = "10px " + FONT;
-    octx.fillText("M MENU", W - 18, H - 30);
+    octx.fillText(keyLabel(bindings.menu) + " MENU", W - 18, H - 30);
     octx.fillText("v" + BUILD, W - 18, H - 16);
     octx.textAlign = "left";
   }
@@ -3038,6 +3365,14 @@
       octx.fillRect(-16, 20, 32, 6);
       octx.fillRect(-3, 26, 7, 12);
       octx.restore();
+    } else if (key === "laser") {
+      octx.fillRect(-30, -3, 38, 6);
+      octx.fillRect(-34, 1, 10, 10);
+      octx.fillRect(8, -2, 22, 4);
+      octx.beginPath();
+      octx.arc(16, -9, 4, 0, TAU);
+      octx.fill();
+      octx.fillRect(26, -1, 10, 2);
     } else {
       octx.fillRect(-28, -5, 54, 10);
       octx.fillRect(-34, 1, 10, 12);
@@ -3050,6 +3385,105 @@
     octx.restore();
   }
 
+  function drawControls() {
+    octx.fillStyle = "rgba(6,9,14,0.94)";
+    octx.fillRect(0, 0, W, H);
+
+    octx.textAlign = "center";
+    octx.fillStyle = C.text;
+    octx.font = "bold 42px " + FONT;
+    octx.fillText("CONTROLS", W / 2, 94);
+
+    octx.fillStyle = C.dim;
+    octx.font = "13px " + FONT;
+    octx.fillText(
+      bindingEdit ? "PRESS A KEY  ·  ESC CANCELS" : "CLICK A CONTROL, THEN PRESS A KEY",
+      W / 2,
+      122
+    );
+
+    for (let i = 0; i < BINDING_ROWS.length; i++) {
+      const action = BINDING_ROWS[i][0];
+      const label = BINDING_ROWS[i][1];
+      const x = CONTROLS_ROW_X;
+      const y = CONTROLS_ROW_Y0 + i * (CONTROLS_ROW_H + CONTROLS_ROW_GAP);
+      const active = bindingEdit === action;
+      octx.fillStyle = active ? "rgba(255,217,94,0.16)" : "rgba(10,16,24,0.82)";
+      octx.fillRect(x, y, CONTROLS_ROW_W, CONTROLS_ROW_H);
+      octx.strokeStyle = active ? C.gold : "#2a3a4c";
+      octx.lineWidth = active ? 2 : 1;
+      octx.strokeRect(x + 0.5, y + 0.5, CONTROLS_ROW_W - 1, CONTROLS_ROW_H - 1);
+
+      octx.textAlign = "left";
+      octx.fillStyle = active ? C.text : "#9fb0c6";
+      octx.font = "bold 14px " + FONT;
+      octx.fillText(label, x + 18, y + 23);
+
+      octx.textAlign = "right";
+      octx.fillStyle = active ? C.gold : C.text;
+      octx.font = "bold 13px " + FONT;
+      octx.fillText(
+        active ? "PRESS KEY..." : keyLabel(bindings[action]),
+        x + CONTROLS_ROW_W - 18,
+        y + 23
+      );
+      octx.textAlign = "left";
+    }
+
+    octx.textAlign = "center";
+    octx.fillStyle = "#4a5a6e";
+    octx.font = "10px " + FONT;
+    octx.fillText("MOUSE AIM / FIRE  ·  ESC TO GO BACK", W / 2, 505);
+
+    const bb = GARAGE_BACK_RECT;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(bb.x, bb.y, bb.w, bb.h);
+    octx.strokeStyle = C.gold;
+    octx.lineWidth = 2;
+    octx.strokeRect(bb.x + 0.5, bb.y + 0.5, bb.w - 1, bb.h - 1);
+    octx.fillStyle = C.gold;
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("BACK", W / 2, bb.y + 25);
+
+    octx.textAlign = "left";
+  }
+
+  function controlsPointerDown(px, py) {
+    if (pointInRect(px, py, GARAGE_BACK_RECT)) {
+      bindingEdit = null;
+      state = "title";
+      mouseDown = false;
+      tone("cool");
+      return;
+    }
+    const action = controlsRowAt(px, py);
+    if (action) {
+      bindingEdit = action;
+      tone("cool");
+    }
+  }
+
+  function controlsKeyDown(e) {
+    if (bindingEdit) {
+      e.preventDefault();
+      if (e.code === "Escape") {
+        bindingEdit = null;
+        tone("cool");
+        return;
+      }
+      bindings[bindingEdit] = e.code;
+      saveBindings();
+      bindingEdit = null;
+      tone("cool");
+      return;
+    }
+    if (e.code === "Escape" || e.code === bindings.menu) {
+      state = "title";
+      mouseDown = false;
+      tone("cool");
+    }
+  }
+
   function drawTitle() {
     octx.fillStyle = "rgba(6,9,14,0.82)";
     octx.fillRect(0, 0, W, H);
@@ -3060,35 +3494,15 @@
     octx.font = "bold 64px " + FONT;
     octx.fillText("WEAK SPOT", W / 2, 172);
 
-    octx.fillStyle = C.alert;
-    octx.font = "bold 16px " + FONT;
-    octx.fillText("ONE SHOT KILLS. ONE SHOT DEATHS.", W / 2, 206);
-
-    octx.fillStyle = C.dim;
-    octx.font = "15px " + FONT;
-    const lines = [
-      "WASD / ARROWS  move    MOUSE  aim    CLICK fire (hold: auto rifle)",
-      "SPACE  dash (needs Dash ability)        P / ESC  pause",
-      "Glowing cores = one-shot kills. Body shots chip health.",
-      "Sustained fire overheats the gun. No cards, no power-ups.",
-    ];
-    let y = 272;
-    for (let i = 0; i < lines.length; i++) {
-      octx.fillText(lines[i], W / 2, y);
-      y += 26;
-    }
-
-    const wdef = WEAPONS[selectedWeapon];
-    octx.fillStyle = C.text;
-    octx.font = "bold 18px " + FONT;
-    octx.fillText("LOADOUT  ·  " + wdef.name, W / 2, 414);
-
-    octx.fillStyle = C.dim;
-    octx.font = "13px " + FONT;
-    octx.fillText("ABILITY  ·  " + ABILITIES[selectedAbility].name, W / 2, 436);
-
-    octx.font = "10px " + FONT;
-    octx.fillText("ENTER START   ·   G GARAGE   ·   B ABILITY   ·   O ONLINE", W / 2, 460);
+    const cb = CONTROLS_BTN;
+    octx.fillStyle = "rgba(30,80,120,0.30)";
+    octx.fillRect(cb.x, cb.y, cb.w, cb.h);
+    octx.strokeStyle = "#6fd0ff";
+    octx.lineWidth = 1.5;
+    octx.strokeRect(cb.x + 0.5, cb.y + 0.5, cb.w - 1, cb.h - 1);
+    octx.fillStyle = "#bfe9ff";
+    octx.font = "bold 15px " + FONT;
+    octx.fillText("CONTROLS", cb.x + cb.w / 2, cb.y + 25);
 
     const sb = START_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -3099,10 +3513,6 @@
     octx.fillStyle = C.gold;
     octx.font = "bold 18px " + FONT;
     octx.fillText("START", W / 2, sb.y + 26);
-
-    octx.fillStyle = C.dim;
-    octx.font = "12px " + FONT;
-    octx.fillText("BEST " + best, W / 2, 546);
 
     const gb = GARAGE_BTN;
     octx.fillStyle = "rgba(30,80,120,0.30)";
@@ -3217,7 +3627,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  ·  1-5 SELECT  ·  M / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  1-6 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -3285,6 +3695,18 @@
       octx.beginPath();
       octx.arc(0, 0, 5, 0, TAU);
       octx.stroke();
+    } else if (key === "magazine") {
+      octx.strokeRect(-12, -16, 24, 32);
+      octx.beginPath();
+      octx.moveTo(-6, -8);
+      octx.lineTo(6, -8);
+      octx.moveTo(0, -14);
+      octx.lineTo(0, -2);
+      octx.stroke();
+      octx.beginPath();
+      octx.moveTo(-6, 8);
+      octx.lineTo(6, 8);
+      octx.stroke();
     } else {
       octx.beginPath();
       octx.arc(0, 0, 16, 0, TAU);
@@ -3349,10 +3771,20 @@
 
       octx.textAlign = "right";
       octx.font = "10px " + FONT;
-      for (let st = 0; st < adef.stats.length; st++) {
-        if (!adef.stats[st]) continue;
+      let statList = adef.stats;
+      if (key === "dash") {
+        statList = [keyLabel(bindings.dash), adef.stats[1], adef.stats[2]];
+      } else if (key === "rampage") {
+        statList = [
+          keyLabel(bindings.rampage) + " TO USE",
+          adef.stats[1],
+          adef.stats[2],
+        ];
+      }
+      for (let st = 0; st < statList.length; st++) {
+        if (!statList[st]) continue;
         octx.fillStyle = st === 0 ? "#9fb0c6" : C.dim;
-        octx.fillText(adef.stats[st], x + ABILITY_ROW_W - 28, y + 32 + st * 20);
+        octx.fillText(statList[st], x + ABILITY_ROW_W - 28, y + 32 + st * 20);
       }
       octx.textAlign = "left";
     }
@@ -3377,7 +3809,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  ·  1-5 SELECT  ·  M / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  1-6 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -3413,7 +3845,7 @@
 
     octx.fillStyle = C.gold;
     octx.font = "bold 18px " + FONT;
-    octx.fillText("CLICK / R RETRY   ·   M MENU", W / 2, 420);
+    octx.fillText("CLICK / R RETRY   ·   " + keyLabel(bindings.menu) + " MENU", W / 2, 420);
 
     octx.textAlign = "left";
   }
@@ -3429,8 +3861,16 @@
 
     octx.fillStyle = C.dim;
     octx.font = "14px " + FONT;
-    octx.fillText("P / ESC TO RESUME", W / 2, H / 2 + 34);
-    octx.fillText("M · RETURN TO MENU", W / 2, H / 2 + 60);
+    octx.fillText(
+      keyLabel(bindings.pause) + " / ESC TO RESUME",
+      W / 2,
+      H / 2 + 34
+    );
+    octx.fillText(
+      keyLabel(bindings.menu) + " · RETURN TO MENU",
+      W / 2,
+      H / 2 + 60
+    );
     octx.textAlign = "left";
   }
 
@@ -3483,7 +3923,9 @@
         const bax = ba.x;
         const bay = ba.y;
         ba = projectTo(hitBeam.x, BULLET_Y, hitBeam.z);
-        octx.strokeStyle = "rgba(180,240,255,0.85)";
+        octx.strokeStyle = activeWeapon.laser
+          ? "rgba(255,120,120,0.9)"
+          : "rgba(180,240,255,0.85)";
         octx.lineWidth = 3;
         octx.beginPath();
         octx.moveTo(bax, bay);
@@ -3518,7 +3960,9 @@
           octx.lineTo(a.x, a.y);
           octx.stroke();
         } else if (e.type === "warden" && e.st === "wind") {
-          const a = Math.atan2(e.faceZ || 1, e.faceX || 0);
+          const fx = typeof e.faceX === "number" ? e.faceX : 0;
+          const fz = typeof e.faceZ === "number" ? e.faceZ : 1;
+          const a = Math.atan2(fz, fx);
           const half = WARDEN_CONE / 2;
           const segs = 14;
           const p0 = projectTo(e.x, 0.06, e.z);
@@ -3623,7 +4067,11 @@
     if (state === "playing" && !paused && player.overheated) {
       const coolBonus = ABILITIES[selectedAbility].coolBonus;
       const drainMul = rampageTime > 0 ? RAMPAGE_HEAT_DRAIN : 1;
-      const remain = Math.max(0, (player.heat - OVERHEAT_RESET) / (OVERHEAT_COOL * coolBonus * drainMul));
+      const remain = Math.max(
+        0,
+        (player.heat - OVERHEAT_RESET * heatCapacity()) /
+          (OVERHEAT_COOL * coolBonus * drainMul)
+      );
       const a = 0.55 + 0.45 * Math.sin(time * 12);
       octx.globalAlpha = a;
       octx.textAlign = "center";
@@ -3648,6 +4096,7 @@
     else if (state === "garage") drawGarage();
     else if (state === "abilities") drawAbilities();
     else if (state === "online") drawOnline();
+    else if (state === "controls") drawControls();
     else if (state === "dead") drawDead();
     else if (paused) drawPaused();
   }
@@ -4244,10 +4693,10 @@
       } else {
         let mx = 0;
         let mz = 0;
-        if (keys.has("KeyD") || keys.has("ArrowRight")) mx += 1;
-        if (keys.has("KeyA") || keys.has("ArrowLeft")) mx -= 1;
-        if (keys.has("KeyS") || keys.has("ArrowDown")) mz += 1;
-        if (keys.has("KeyW") || keys.has("ArrowUp")) mz -= 1;
+        if (actionDown("right")) mx += 1;
+        if (actionDown("left")) mx -= 1;
+        if (actionDown("down")) mz += 1;
+        if (actionDown("up")) mz -= 1;
         if (mx || mz) {
           const l = Math.hypot(mx, mz);
           moveCircle(
@@ -4276,10 +4725,11 @@
 
       const coolBonus = ABILITIES[selectedAbility].coolBonus;
       const drainMul = rampageTime > 0 ? RAMPAGE_HEAT_DRAIN : 1;
+      const cap = heatCapacity();
       if (player.overheated) {
         player.heat -= OVERHEAT_COOL * coolBonus * drainMul * dt;
         if (player.heat <= 0) player.heat = 0;
-        if (player.heat <= OVERHEAT_RESET) {
+        if (player.heat <= OVERHEAT_RESET * cap) {
           player.overheated = false;
           tone("cool");
         }
@@ -4722,10 +5172,10 @@
     } else {
       let mx = 0;
       let mz = 0;
-      if (keys.has("KeyD") || keys.has("ArrowRight")) mx += 1;
-      if (keys.has("KeyA") || keys.has("ArrowLeft")) mx -= 1;
-      if (keys.has("KeyS") || keys.has("ArrowDown")) mz += 1;
-      if (keys.has("KeyW") || keys.has("ArrowUp")) mz -= 1;
+      if (actionDown("right")) mx += 1;
+      if (actionDown("left")) mx -= 1;
+      if (actionDown("down")) mz += 1;
+      if (actionDown("up")) mz -= 1;
       if (mx || mz) {
         const l = Math.hypot(mx, mz);
         moveCircle(
@@ -4753,10 +5203,11 @@
     if (mouseDown && !activeWeapon.semi && !activeWeapon.burst) fireOnce();
     const coolBonus = ABILITIES[selectedAbility].coolBonus;
     const drainMul = rampageTime > 0 ? RAMPAGE_HEAT_DRAIN : 1;
+    const cap = heatCapacity();
     if (player.overheated) {
       player.heat -= OVERHEAT_COOL * coolBonus * drainMul * dt;
       if (player.heat <= 0) player.heat = 0;
-      if (player.heat <= OVERHEAT_RESET) {
+      if (player.heat <= OVERHEAT_RESET * cap) {
         player.overheated = false;
         tone("cool");
       }
@@ -5267,7 +5718,7 @@
   }
 
   function onlineKeyDown(e) {
-    if (e.code === "Escape" || e.code === "KeyM") {
+    if (e.code === "Escape" || e.code === bindings.menu) {
       closeOnlineSession();
       state = "title";
       return;
@@ -5445,7 +5896,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("M / ESC TO LEAVE", W / 2, 504);
+    octx.fillText(keyLabel(bindings.menu) + " / ESC TO LEAVE", W / 2, 504);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
