@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r21";
+  const BUILD = "20261127r22";
 
   const C = {
     text: "#e8f3ff",
@@ -155,6 +155,21 @@
   const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods"];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
+  const ONLINE_BTN = { x: W - 190, y: 62, w: 172, h: 38 };
+  const HOST_BTN = { x: 200, y: 224, w: 260, h: 46 };
+  const CODE_INPUT = { x: 500, y: 224, w: 210, h: 46 };
+  const JOIN_BTN = { x: 730, y: 224, w: 120, h: 46 };
+  const PVP_START_BTN = { x: W / 2 - 100, y: 430, w: 200, h: 42 };
+  const PVP_HP = 10;
+  const PVP_WEAK_R = 0.34;
+  const PVP_WEAK_ORBIT = 0.95;
+  const PVP_BODY_R = 0.56;
+  const PVP_RESPAWN = 3;
+  const ONLINE_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const ONLINE_CODE_LEN = 6;
+  const PVP_SPAWNS = [
+    [-24, -12], [24, -12], [-24, 12], [24, 12], [0, 0],
+  ];
   const GARAGE_ROW_X = 200;
   const GARAGE_ROW_W = 600;
   const GARAGE_ROW_H = 56;
@@ -452,6 +467,15 @@
     blending: THREE.AdditiveBlending,
   });
 
+  const localWeakSprite = new THREE.Sprite(weakMat);
+  localWeakSprite.scale.setScalar(PVP_WEAK_R * 4.2);
+  localWeakSprite.visible = false;
+  scene.add(localWeakSprite);
+
+  const remoteModels = {};
+  const REMOTE_GEO = new THREE.ConeGeometry(0.72, 1.7, 6);
+  const REMOTE_COLORS = [0x5ee0d8, 0xffd166, 0xc084fc, 0xfb923c, 0x5ee08a];
+
   // ---------------------------------------------------------------------------
   // Bullet pools
   // ---------------------------------------------------------------------------
@@ -513,6 +537,10 @@
     invuln: 0,
     heat: 0,
     overheated: false,
+    weakAngle: 0,
+    weakSpd: 1.7,
+    pvpHp: PVP_HP,
+    pvpKills: 0,
     alive: false,
   };
 
@@ -522,6 +550,7 @@
   let rect = null;
 
   let state = "title";
+  let mode = "waves";
   let paused = false;
   let wave = 1;
   let score = 0;
@@ -540,6 +569,19 @@
   let burstTimer = 0;
   const hitBeam = { x: 0, z: 0 };
   let hitscanBeamT = 0;
+
+  let onlineRole = "";
+  let onlinePeer = null;
+  let onlineCode = "";
+  let onlineMyId = "";
+  let onlineConns = [];
+  let onlineHostConn = null;
+  let onlineRemote = {};
+  let onlineStatus = "";
+  let onlineStarted = false;
+  let onlineJoinCode = "";
+  let onlineRespawn = 0;
+  let netT = 0;
 
   let best = 0;
   try {
@@ -759,6 +801,15 @@
     if (e.repeat) return;
     unlockAudio();
 
+    if (state === "online") {
+      onlineKeyDown(e);
+      return;
+    }
+    if (state === "title" && e.code === "KeyO") {
+      openOnlineMenu();
+      return;
+    }
+
     if (state === "garage") {
       if (e.code === "Digit1") {
         selectedWeapon = "rifle";
@@ -831,7 +882,7 @@
         returnToMenu();
       }
     } else if (e.code === "KeyP" || e.code === "Escape") {
-      if (state === "playing") {
+      if (state === "playing" && mode !== "pvp") {
         paused = !paused;
         if (paused) mouseDown = false;
       } else if (state === "garage" || state === "abilities") {
@@ -867,6 +918,10 @@
         ensureAbilityVisible(ABILITY_ORDER.indexOf(selectedAbility));
         mouseDown = false;
         tone("cool");
+        return;
+      }
+      if (pointInRect(p.x, p.y, ONLINE_BTN)) {
+        openOnlineMenu();
         return;
       }
       if (pointInRect(p.x, p.y, START_RECT)) {
@@ -907,6 +962,12 @@
       }
       return;
     }
+    if (state === "online") {
+      refreshRect();
+      const p = mouseScreen();
+      onlinePointerDown(p.x, p.y);
+      return;
+    }
     if (state === "dead") {
       startGame();
       mouseDown = true;
@@ -914,6 +975,7 @@
     }
     if (state === "playing") {
       refreshRect();
+      if (mode === "pvp" && !player.alive) return;
       mouseDown = true;
       updateAim();
       fireOnce();
@@ -940,7 +1002,7 @@
 
   window.addEventListener("blur", () => {
     mouseDown = false;
-    if (state === "playing") paused = true;
+    if (state === "playing" && mode !== "pvp") paused = true;
   });
 
   window.addEventListener("contextmenu", (e) => {
@@ -1227,6 +1289,7 @@
     state = "title";
     paused = false;
     mouseDown = false;
+    closeOnlineSession();
     rampageTime = 0;
     rampageCd = 0;
     rampageFxT = 0;
@@ -1299,6 +1362,7 @@
 
   function startGame() {
     state = "playing";
+    mode = "waves";
     paused = false;
     mouseDown = false;
     navPlayerCell = -1;
@@ -1564,6 +1628,11 @@
     hitBeam.x = x2;
     hitBeam.z = z2;
     hitscanBeamT = 0.08;
+    if (mode === "pvp") {
+      pvpHitscanHitPlayers(x1, z1, x2, z2);
+      tone("sniper");
+      return;
+    }
     for (let i = enemies.length - 1; i >= 0; i--) {
       const e = enemies[i];
       if (e.dead) continue;
@@ -1861,6 +1930,10 @@
   }
 
   function update(dt) {
+    if (mode === "pvp") {
+      updatePvp(dt);
+      return;
+    }
     time += dt;
 
     if (banner) {
@@ -2142,6 +2215,7 @@
     playerGroup.visible = show;
     playerRing.visible = show;
     rampageRing.visible = false;
+    localWeakSprite.visible = false;
     if (!show) return;
 
     playerGroup.position.set(player.x, 0.12 * Math.sin(time * 4), player.z);
@@ -2179,6 +2253,16 @@
       rampageRing.scale.setScalar(PLAYER_SCALE * rp);
       rampageMat.opacity = 0.5 + 0.3 * Math.sin(time * 18);
     }
+
+    if (mode === "pvp" && player.alive && state === "playing") {
+      localWeakSprite.visible = true;
+      localWeakSprite.position.set(
+        player.x + Math.cos(player.weakAngle) * PVP_WEAK_ORBIT,
+        WEAK_Y,
+        player.z + Math.sin(player.weakAngle) * PVP_WEAK_ORBIT
+      );
+      localWeakSprite.scale.setScalar(PVP_WEAK_R * 4.2);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2189,23 +2273,38 @@
     octx.textAlign = "left";
     octx.textBaseline = "alphabetic";
 
-    octx.fillStyle = C.text;
-    octx.font = "bold 24px " + FONT;
-    octx.fillText("WAVE " + wave, 18, 36);
-
-    octx.fillStyle = C.dim;
-    octx.font = "13px " + FONT;
-    octx.fillText("SCORE " + score, 19, 56);
-
-    octx.textAlign = "right";
-    octx.fillText("BEST " + best, W - 18, 34);
-
-    octx.textAlign = "left";
+    if (mode === "pvp") {
+      octx.fillStyle = C.text;
+      octx.font = "bold 24px " + FONT;
+      octx.fillText("PVP", 18, 36);
+      octx.fillStyle = C.dim;
+      octx.font = "13px " + FONT;
+      octx.fillText("KILLS " + player.pvpKills, 19, 56);
+      octx.textAlign = "right";
+      octx.fillText("ROOM " + onlineCode, W - 18, 34);
+      octx.textAlign = "left";
+    } else {
+      octx.fillStyle = C.text;
+      octx.font = "bold 24px " + FONT;
+      octx.fillText("WAVE " + wave, 18, 36);
+      octx.fillStyle = C.dim;
+      octx.font = "13px " + FONT;
+      octx.fillText("SCORE " + score, 19, 56);
+      octx.textAlign = "right";
+      octx.fillText("BEST " + best, W - 18, 34);
+      octx.textAlign = "left";
+    }
     octx.fillStyle = C.alert;
     octx.fillRect(18, H - 40, 11, 11);
     octx.fillStyle = C.text;
     octx.font = "bold 15px " + FONT;
-    octx.fillText("1 HP", 36, H - 30);
+    octx.fillText(
+      mode === "pvp"
+        ? "HP " + Math.max(0, player.pvpHp) + "/" + PVP_HP
+        : "1 HP",
+      36,
+      H - 30
+    );
 
     const hbX = 18;
     const hbY = H - 94;
@@ -2366,7 +2465,7 @@
     octx.fillText("ABILITY  ·  " + ABILITIES[selectedAbility].name, W / 2, 436);
 
     octx.font = "10px " + FONT;
-    octx.fillText("ENTER START   ·   G GARAGE   ·   B ABILITY", W / 2, 460);
+    octx.fillText("ENTER START   ·   G GARAGE   ·   B ABILITY   ·   O ONLINE", W / 2, 460);
 
     const sb = START_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -2401,6 +2500,16 @@
     octx.fillStyle = "#bfe9ff";
     octx.font = "bold 15px " + FONT;
     octx.fillText("ABILITY", ab.x + ab.w / 2, ab.y + 25);
+
+    const ob = ONLINE_BTN;
+    octx.fillStyle = "rgba(30,80,120,0.30)";
+    octx.fillRect(ob.x, ob.y, ob.w, ob.h);
+    octx.strokeStyle = "#6fd0ff";
+    octx.lineWidth = 1.5;
+    octx.strokeRect(ob.x + 0.5, ob.y + 0.5, ob.w - 1, ob.h - 1);
+    octx.fillStyle = "#bfe9ff";
+    octx.font = "bold 15px " + FONT;
+    octx.fillText("ONLINE PVP", ob.x + ob.w / 2, ob.y + 25);
 
     octx.textAlign = "left";
   }
@@ -2873,12 +2982,789 @@
       octx.textAlign = "left";
     }
 
+    if (mode === "pvp" && state === "playing" && !player.alive) {
+      drawPvpRespawn();
+    }
+
     if (state === "title") drawTitle();
     else if (state === "garage") drawGarage();
     else if (state === "abilities") drawAbilities();
+    else if (state === "online") drawOnline();
     else if (state === "dead") drawDead();
     else if (paused) drawPaused();
   }
+
+  // ---------------------------------------------------------------------------
+  // Online PVP
+  // ---------------------------------------------------------------------------
+
+  function generateOnlineCode() {
+    let out = "";
+    for (let i = 0; i < ONLINE_CODE_LEN; i++) {
+      out += ONLINE_CODE_CHARS[(Math.random() * ONLINE_CODE_CHARS.length) | 0];
+    }
+    return out;
+  }
+
+  function sendTo(conn, msg) {
+    if (!conn) return;
+    try {
+      if (conn.open) conn.send(msg);
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  function broadcastNet(msg, except) {
+    for (let i = 0; i < onlineConns.length; i++) {
+      if (onlineConns[i] !== except) sendTo(onlineConns[i], msg);
+    }
+  }
+
+  function removeRemoteModel(id) {
+    const m = remoteModels[id];
+    if (m) {
+      scene.remove(m.group);
+      delete remoteModels[id];
+    }
+    delete onlineRemote[id];
+  }
+
+  function closeOnlineSession() {
+    if (onlinePeer) {
+      try {
+        onlinePeer.destroy();
+      } catch (err) {
+        /* ignore */
+      }
+    }
+    onlinePeer = null;
+    onlineRole = "";
+    onlineConns = [];
+    onlineHostConn = null;
+    onlineRemote = {};
+    onlineStarted = false;
+    onlineStatus = "";
+    onlineJoinCode = "";
+    onlineCode = "";
+    onlineMyId = "";
+    onlineRespawn = 0;
+    localWeakSprite.visible = false;
+    for (const id in remoteModels) {
+      scene.remove(remoteModels[id].group);
+      delete remoteModels[id];
+    }
+    mode = "waves";
+  }
+
+  function setupConn(conn, isHostConn) {
+    if (!onlineConns.includes(conn)) onlineConns.push(conn);
+    if (isHostConn) onlineHostConn = conn;
+    conn.on("data", (msg) => onNetData(msg, conn));
+    conn.on("close", () => {
+      onlineConns = onlineConns.filter((c) => c !== conn);
+      if (isHostConn) {
+        onlineHostConn = null;
+        if (mode === "pvp" || state === "playing") {
+          closeOnlineSession();
+          state = "title";
+        } else {
+          onlineStatus = "HOST DISCONNECTED";
+        }
+      }
+      if (conn._pid) removeRemoteModel(conn._pid);
+      if (onlineRole === "host") {
+        onlineStatus =
+          "ROOM " + onlineCode + "  ·  players " + (onlineConns.length + 1);
+      }
+    });
+    conn.on("error", () => {});
+  }
+
+  function onNetData(msg, conn) {
+    if (!msg || !msg.t) return;
+    if (msg.id && conn) conn._pid = msg.id;
+    if (onlineRole === "host") {
+      if (msg.t === "hello") {
+        conn._pid = msg.id;
+        onlineStatus =
+          "ROOM " + onlineCode + "  ·  players " + (onlineConns.length + 1);
+      } else if (msg.t === "state") {
+        onlineRemote[msg.id] = msg;
+        broadcastNet(msg, conn);
+      } else if (msg.t === "hit") {
+        if (msg.target === "HOST") {
+          applyPvpHit(msg);
+        } else {
+          for (let i = 0; i < onlineConns.length; i++) {
+            if (onlineConns[i]._pid === msg.target) {
+              sendTo(onlineConns[i], msg);
+            }
+          }
+        }
+      } else if (msg.t === "died") {
+        onPvpDeath(msg);
+        broadcastNet(msg);
+      } else if (msg.t === "leave") {
+        if (msg.id) removeRemoteModel(msg.id);
+        broadcastNet(msg);
+      }
+    } else {
+      if (msg.t === "state") {
+        if (msg.id !== onlineMyId) onlineRemote[msg.id] = msg;
+      } else if (msg.t === "hit") {
+        if (msg.target === onlineMyId) applyPvpHit(msg);
+      } else if (msg.t === "died") {
+        onPvpDeath(msg);
+      } else if (msg.t === "start") {
+        if (!onlineStarted) {
+          onlineStarted = true;
+          startPvpLocal();
+        }
+      } else if (msg.t === "leave") {
+        if (msg.id) removeRemoteModel(msg.id);
+      }
+    }
+  }
+
+  function hostServer() {
+    if (typeof Peer === "undefined") {
+      onlineStatus = "NETWORK LIBRARY NOT LOADED";
+      return;
+    }
+    closeOnlineSession();
+    onlineRole = "host";
+    onlineMyId = "HOST";
+    onlineCode = generateOnlineCode();
+    onlineStatus = "CREATING ROOM...";
+    try {
+      onlinePeer = new Peer("wsp-" + onlineCode, { debug: 0 });
+    } catch (err) {
+      onlineStatus = "NETWORK ERROR";
+      return;
+    }
+    onlinePeer.on("open", () => {
+      onlineStatus = "ROOM " + onlineCode + "  ·  players 1";
+    });
+    onlinePeer.on("error", (err) => {
+      onlineStatus = "ERROR: " + (err && err.type ? err.type : "network");
+    });
+    onlinePeer.on("connection", (conn) => {
+      setupConn(conn, false);
+      conn.on("open", () => {
+        sendTo(conn, { t: "welcome", id: "HOST" });
+        if (onlineStarted) sendTo(conn, { t: "start" });
+        onlineStatus =
+          "ROOM " + onlineCode + "  ·  players " + (onlineConns.length + 1);
+      });
+    });
+  }
+
+  function joinServer() {
+    if (typeof Peer === "undefined") {
+      onlineStatus = "NETWORK LIBRARY NOT LOADED";
+      return;
+    }
+    const code = onlineJoinCode.trim().toUpperCase();
+    if (code.length !== ONLINE_CODE_LEN) {
+      onlineStatus = "ENTER A " + ONLINE_CODE_LEN + "-CHARACTER CODE";
+      return;
+    }
+    closeOnlineSession();
+    onlineRole = "client";
+    onlineCode = code;
+    onlineMyId = "P" + Math.random().toString(36).slice(2, 7).toUpperCase();
+    onlineStatus = "CONNECTING...";
+    try {
+      onlinePeer = new Peer({ debug: 0 });
+    } catch (err) {
+      onlineStatus = "NETWORK ERROR";
+      return;
+    }
+    onlinePeer.on("open", () => {
+      const conn = onlinePeer.connect("wsp-" + code, { reliable: true });
+      setupConn(conn, true);
+      conn.on("open", () => {
+        sendTo(conn, { t: "hello", id: onlineMyId });
+      });
+      onlineStatus = "JOINED ROOM " + code + "  ·  waiting for host";
+    });
+    onlinePeer.on("error", (err) => {
+      onlineStatus = "ERROR: " + (err && err.type ? err.type : "network");
+    });
+  }
+
+  function startOnlineGame() {
+    if (onlineRole !== "host" || onlineConns.length === 0) return;
+    onlineStarted = true;
+    broadcastNet({ t: "start" });
+    startPvpLocal();
+  }
+
+  function clearCombatForPvp() {
+    for (let i = 0; i < enemies.length; i++) scene.remove(enemies[i].mesh);
+    enemies.length = 0;
+    for (let i = 0; i < pbullets.length; i++) pPool.give(pbullets[i].mesh);
+    for (let i = 0; i < ebullets.length; i++) ePool.give(ebullets[i].mesh);
+    pbullets.length = 0;
+    ebullets.length = 0;
+    markers.length = 0;
+    particles.length = 0;
+    banner = null;
+    intermission = 0;
+    hitscanBeamT = 0;
+    burstShots = 0;
+    burstTimer = 0;
+  }
+
+  function startPvpLocal() {
+    clearCombatForPvp();
+    const spawn = PVP_SPAWNS[(Math.random() * PVP_SPAWNS.length) | 0];
+    player.x = spawn[0];
+    player.z = spawn[1];
+    player.aimX = 0;
+    player.aimZ = -1;
+    player.yaw = Math.PI;
+    player.cool = 0;
+    player.dashTime = 0;
+    player.dashCool = 0;
+    player.invuln = 1.6;
+    player.heat = 0;
+    player.overheated = false;
+    player.weakAngle = Math.random() * TAU;
+    player.pvpHp = PVP_HP;
+    player.pvpKills = 0;
+    player.alive = true;
+    onlineRespawn = 0;
+    rampageTime = 0;
+    rampageCd = 0;
+    rampageFxT = 0;
+    mouseDown = false;
+    paused = false;
+    keys.clear();
+    aimPoint.set(spawn[0], 0, spawn[1] - 5);
+    activeWeapon = buildActiveWeapon();
+    mode = "pvp";
+    state = "playing";
+    playerGroup.visible = true;
+    playerRing.visible = true;
+    onlineStatus = "";
+    netT = 0;
+    for (const id in remoteModels) {
+      scene.remove(remoteModels[id].group);
+      delete remoteModels[id];
+    }
+    onlineRemote = {};
+  }
+
+  function pvpLocalState() {
+    return {
+      t: "state",
+      id: onlineMyId,
+      x: Math.round(player.x * 100) / 100,
+      z: Math.round(player.z * 100) / 100,
+      yaw: Math.round(player.yaw * 1000) / 1000,
+      weakAngle: Math.round(player.weakAngle * 1000) / 1000,
+      alive: player.alive,
+      hp: Math.round(player.pvpHp),
+      kills: player.pvpKills,
+    };
+  }
+
+  function sendPvpHit(target, weak, dmg) {
+    if (!onlineRole) return;
+    const msg = {
+      t: "hit",
+      target: target,
+      from: onlineMyId,
+      weak: weak,
+      dmg: dmg,
+    };
+    if (onlineRole === "host") {
+      if (target === "HOST") applyPvpHit(msg);
+      else {
+        for (let i = 0; i < onlineConns.length; i++) {
+          if (onlineConns[i]._pid === target) sendTo(onlineConns[i], msg);
+        }
+      }
+    } else if (onlineHostConn) {
+      sendTo(onlineHostConn, msg);
+    }
+  }
+
+  function applyPvpHit(msg) {
+    if (mode !== "pvp" || !player.alive) return;
+    if (player.invuln > 0) return;
+    if (msg.weak) {
+      pvpLocalDie(msg.from);
+    } else {
+      player.pvpHp -= msg.dmg || 1;
+      if (player.pvpHp <= 0) {
+        player.pvpHp = 0;
+        pvpLocalDie(msg.from);
+      }
+    }
+  }
+
+  function pvpLocalDie(killer) {
+    if (!player.alive) return;
+    player.alive = false;
+    player.pvpHp = 0;
+    onlineRespawn = PVP_RESPAWN;
+    playerGroup.visible = false;
+    playerRing.visible = false;
+    localWeakSprite.visible = false;
+    burst(player.x, 1, player.z, "#eaf7ff", 3, 12, 18);
+    const msg = { t: "died", victim: onlineMyId, killer: killer || "" };
+    if (onlineRole === "host") broadcastNet(msg);
+    else if (onlineHostConn) sendTo(onlineHostConn, msg);
+    tone("hurt");
+  }
+
+  function onPvpDeath(msg) {
+    if (msg && msg.killer && msg.killer === onlineMyId) player.pvpKills++;
+  }
+
+  function respawnPvp() {
+    const spawn = PVP_SPAWNS[(Math.random() * PVP_SPAWNS.length) | 0];
+    player.x = spawn[0];
+    player.z = spawn[1];
+    player.pvpHp = PVP_HP;
+    player.alive = true;
+    player.invuln = 1.6;
+    player.heat = 0;
+    player.overheated = false;
+    player.weakAngle = Math.random() * TAU;
+    playerGroup.visible = true;
+    playerRing.visible = true;
+    onlineRespawn = 0;
+    tone("cool");
+  }
+
+  function updateOnline(dt) {
+    if (mode !== "pvp" || !onlineRole) return;
+    netT -= dt;
+    if (netT > 0) return;
+    netT = 0.08;
+    const st = pvpLocalState();
+    if (onlineRole === "host") broadcastNet(st);
+    else if (onlineHostConn) sendTo(onlineHostConn, st);
+  }
+
+  function pvpCanSee(x1, z1, x2, z2) {
+    return !segWallHit(x1, z1, x2, z2, 0.05);
+  }
+
+  function createRemoteModel(id) {
+    let h = 0;
+    for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+    const col = REMOTE_COLORS[Math.abs(h) % REMOTE_COLORS.length];
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(
+      REMOTE_GEO,
+      new THREE.MeshLambertMaterial({ color: col })
+    );
+    body.rotation.x = Math.PI / 2;
+    body.position.y = 0.95;
+    g.add(body);
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0xff6b7d })
+    );
+    core.position.y = 1.2;
+    g.add(core);
+    const weak = new THREE.Sprite(weakMat);
+    weak.scale.setScalar(PVP_WEAK_R * 4.2);
+    g.add(weak);
+    g.scale.setScalar(PLAYER_SCALE);
+    g.visible = false;
+    scene.add(g);
+    const m = { group: g, weak: weak };
+    remoteModels[id] = m;
+    return m;
+  }
+
+  function syncPvpModels() {
+    if (mode !== "pvp") {
+      for (const id in remoteModels) remoteModels[id].group.visible = false;
+      return;
+    }
+    for (const id in onlineRemote) {
+      const r = onlineRemote[id];
+      let m = remoteModels[id];
+      if (!m) m = createRemoteModel(id);
+      m.group.position.set(r.x, 0, r.z);
+      m.group.rotation.y = r.yaw || 0;
+      m.weak.position.set(
+        Math.cos(r.weakAngle || 0) * PVP_WEAK_ORBIT,
+        WEAK_Y,
+        Math.sin(r.weakAngle || 0) * PVP_WEAK_ORBIT
+      );
+      m.group.visible =
+        onlineStarted &&
+        state === "playing" &&
+        r.alive !== false &&
+        pvpCanSee(player.x, player.z, r.x, r.z);
+    }
+  }
+
+  function pvpBulletsHitPlayers() {
+    for (let i = 0; i < pbullets.length; i++) {
+      const b = pbullets[i];
+      if (b.dead) continue;
+      for (const id in onlineRemote) {
+        const r = onlineRemote[id];
+        if (r.alive === false) continue;
+        const wx = r.x + Math.cos(r.weakAngle || 0) * PVP_WEAK_ORBIT;
+        const wz = r.z + Math.sin(r.weakAngle || 0) * PVP_WEAK_ORBIT;
+        const wrr = PVP_WEAK_R + b.r;
+        if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < wrr * wrr) {
+          b.dead = true;
+          sendPvpHit(id, true, 0);
+          burst(wx, BULLET_Y, wz, "#ffe873", 2, 7, 6);
+          break;
+        }
+        const brr = PVP_BODY_R + b.r;
+        if (segDist2(b.px, b.pz, b.x, b.z, r.x, r.z) < brr * brr) {
+          b.dead = true;
+          sendPvpHit(id, false, b.damage);
+          burst(b.x, BULLET_Y, b.z, "#cfe8ff", 2, 6, 3);
+          break;
+        }
+      }
+    }
+  }
+
+  function pvpHitscanHitPlayers(x1, z1, x2, z2) {
+    for (const id in onlineRemote) {
+      const r = onlineRemote[id];
+      if (r.alive === false) continue;
+      const wx = r.x + Math.cos(r.weakAngle || 0) * PVP_WEAK_ORBIT;
+      const wz = r.z + Math.sin(r.weakAngle || 0) * PVP_WEAK_ORBIT;
+      const wrr = PVP_WEAK_R + 0.08;
+      if (segDist2(x1, z1, x2, z2, wx, wz) < wrr * wrr) {
+        sendPvpHit(id, true, 0);
+      } else if (
+        segDist2(x1, z1, x2, z2, r.x, r.z) <
+        PVP_BODY_R * PVP_BODY_R
+      ) {
+        sendPvpHit(id, false, activeWeapon.damage);
+      }
+    }
+  }
+
+  function updatePvp(dt) {
+    time += dt;
+    updateAim();
+    player.dashCool = Math.max(0, player.dashCool - dt);
+    player.invuln = Math.max(0, player.invuln - dt);
+    if (rampageTime > 0) rampageTime = Math.max(0, rampageTime - dt);
+    if (rampageCd > 0) rampageCd = Math.max(0, rampageCd - dt);
+
+    if (player.alive) {
+      player.weakAngle += player.weakSpd * dt;
+
+      if (player.dashTime > 0) {
+        player.dashTime -= dt;
+        const dashSpeed = 44 * PLAYER_SPEED_SCALE;
+        moveCircle(
+          player,
+          player.dashDx * dashSpeed * dt,
+          player.dashDz * dashSpeed * dt,
+          player.r
+        );
+      } else {
+        let mx = 0;
+        let mz = 0;
+        if (keys.has("KeyD") || keys.has("ArrowRight")) mx += 1;
+        if (keys.has("KeyA") || keys.has("ArrowLeft")) mx -= 1;
+        if (keys.has("KeyS") || keys.has("ArrowDown")) mz += 1;
+        if (keys.has("KeyW") || keys.has("ArrowUp")) mz -= 1;
+        if (mx || mz) {
+          const l = Math.hypot(mx, mz);
+          moveCircle(
+            player,
+            (mx / l) * player.speed * dt,
+            (mz / l) * player.speed * dt,
+            player.r
+          );
+        }
+      }
+      player.x = clamp(player.x, -HALF_W + player.r, HALF_W - player.r);
+      player.z = clamp(player.z, -HALF_D + player.r, HALF_D - player.r);
+      resolveWall(player, player.r);
+
+      if (rampageTime > 0) {
+        rampageFxT -= dt;
+        if (rampageFxT <= 0) {
+          rampageFxT = 0.06;
+          burst(player.x, 0.35, player.z, "#ff8a2a", 1.5, 3, 1);
+        }
+      }
+
+      player.cool -= dt;
+      updateBurst(dt);
+      if (mouseDown && !activeWeapon.semi && !activeWeapon.burst) fireOnce();
+
+      const coolBonus = ABILITIES[selectedAbility].coolBonus;
+      const drainMul = rampageTime > 0 ? RAMPAGE_HEAT_DRAIN : 1;
+      if (player.overheated) {
+        player.heat -= OVERHEAT_COOL * coolBonus * drainMul * dt;
+        if (player.heat <= 0) player.heat = 0;
+        if (player.heat <= OVERHEAT_RESET) {
+          player.overheated = false;
+          tone("cool");
+        }
+      } else if (!mouseDown) {
+        player.heat -= HEAT_COOL * coolBonus * drainMul * dt;
+        if (player.heat < 0) player.heat = 0;
+      }
+    } else {
+      onlineRespawn -= dt;
+      if (onlineRespawn <= 0) respawnPvp();
+    }
+
+    for (let i = 0; i < pbullets.length; i++) {
+      const b = pbullets[i];
+      b.px = b.x;
+      b.pz = b.z;
+      b.x += b.vx * dt;
+      b.z += b.vz * dt;
+      b.mesh.position.set(b.x, BULLET_Y, b.z);
+      if (b.life !== undefined) {
+        b.life -= dt;
+        if (b.life <= 0) b.dead = true;
+      }
+      if (
+        b.x < -HALF_W - 4 ||
+        b.x > HALF_W + 4 ||
+        b.z < -HALF_D - 4 ||
+        b.z > HALF_D + 4
+      ) {
+        b.dead = true;
+      }
+      if (!b.sniper && segWallHit(b.px, b.pz, b.x, b.z, b.r)) {
+        b.dead = true;
+        wallHit(b);
+      }
+    }
+    pvpBulletsHitPlayers();
+    compactBullets(pbullets, pPool);
+    updateOnline(dt);
+    syncPvpModels();
+    syncPlayerMesh();
+  }
+
+  function openOnlineMenu() {
+    closeOnlineSession();
+    onlineJoinCode = "";
+    onlineStatus = "";
+    state = "online";
+    mouseDown = false;
+  }
+
+  function onlinePointerDown(px, py) {
+    if (!onlineRole) {
+      if (pointInRect(px, py, HOST_BTN)) {
+        hostServer();
+        return;
+      }
+      if (pointInRect(px, py, JOIN_BTN)) {
+        joinServer();
+        return;
+      }
+    } else if (
+      onlineRole === "host" &&
+      onlineConns.length > 0 &&
+      pointInRect(px, py, PVP_START_BTN)
+    ) {
+      startOnlineGame();
+      return;
+    }
+    if (pointInRect(px, py, GARAGE_BACK_RECT)) {
+      closeOnlineSession();
+      state = "title";
+    }
+  }
+
+  function onlineKeyDown(e) {
+    if (e.code === "Escape" || e.code === "KeyM") {
+      closeOnlineSession();
+      state = "title";
+      return;
+    }
+    if (!onlineRole) {
+      if (e.code === "Backspace") {
+        onlineJoinCode = onlineJoinCode.slice(0, -1);
+        e.preventDefault();
+        return;
+      }
+      if (e.code === "Enter") {
+        joinServer();
+        return;
+      }
+      if (e.key && e.key.length === 1) {
+        const ch = e.key.toUpperCase();
+        if (
+          ONLINE_CODE_CHARS.includes(ch) &&
+          onlineJoinCode.length < ONLINE_CODE_LEN
+        ) {
+          onlineJoinCode += ch;
+        }
+      }
+    }
+  }
+
+  function drawOnline() {
+    octx.fillStyle = "rgba(6,9,14,0.9)";
+    octx.fillRect(0, 0, W, H);
+
+    octx.textAlign = "center";
+    octx.fillStyle = C.text;
+    octx.font = "bold 42px " + FONT;
+    octx.fillText("ONLINE PVP", W / 2, 118);
+
+    octx.fillStyle = C.dim;
+    octx.font = "13px " + FONT;
+    octx.fillText("HOST A SERVER OR JOIN A ROOM", W / 2, 144);
+
+    if (!onlineRole) {
+      const hb = HOST_BTN;
+      octx.fillStyle = "rgba(30,80,120,0.35)";
+      octx.fillRect(hb.x, hb.y, hb.w, hb.h);
+      octx.strokeStyle = "#6fd0ff";
+      octx.lineWidth = 2;
+      octx.strokeRect(hb.x + 0.5, hb.y + 0.5, hb.w - 1, hb.h - 1);
+      octx.fillStyle = "#bfe9ff";
+      octx.font = "bold 18px " + FONT;
+      octx.fillText("HOST SERVER", hb.x + hb.w / 2, hb.y + 30);
+
+      octx.textAlign = "left";
+      octx.fillStyle = C.dim;
+      octx.font = "11px " + FONT;
+      octx.fillText("JOIN CODE", CODE_INPUT.x, CODE_INPUT.y - 10);
+      octx.fillStyle = "rgba(10,16,24,0.85)";
+      octx.fillRect(CODE_INPUT.x, CODE_INPUT.y, CODE_INPUT.w, CODE_INPUT.h);
+      octx.strokeStyle = "#6fd0ff";
+      octx.lineWidth = 1.5;
+      octx.strokeRect(
+        CODE_INPUT.x + 0.5,
+        CODE_INPUT.y + 0.5,
+        CODE_INPUT.w - 1,
+        CODE_INPUT.h - 1
+      );
+      octx.textAlign = "center";
+      octx.fillStyle = C.text;
+      octx.font = "bold 22px " + FONT;
+      octx.fillText(
+        onlineJoinCode || "______",
+        CODE_INPUT.x + CODE_INPUT.w / 2,
+        CODE_INPUT.y + 30
+      );
+
+      const jb = JOIN_BTN;
+      octx.fillStyle = "rgba(255,217,94,0.14)";
+      octx.fillRect(jb.x, jb.y, jb.w, jb.h);
+      octx.strokeStyle = C.gold;
+      octx.lineWidth = 2;
+      octx.strokeRect(jb.x + 0.5, jb.y + 0.5, jb.w - 1, jb.h - 1);
+      octx.fillStyle = C.gold;
+      octx.font = "bold 18px " + FONT;
+      octx.fillText("JOIN", jb.x + jb.w / 2, jb.y + 30);
+
+      octx.textAlign = "center";
+      octx.fillStyle = C.dim;
+      octx.font = "12px " + FONT;
+      octx.fillText(
+        onlineStatus || "TYPE A CODE AND PRESS ENTER",
+        W / 2,
+        330
+      );
+    } else {
+      octx.fillStyle = C.gold;
+      octx.font = "12px " + FONT;
+      octx.fillText("ROOM CODE", W / 2, 220);
+
+      octx.fillStyle = C.text;
+      octx.font = "bold 54px " + FONT;
+      octx.fillText(onlineCode, W / 2, 278);
+
+      octx.fillStyle = C.dim;
+      octx.font = "12px " + FONT;
+      octx.fillText("SHARE THIS CODE WITH A FRIEND", W / 2, 304);
+
+      octx.fillStyle = C.text;
+      octx.font = "14px " + FONT;
+      octx.fillText(
+        onlineRole === "host"
+          ? "PLAYERS: " + (onlineConns.length + 1)
+          : "CONNECTED TO HOST",
+        W / 2,
+        346
+      );
+
+      octx.fillStyle = C.dim;
+      octx.font = "11px " + FONT;
+      octx.fillText(onlineStatus, W / 2, 372);
+
+      if (onlineRole === "host") {
+        if (onlineConns.length > 0) {
+          const sb = PVP_START_BTN;
+          octx.fillStyle = "rgba(255,217,94,0.14)";
+          octx.fillRect(sb.x, sb.y, sb.w, sb.h);
+          octx.strokeStyle = C.gold;
+          octx.lineWidth = 2;
+          octx.strokeRect(sb.x + 0.5, sb.y + 0.5, sb.w - 1, sb.h - 1);
+          octx.fillStyle = C.gold;
+          octx.font = "bold 18px " + FONT;
+          octx.fillText("START PVP", sb.x + sb.w / 2, sb.y + 27);
+        } else {
+          octx.fillStyle = C.dim;
+          octx.font = "14px " + FONT;
+          octx.fillText("WAITING FOR PLAYERS...", W / 2, 452);
+        }
+      } else {
+        octx.fillStyle = C.dim;
+        octx.font = "14px " + FONT;
+        octx.fillText("WAITING FOR HOST TO START...", W / 2, 452);
+      }
+    }
+
+    octx.textAlign = "center";
+    octx.fillStyle = "#4a5a6e";
+    octx.font = "10px " + FONT;
+    octx.fillText("M / ESC TO LEAVE", W / 2, 504);
+
+    const bb = GARAGE_BACK_RECT;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(bb.x, bb.y, bb.w, bb.h);
+    octx.strokeStyle = C.gold;
+    octx.lineWidth = 2;
+    octx.strokeRect(bb.x + 0.5, bb.y + 0.5, bb.w - 1, bb.h - 1);
+    octx.fillStyle = C.gold;
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("BACK", W / 2, bb.y + 25);
+
+    octx.textAlign = "left";
+  }
+
+  function drawPvpRespawn() {
+    octx.fillStyle = "rgba(30,4,9,0.5)";
+    octx.fillRect(0, 0, W, H);
+    octx.textAlign = "center";
+    octx.fillStyle = C.alert;
+    octx.font = "bold 44px " + FONT;
+    octx.fillText("YOU WERE KILLED", W / 2, H / 2 - 16);
+    octx.fillStyle = C.text;
+    octx.font = "18px " + FONT;
+    octx.fillText(
+      "RESPAWNING IN " + Math.max(0, onlineRespawn).toFixed(1) + "s",
+      W / 2,
+      H / 2 + 26
+    );
+    octx.textAlign = "left";
+  }
+
 
   // ---------------------------------------------------------------------------
   // Loop
