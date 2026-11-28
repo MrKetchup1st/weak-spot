@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r31";
+  const BUILD = "20261127r32";
 
   const C = {
     text: "#e8f3ff",
@@ -124,7 +124,7 @@
       stats: ["DMG 3.75", "150° · RANGE 8.4", "0.5s · NO HEAT"],
       sfx: "sword",
       melee: true,
-      semi: false,
+      semi: true,
       cooldownBar: true,
       fireRate: 0.5,
       damage: 3.75,
@@ -2776,6 +2776,8 @@
       swordArcT = Math.max(0, swordArcT - dt);
       const a = swordArcT / SWORD_FX_DURATION;
       swordConeGroup.visible = swordArcT > 0;
+      swordConeGroup.position.set(player.x, 0.04, player.z);
+      swordConeGroup.rotation.y = Math.atan2(player.aimX, player.aimZ);
       swordConeGroup.children[1].material.opacity = 0.45 * a;
       if (swordSlashMesh) {
         swordSlashMesh.material.opacity = 0.95 * a;
