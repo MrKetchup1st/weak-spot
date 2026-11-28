@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r14";
+  const BUILD = "20261127r15";
 
   const C = {
     text: "#e8f3ff",
@@ -47,6 +47,10 @@
   const HEAT_COOL = 0.5;
   const OVERHEAT_COOL = 0.4;
   const OVERHEAT_RESET = 0.35;
+  const RAMPAGE_DURATION = 6;
+  const RAMPAGE_COOLDOWN = 18;
+  const RAMPAGE_HEAT_GAIN = 0.25;
+  const RAMPAGE_HEAT_DRAIN = 2;
 
   const WEAPONS = {
     rifle: {
@@ -112,10 +116,16 @@
       stats: ["SPACE", "0.15s", "1.1s CD"],
       coolBonus: 1,
     },
+    rampage: {
+      name: "RAMPAGE",
+      blurb: "F: 2x fire · fire aura",
+      stats: ["F TO USE", "6s DUR", "18s CD"],
+      coolBonus: 1,
+    },
   };
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper"];
-  const ABILITY_ORDER = ["none", "cooldown", "dash"];
+  const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage"];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
   const GARAGE_ROW_X = 200;
@@ -124,6 +134,11 @@
   const GARAGE_ROW_GAP = 16;
   const GARAGE_ROW_Y0 = 200;
   const GARAGE_BACK_RECT = { x: W / 2 - 90, y: 515, w: 180, h: 38 };
+  const ABILITY_ROW_X = 200;
+  const ABILITY_ROW_W = 600;
+  const ABILITY_ROW_H = 66;
+  const ABILITY_ROW_GAP = 10;
+  const ABILITY_ROW_Y0 = 188;
   const START_RECT = { x: W / 2 - 100, y: 478, w: 200, h: 38 };
 
   // ---------------------------------------------------------------------------
@@ -326,6 +341,20 @@
   playerRing.visible = false;
   scene.add(playerRing);
 
+  const rampageMat = new THREE.MeshBasicMaterial({
+    color: 0xff7a2a,
+    transparent: true,
+    opacity: 0.7,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const rampageRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.3, 24), rampageMat);
+  rampageRing.rotation.x = -Math.PI / 2;
+  rampageRing.position.y = 0.04;
+  rampageRing.visible = false;
+  scene.add(rampageRing);
+
   // ---------------------------------------------------------------------------
   // Enemy assets
   // ---------------------------------------------------------------------------
@@ -471,6 +500,9 @@
   let selectedWeapon = "rifle";
   let selectedAbility = "dash";
   let activeWeapon = WEAPONS.rifle;
+  let rampageTime = 0;
+  let rampageCd = 0;
+  let rampageFxT = 0;
 
   let best = 0;
   try {
@@ -510,6 +542,7 @@
     hurt: [140, 0.35, "sawtooth", 0.09, -90],
     overheat: [220, 0.26, "sawtooth", 0.05, -140],
     cool: [700, 0.06, "triangle", 0.018, 200],
+    rampage: [120, 0.4, "sawtooth", 0.06, 160],
   };
 
   function tone(name) {
@@ -604,12 +637,12 @@
 
   function abilityRowAt(px, py) {
     for (let i = 0; i < ABILITY_ORDER.length; i++) {
-      const y = GARAGE_ROW_Y0 + i * (GARAGE_ROW_H + GARAGE_ROW_GAP);
+      const y = ABILITY_ROW_Y0 + i * (ABILITY_ROW_H + ABILITY_ROW_GAP);
       if (
-        px >= GARAGE_ROW_X &&
-        px <= GARAGE_ROW_X + GARAGE_ROW_W &&
+        px >= ABILITY_ROW_X &&
+        px <= ABILITY_ROW_X + ABILITY_ROW_W &&
         py >= y &&
-        py <= y + GARAGE_ROW_H
+        py <= y + ABILITY_ROW_H
       ) {
         return ABILITY_ORDER[i];
       }
@@ -655,6 +688,9 @@
       } else if (e.code === "Digit3") {
         selectedAbility = "dash";
         tone("cool");
+      } else if (e.code === "Digit4") {
+        selectedAbility = "rampage";
+        tone("cool");
       }
     }
 
@@ -677,6 +713,8 @@
         mouseDown = false;
         tone("cool");
       }
+    } else if (e.code === "KeyF") {
+      if (state === "playing") tryRampage();
     } else if (e.code === "KeyM") {
       if (state === "playing" || state === "dead" || state === "garage" || state === "abilities") {
         returnToMenu();
@@ -1074,6 +1112,9 @@
     state = "title";
     paused = false;
     mouseDown = false;
+    rampageTime = 0;
+    rampageCd = 0;
+    rampageFxT = 0;
     for (let i = 0; i < enemies.length; i++) scene.remove(enemies[i].mesh);
     enemies.length = 0;
     for (let i = 0; i < pbullets.length; i++) pPool.give(pbullets[i].mesh);
@@ -1102,6 +1143,9 @@
     paused = false;
     mouseDown = false;
     navPlayerCell = -1;
+    rampageTime = 0;
+    rampageCd = 0;
+    rampageFxT = 0;
     activeWeapon = WEAPONS[selectedWeapon];
     wave = 1;
     score = 0;
@@ -1290,6 +1334,15 @@
     tone("dash");
   }
 
+  function tryRampage() {
+    if (selectedAbility !== "rampage") return;
+    if (rampageTime > 0 || rampageCd > 0) return;
+    rampageTime = RAMPAGE_DURATION;
+    rampageCd = RAMPAGE_COOLDOWN;
+    rampageFxT = 0;
+    tone("rampage");
+  }
+
   function shoot() {
     const w = activeWeapon;
     const base = Math.atan2(player.aimZ, player.aimX);
@@ -1333,9 +1386,10 @@
 
   function fireOnce() {
     if (state !== "playing" || paused || player.overheated || player.cool > 0) return false;
+    const ramp = rampageTime > 0;
     shoot();
-    player.cool = activeWeapon.fireRate;
-    player.heat += activeWeapon.heat;
+    player.cool = activeWeapon.fireRate * (ramp ? 0.5 : 1);
+    player.heat += activeWeapon.heat * (ramp ? RAMPAGE_HEAT_GAIN : 1);
     if (player.heat >= 1) {
       player.heat = 1;
       player.overheated = true;
@@ -1564,6 +1618,9 @@
       if (banner.timer <= 0) banner = null;
     }
 
+    if (rampageTime > 0) rampageTime = Math.max(0, rampageTime - dt);
+    if (rampageCd > 0) rampageCd = Math.max(0, rampageCd - dt);
+
     updateAim();
 
     player.dashCool = Math.max(0, player.dashCool - dt);
@@ -1589,20 +1646,29 @@
     player.z = clamp(player.z, -HALF_D + player.r, HALF_D - player.r);
     resolveWall(player, player.r);
 
+    if (rampageTime > 0) {
+      rampageFxT -= dt;
+      if (rampageFxT <= 0) {
+        rampageFxT = 0.06;
+        burst(player.x, 0.35, player.z, "#ff8a2a", 1.5, 3, 1);
+      }
+    }
+
     updateNav();
 
     player.cool -= dt;
     if (mouseDown) fireOnce();
     const coolBonus = ABILITIES[selectedAbility].coolBonus;
+    const drainMul = rampageTime > 0 ? RAMPAGE_HEAT_DRAIN : 1;
     if (player.overheated) {
-      player.heat -= OVERHEAT_COOL * coolBonus * dt;
+      player.heat -= OVERHEAT_COOL * coolBonus * drainMul * dt;
       if (player.heat <= 0) player.heat = 0;
       if (player.heat <= OVERHEAT_RESET) {
         player.overheated = false;
         tone("cool");
       }
     } else if (!mouseDown) {
-      player.heat -= HEAT_COOL * coolBonus * dt;
+      player.heat -= HEAT_COOL * coolBonus * drainMul * dt;
       if (player.heat < 0) player.heat = 0;
     }
 
@@ -1789,18 +1855,26 @@
     const show = player.alive || state === "title";
     playerGroup.visible = show;
     playerRing.visible = show;
+    rampageRing.visible = false;
     if (!show) return;
 
     playerGroup.position.set(player.x, 0.12 * Math.sin(time * 4), player.z);
     playerGroup.rotation.y = player.yaw;
 
-    const heat = clamp(player.heat, 0, 1);
-    coreMat.color.setHSL(0.58 * (1 - heat), 0.95, 0.55);
-    gunMat.emissive.setHSL(0.58 * (1 - heat), 0.95, 0.05 + 0.2 * heat);
-    if (player.overheated) {
-      coreMesh.scale.setScalar(1 + 0.25 * Math.sin(time * 22));
+    const ramp = rampageTime > 0;
+    if (ramp) {
+      coreMat.color.setHex(0xff7a2a);
+      gunMat.emissive.setHex(0x5a2200);
+      coreMesh.scale.setScalar(1 + 0.22 * Math.sin(time * 20));
     } else {
-      coreMesh.scale.setScalar(1);
+      const heat = clamp(player.heat, 0, 1);
+      coreMat.color.setHSL(0.58 * (1 - heat), 0.95, 0.55);
+      gunMat.emissive.setHSL(0.58 * (1 - heat), 0.95, 0.05 + 0.2 * heat);
+      if (player.overheated) {
+        coreMesh.scale.setScalar(1 + 0.25 * Math.sin(time * 22));
+      } else {
+        coreMesh.scale.setScalar(1);
+      }
     }
 
     playerRing.position.set(player.x, 0.02, player.z);
@@ -1811,6 +1885,14 @@
     }
     const ringPulse = player.dashCool > 0 ? 1 : 1 + 0.06 * Math.sin(time * 6);
     playerRing.scale.setScalar(PLAYER_SCALE * ringPulse);
+
+    if (ramp) {
+      rampageRing.visible = true;
+      rampageRing.position.set(player.x, 0.04, player.z);
+      const rp = 1 + 0.14 * Math.sin(time * 16);
+      rampageRing.scale.setScalar(PLAYER_SCALE * rp);
+      rampageMat.opacity = 0.5 + 0.3 * Math.sin(time * 18);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1861,6 +1943,24 @@
     octx.strokeStyle = player.overheated ? "rgba(255,107,125,0.9)" : "#2a3a4c";
     octx.lineWidth = 1;
     octx.strokeRect(hbX + 0.5, hbY + 0.5, hbW - 1, hbH - 1);
+
+    if (selectedAbility === "rampage") {
+      let label;
+      let col;
+      if (rampageTime > 0) {
+        label = "RAMPAGE " + rampageTime.toFixed(1) + "s";
+        col = "#ff8a3a";
+      } else if (rampageCd > 0) {
+        label = "RAMPAGE CD " + rampageCd.toFixed(1) + "s";
+        col = "#7e8ea6";
+      } else {
+        label = "F · RAMPAGE READY";
+        col = "#ffb24a";
+      }
+      octx.fillStyle = col;
+      octx.font = "11px " + FONT;
+      octx.fillText(label, 18, H - 66);
+    }
 
     if (selectedAbility === "dash") {
       octx.fillStyle = player.dashCool > 0 ? "#46566c" : "#6fd0ff";
@@ -2083,6 +2183,19 @@
         octx.lineTo(-16 + i * 12, -9);
         octx.stroke();
       }
+    } else if (key === "rampage") {
+      octx.lineWidth = 2.5;
+      octx.beginPath();
+      octx.moveTo(0, 15);
+      octx.lineTo(11, 2);
+      octx.lineTo(5, 0);
+      octx.lineTo(9, -12);
+      octx.lineTo(0, -4);
+      octx.lineTo(-7, -13);
+      octx.lineTo(-5, 0);
+      octx.lineTo(-11, 5);
+      octx.closePath();
+      octx.stroke();
     } else {
       octx.beginPath();
       octx.arc(0, 0, 16, 0, TAU);
@@ -2106,42 +2219,42 @@
 
     octx.fillStyle = C.dim;
     octx.font = "13px " + FONT;
-    octx.fillText("CHOOSE A PASSIVE", W / 2, 144);
+    octx.fillText("CHOOSE AN ABILITY", W / 2, 144);
 
     for (let i = 0; i < ABILITY_ORDER.length; i++) {
       const key = ABILITY_ORDER[i];
       const adef = ABILITIES[key];
-      const x = GARAGE_ROW_X;
-      const y = GARAGE_ROW_Y0 + i * (GARAGE_ROW_H + GARAGE_ROW_GAP);
+      const x = ABILITY_ROW_X;
+      const y = ABILITY_ROW_Y0 + i * (ABILITY_ROW_H + ABILITY_ROW_GAP);
       const sel = selectedAbility === key;
 
       octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.78)";
-      octx.fillRect(x, y, GARAGE_ROW_W, GARAGE_ROW_H);
+      octx.fillRect(x, y, ABILITY_ROW_W, ABILITY_ROW_H);
       octx.strokeStyle = sel ? "#6fd0ff" : "#2a3a4c";
       octx.lineWidth = sel ? 2 : 1;
-      octx.strokeRect(x + 0.5, y + 0.5, GARAGE_ROW_W - 1, GARAGE_ROW_H - 1);
+      octx.strokeRect(x + 0.5, y + 0.5, ABILITY_ROW_W - 1, ABILITY_ROW_H - 1);
 
-      drawAbilityIcon(key, x + 52, y + GARAGE_ROW_H / 2, sel);
+      drawAbilityIcon(key, x + 48, y + ABILITY_ROW_H / 2, sel);
 
       octx.textAlign = "left";
       octx.fillStyle = sel ? C.text : "#9fb0c6";
-      octx.font = "bold 20px " + FONT;
-      octx.fillText(adef.name, x + 96, y + 32);
+      octx.font = "bold 17px " + FONT;
+      octx.fillText(adef.name, x + 92, y + 24);
 
       octx.fillStyle = C.dim;
-      octx.font = "11px " + FONT;
-      octx.fillText(adef.blurb, x + 96, y + 54);
+      octx.font = "10px " + FONT;
+      octx.fillText(adef.blurb, x + 92, y + 42);
 
       octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
-      octx.font = "10px " + FONT;
-      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 96, y + 74);
+      octx.font = "9px " + FONT;
+      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 92, y + 58);
 
       octx.textAlign = "right";
-      octx.font = "10px " + FONT;
+      octx.font = "9px " + FONT;
       for (let s = 0; s < adef.stats.length; s++) {
         if (!adef.stats[s]) continue;
         octx.fillStyle = s === 0 ? "#9fb0c6" : C.dim;
-        octx.fillText(adef.stats[s], x + GARAGE_ROW_W - 24, y + 30 + s * 18);
+        octx.fillText(adef.stats[s], x + ABILITY_ROW_W - 24, y + 24 + s * 17);
       }
       octx.textAlign = "left";
     }
@@ -2149,7 +2262,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("1 / 2 / 3 SELECT   ·   M / ESC BACK", W / 2, 506);
+    octx.fillText("1 / 2 / 3 / 4 SELECT   ·   M / ESC BACK", W / 2, 500);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -2349,7 +2462,8 @@
 
     if (state === "playing" && !paused && player.overheated) {
       const coolBonus = ABILITIES[selectedAbility].coolBonus;
-      const remain = Math.max(0, (player.heat - OVERHEAT_RESET) / (OVERHEAT_COOL * coolBonus));
+      const drainMul = rampageTime > 0 ? RAMPAGE_HEAT_DRAIN : 1;
+      const remain = Math.max(0, (player.heat - OVERHEAT_RESET) / (OVERHEAT_COOL * coolBonus * drainMul));
       const a = 0.55 + 0.45 * Math.sin(time * 12);
       octx.globalAlpha = a;
       octx.textAlign = "center";
