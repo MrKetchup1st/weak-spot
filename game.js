@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r22";
+  const BUILD = "20261127r23";
 
   const C = {
     text: "#e8f3ff",
@@ -36,6 +36,7 @@
     spitter: { r: 1.02, speed: 3.9, weakR: 0.36, orbit: 1.53, orbitSpd: 1.3, color: "#d99a3a", score: 150, spin: 0.5, hp: 6, barY: 2.05 },
     brute: { r: 1.8, speed: 2.7, weakR: 0.52, orbit: 2.47, orbitSpd: 1.0, color: "#3fae9a", score: 220, spin: 0.35, hp: 24, barY: 2.6 },
     charger: { r: 0.9, speed: 3.6, weakR: 0.33, orbit: 1.38, orbitSpd: 2.5, color: "#b44fd9", score: 160, spin: 0, hp: 5, barY: 1.75 },
+    warden: { r: 1.3, speed: 2.2, weakR: 0.42, orbit: 1.9, orbitSpd: 0.7, color: "#2fb6d9", score: 300, spin: 0.4, hp: 12, barY: 2.7 },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -156,6 +157,8 @@
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
   const ONLINE_BTN = { x: W - 190, y: 62, w: 172, h: 38 };
+  const MODE_PVP_BTN = { x: 360, y: 172, w: 132, h: 34 };
+  const MODE_COOP_BTN = { x: 508, y: 172, w: 132, h: 34 };
   const HOST_BTN = { x: 200, y: 224, w: 260, h: 46 };
   const CODE_INPUT = { x: 500, y: 224, w: 210, h: 46 };
   const JOIN_BTN = { x: 730, y: 224, w: 120, h: 46 };
@@ -165,6 +168,11 @@
   const PVP_WEAK_ORBIT = 0.95;
   const PVP_BODY_R = 0.56;
   const PVP_RESPAWN = 3;
+  const COOP_RESPAWN = 3;
+  const COOP_BASE_LIVES = 4;
+  const COOP_LIVES_PER_PLAYER = 2;
+  const COOP_MAX_ENEMIES = 42;
+  const NET_SNAP = 0.06;
   const ONLINE_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const ONLINE_CODE_LEN = 6;
   const PVP_SPAWNS = [
@@ -419,6 +427,7 @@
     spitter: new THREE.CylinderGeometry(0.65, 0.95, 1.5, 6),
     brute: bruteGeo,
     charger: new THREE.BoxGeometry(1.1, 1.1, 2.0),
+    warden: new THREE.CylinderGeometry(0.45, 1.15, 2.2, 6),
   };
 
   const ENEMY_MAT = {
@@ -427,9 +436,10 @@
     spitter: new THREE.MeshLambertMaterial({ color: 0xd99a3a }),
     brute: new THREE.MeshLambertMaterial({ color: 0x3fae9a }),
     charger: new THREE.MeshLambertMaterial({ color: 0xb44fd9 }),
+    warden: new THREE.MeshLambertMaterial({ color: 0x2fb6d9 }),
   };
 
-  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55 };
+  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1 };
 
   const shadowGeo = new THREE.CircleGeometry(1, 14);
   const shadowMat = new THREE.MeshBasicMaterial({
@@ -581,7 +591,14 @@
   let onlineStarted = false;
   let onlineJoinCode = "";
   let onlineRespawn = 0;
+  let onlinePlayMode = "pvp";
+  let coopLives = 0;
+  let coopRespawn = 0;
+  let coopPlayers = 1;
+  let snapT = 0;
   let netT = 0;
+  let nextEnemyId = 1;
+  let nextVolley = 1;
 
   let best = 0;
   try {
@@ -858,7 +875,7 @@
     } else if (e.code === "Enter") {
       if (state === "title" || state === "dead") startGame();
     } else if (e.code === "KeyR") {
-      if (state === "playing" || state === "dead") startGame();
+      if ((state === "playing" && mode === "waves") || state === "dead") startGame();
     } else if (e.code === "KeyG") {
       if (state === "title") {
         state = "garage";
@@ -882,7 +899,7 @@
         returnToMenu();
       }
     } else if (e.code === "KeyP" || e.code === "Escape") {
-      if (state === "playing" && mode !== "pvp") {
+      if (state === "playing" && mode !== "pvp" && mode !== "coop") {
         paused = !paused;
         if (paused) mouseDown = false;
       } else if (state === "garage" || state === "abilities") {
@@ -975,7 +992,7 @@
     }
     if (state === "playing") {
       refreshRect();
-      if (mode === "pvp" && !player.alive) return;
+      if ((mode === "pvp" || mode === "coop") && !player.alive) return;
       mouseDown = true;
       updateAim();
       fireOnce();
@@ -1002,7 +1019,7 @@
 
   window.addEventListener("blur", () => {
     mouseDown = false;
-    if (state === "playing" && mode !== "pvp") paused = true;
+    if (state === "playing" && mode !== "pvp" && mode !== "coop") paused = true;
   });
 
   window.addEventListener("contextmenu", (e) => {
@@ -1414,8 +1431,10 @@
     if (w >= 2) pool.push("spitter");
     if (w >= 3) pool.push("brute");
     if (w >= 4) pool.push("charger", "grunt");
+    if (w >= 4) pool.push("warden");
     if (w >= 6) pool.push("runner", "spitter", "charger");
-    if (w >= 9) pool.push("brute", "charger");
+    if (w >= 7) pool.push("warden", "brute");
+    if (w >= 9) pool.push("brute", "charger", "warden");
     return pool[(Math.random() * pool.length) | 0];
   }
 
@@ -1445,19 +1464,39 @@
     return { x, z };
   }
 
+  function coopPlayerTotal() {
+    return Math.max(1, 1 + onlineConns.length);
+  }
+
+  function coopDifficulty() {
+    return 1 + 0.55 * (coopPlayerTotal() - 1);
+  }
+
   function startWave(w) {
     wave = w;
     intermission = 0;
 
-    const n = Math.min(3 + Math.floor(w * 1.7), 26);
-    const gap = Math.max(0.14, 0.32 - w * 0.01);
+    const coop = mode === "coop";
+    const players = coop ? coopPlayerTotal() : 1;
+    const base = 3 + Math.floor(w * 1.7);
+    const n = Math.min(
+      coop ? Math.round(base * coopDifficulty()) : base,
+      coop ? COOP_MAX_ENEMIES : 26
+    );
+    let gap = Math.max(0.14, 0.32 - w * 0.01);
+    if (coop && players > 1) gap = Math.max(0.11, gap / (1 + 0.06 * (players - 1)));
 
     for (let i = 0; i < n; i++) {
       const p = edgePos();
       markers.push({ x: p.x, z: p.z, type: pickType(w), timer: 0.5 + i * gap });
     }
 
-    banner = { text: "WAVE " + w, timer: 1.5, color: C.text };
+    banner = {
+      text: "WAVE " + w + (coop && players > 1 ? "  ·  " + players + " PLAYERS" : ""),
+      timer: 1.5,
+      color: C.text,
+    };
+    if (coop && onlineRole === "host") broadcastNet({ t: "wave", w: w });
     tone("wave");
   }
 
@@ -1490,15 +1529,19 @@
 
     scene.add(g);
 
+    const hpMul =
+      mode === "coop" ? 1 + 0.22 * (coopPlayerTotal() - 1) : 1;
+    const hp = Math.max(1, Math.round(t.hp * hpMul));
     const e = {
+      netId: mode === "coop" ? nextEnemyId++ : 0,
       type,
       x,
       z,
       r: r,
       color: t.color,
       score: t.score,
-      hp: t.hp,
-      maxHp: t.hp,
+      hp: hp,
+      maxHp: hp,
       barY: barY,
       sniperHits: 0,
       weakR: weakR,
@@ -1516,7 +1559,12 @@
       faceX: 0,
       faceZ: 1,
       spin: t.spin,
-      fireT: type === "spitter" ? rand(0.7, 1.6) : rand(1.1, 2.5),
+      fireT:
+        type === "spitter"
+          ? rand(0.7, 1.6)
+          : type === "warden"
+          ? rand(2.4, 3.4)
+          : rand(1.1, 2.5),
       strafe: Math.random() < 0.5 ? 1 : -1,
       mesh: g,
       body,
@@ -1530,6 +1578,7 @@
       Math.sin(e.weakAngle) * e.orbit
     );
     enemies.push(e);
+    return e;
   }
 
   // ---------------------------------------------------------------------------
@@ -1582,6 +1631,8 @@
     const blast =
       w.pellets > 1 && !w.noFullBlast ? { total: 0, hits: new Map() } : null;
     const rail = !!w.rail;
+    const volley = mode === "coop" ? nextVolley++ : 0;
+    const blastTotal = w.pellets > 1 ? w.pellets : 0;
 
     for (let i = 0; i < w.pellets; i++) {
       const m = pPool.take();
@@ -1610,6 +1661,8 @@
         railHits: 0,
         hitEnemies: rail ? [] : null,
         blast: blast,
+        volley: volley,
+        blastTotal: blastTotal,
         mesh: m,
         dead: false,
       });
@@ -1630,6 +1683,11 @@
     hitscanBeamT = 0.08;
     if (mode === "pvp") {
       pvpHitscanHitPlayers(x1, z1, x2, z2);
+      tone("sniper");
+      return;
+    }
+    if (mode === "coop" && onlineRole === "client") {
+      coopHitscanHitEnemies(x1, z1, x2, z2);
       tone("sniper");
       return;
     }
@@ -1757,6 +1815,16 @@
       }
     }
     scene.remove(e.mesh);
+    if (mode === "coop" && onlineRole === "host" && e.netId) {
+      broadcastNet({
+        t: "ekill",
+        i: e.netId,
+        x: e.x,
+        z: e.z,
+        type: e.type,
+        score: e.score,
+      });
+    }
     tone("kill");
   }
 
@@ -1784,9 +1852,14 @@
     const sp = 18 * e.speedScale;
     const x = e.x + ux * e.r;
     const z = e.z + uz * e.r;
+    const vx = ux * sp;
+    const vz = uz * sp;
     m.visible = true;
     m.position.set(x, BULLET_Y, z);
-    ebullets.push({ x, z, vx: ux * sp, vz: uz * sp, r: 0.36, mesh: m, dead: false });
+    ebullets.push({ x, z, vx, vz, r: 0.36, mesh: m, dead: false });
+    if (mode === "coop" && onlineRole === "host") {
+      broadcastNet({ t: "eshot", x: x, z: z, vx: vx, vz: vz });
+    }
     tone("espit");
   }
 
@@ -1794,12 +1867,12 @@
   // Update
   // ---------------------------------------------------------------------------
 
-  function updateEnemy(e, dt) {
+  function updateEnemy(e, dt, tx, tz) {
     e.t += dt;
     e.weakAngle += e.weakSpd * dt;
 
-    const dx = player.x - e.x;
-    const dz = player.z - e.z;
+    const dx = tx - e.x;
+    const dz = tz - e.z;
     const d = Math.hypot(dx, dz) || 1;
     const nx = dx / d;
     const nz = dz / d;
@@ -1815,8 +1888,8 @@
       if (e.st === "wind") {
         e.stT -= dt;
         if (e.stT <= 0) {
-          const ax = player.x - e.x;
-          const az = player.z - e.z;
+          const ax = tx - e.x;
+          const az = tz - e.z;
           const ad = Math.hypot(ax, az) || 1;
           fireEnemyBullet(e, ax / ad, az / ad);
           e.st = "idle";
@@ -1840,6 +1913,50 @@
         if (e.fireT <= 0) {
           e.st = "wind";
           e.stT = 0.6;
+        }
+      }
+    } else if (e.type === "warden") {
+      const want = 19 * e.sizeScale;
+      if (e.st === "wind") {
+        e.stT -= dt;
+        e.faceX = nx;
+        e.faceZ = nz;
+        if (e.stT <= 0) {
+          const base = Math.atan2(nz, nx);
+          for (let k = 0; k < 8; k++) {
+            const a = base + (k / 8) * TAU;
+            fireEnemyBullet(e, Math.cos(a), Math.sin(a));
+          }
+          e.st = "idle";
+          e.fireT = rand(2.6, 3.6);
+        }
+      } else {
+        if (d > want + 2) {
+          const steer = navDir(e);
+          const sx = steer ? steer.x : nx;
+          const sz = steer ? steer.z : nz;
+          moveCircle(e, sx * e.speed * dt, sz * e.speed * dt, e.r);
+        } else if (d < want - 5) {
+          moveCircle(
+            e,
+            -nx * e.speed * 0.8 * dt,
+            -nz * e.speed * 0.8 * dt,
+            e.r
+          );
+        } else {
+          moveCircle(
+            e,
+            -nz * e.speed * 0.35 * e.strafe * dt,
+            nx * e.speed * 0.35 * e.strafe * dt,
+            e.r
+          );
+        }
+        e.faceX = nx;
+        e.faceZ = nz;
+        e.fireT -= dt;
+        if (e.fireT <= 0 && d < 30) {
+          e.st = "wind";
+          e.stT = 0.7;
         }
       }
     } else if (e.type === "charger") {
@@ -1934,6 +2051,10 @@
       updatePvp(dt);
       return;
     }
+    if (mode === "coop") {
+      updateCoop(dt);
+      return;
+    }
     time += dt;
 
     if (banner) {
@@ -2026,7 +2147,9 @@
       }
     }
 
-    for (let i = 0; i < enemies.length; i++) updateEnemy(enemies[i], dt);
+    for (let i = 0; i < enemies.length; i++) {
+      updateEnemy(enemies[i], dt, player.x, player.z);
+    }
     separate();
 
     if (player.invuln <= 0) {
@@ -2283,6 +2406,17 @@
       octx.textAlign = "right";
       octx.fillText("ROOM " + onlineCode, W - 18, 34);
       octx.textAlign = "left";
+    } else if (mode === "coop") {
+      octx.fillStyle = C.text;
+      octx.font = "bold 24px " + FONT;
+      octx.fillText("CO-OP  WAVE " + wave, 18, 36);
+      octx.fillStyle = C.dim;
+      octx.font = "13px " + FONT;
+      octx.fillText("SCORE " + score, 19, 56);
+      octx.textAlign = "right";
+      octx.fillStyle = coopLives <= 2 ? C.alert : C.dim;
+      octx.fillText("LIVES " + coopLives, W - 18, 34);
+      octx.textAlign = "left";
     } else {
       octx.fillStyle = C.text;
       octx.font = "bold 24px " + FONT;
@@ -2509,7 +2643,7 @@
     octx.strokeRect(ob.x + 0.5, ob.y + 0.5, ob.w - 1, ob.h - 1);
     octx.fillStyle = "#bfe9ff";
     octx.font = "bold 15px " + FONT;
-    octx.fillText("ONLINE PVP", ob.x + ob.w / 2, ob.y + 25);
+    octx.fillText("ONLINE PLAY", ob.x + ob.w / 2, ob.y + 25);
 
     octx.textAlign = "left";
   }
@@ -2893,6 +3027,14 @@
           octx.moveTo(ax, ay);
           octx.lineTo(a.x, a.y);
           octx.stroke();
+        } else if (e.type === "warden" && e.st === "wind") {
+          const c = projectTo(e.x, 0.03, e.z);
+          const pulse = 0.5 + 0.5 * Math.sin(time * 12);
+          octx.strokeStyle = "rgba(80,220,255," + (0.25 + 0.45 * pulse).toFixed(3) + ")";
+          octx.lineWidth = 3;
+          octx.beginPath();
+          octx.arc(c.x, c.y, e.r * 26 + 8 * pulse, 0, TAU);
+          octx.stroke();
         }
       }
 
@@ -2985,6 +3127,9 @@
     if (mode === "pvp" && state === "playing" && !player.alive) {
       drawPvpRespawn();
     }
+    if (mode === "coop" && state === "playing" && !player.alive && onlineStarted) {
+      drawCoopRespawn();
+    }
 
     if (state === "title") drawTitle();
     else if (state === "garage") drawGarage();
@@ -3049,6 +3194,10 @@
     onlineCode = "";
     onlineMyId = "";
     onlineRespawn = 0;
+    coopLives = 0;
+    coopRespawn = 0;
+    coopPlayers = 1;
+    snapT = 0;
     localWeakSprite.visible = false;
     for (const id in remoteModels) {
       scene.remove(remoteModels[id].group);
@@ -3089,28 +3238,46 @@
         conn._pid = msg.id;
         onlineStatus =
           "ROOM " + onlineCode + "  ·  players " + (onlineConns.length + 1);
+        if (onlineStarted) {
+          sendTo(conn, {
+            t: "start",
+            mode: onlinePlayMode,
+            lives: coopLives,
+            pc: coopPlayerTotal(),
+            w: wave,
+          });
+        }
       } else if (msg.t === "state") {
         onlineRemote[msg.id] = msg;
         broadcastNet(msg, conn);
+      } else if (msg.t === "ehit") {
+        applyCoopEnemyHit(msg);
       } else if (msg.t === "hit") {
-        if (msg.target === "HOST") {
-          applyPvpHit(msg);
-        } else {
-          for (let i = 0; i < onlineConns.length; i++) {
-            if (onlineConns[i]._pid === msg.target) {
-              sendTo(onlineConns[i], msg);
+        if (mode === "pvp") {
+          if (msg.target === "HOST") {
+            applyPvpHit(msg);
+          } else {
+            for (let i = 0; i < onlineConns.length; i++) {
+              if (onlineConns[i]._pid === msg.target) {
+                sendTo(onlineConns[i], msg);
+              }
             }
           }
         }
       } else if (msg.t === "died") {
-        onPvpDeath(msg);
-        broadcastNet(msg);
+        if (mode === "pvp") {
+          onPvpDeath(msg);
+          broadcastNet(msg);
+        }
       } else if (msg.t === "leave") {
         if (msg.id) removeRemoteModel(msg.id);
         broadcastNet(msg);
       }
     } else {
-      if (msg.t === "state") {
+      if (msg.t === "welcome") {
+        if (msg.mode) onlinePlayMode = msg.mode;
+        onlineStatus = "JOINED ROOM " + onlineCode + "  ·  waiting for host";
+      } else if (msg.t === "state") {
         if (msg.id !== onlineMyId) onlineRemote[msg.id] = msg;
       } else if (msg.t === "hit") {
         if (msg.target === onlineMyId) applyPvpHit(msg);
@@ -3119,8 +3286,38 @@
       } else if (msg.t === "start") {
         if (!onlineStarted) {
           onlineStarted = true;
-          startPvpLocal();
+          const m = msg.mode || "pvp";
+          onlinePlayMode = m;
+          if (m === "coop") startCoopLocal(msg);
+          else startPvpLocal();
         }
+      } else if (msg.t === "esnap") {
+        applyEnemySnap(msg);
+      } else if (msg.t === "ekill") {
+        const e = coopFindEnemy(msg.i);
+        if (e) removeMirrorEnemy(e);
+        const t = TYPES[msg.type];
+        burst(msg.x, 1, msg.z, t ? t.color : "#ffe873", 3, 9, 8);
+        tone("kill");
+      } else if (msg.t === "eshot") {
+        spawnRemoteEnemyBullet(msg.x, msg.z, msg.vx, msg.vz);
+      } else if (msg.t === "downed") {
+        applyCoopDowned(msg);
+      } else if (msg.t === "gameover") {
+        endCoopClient(msg);
+      } else if (msg.t === "wave") {
+        wave = msg.w;
+        banner = {
+          text:
+            "WAVE " +
+            msg.w +
+            (coopPlayers > 1 ? "  ·  " + coopPlayers + " PLAYERS" : ""),
+          timer: 1.5,
+          color: C.text,
+        };
+      } else if (msg.t === "waveclear") {
+        if (typeof msg.sc === "number") score = msg.sc;
+        banner = { text: "WAVE CLEAR", timer: 1.6, color: C.gold };
       } else if (msg.t === "leave") {
         if (msg.id) removeRemoteModel(msg.id);
       }
@@ -3152,8 +3349,16 @@
     onlinePeer.on("connection", (conn) => {
       setupConn(conn, false);
       conn.on("open", () => {
-        sendTo(conn, { t: "welcome", id: "HOST" });
-        if (onlineStarted) sendTo(conn, { t: "start" });
+        sendTo(conn, { t: "welcome", id: "HOST", mode: onlinePlayMode });
+        if (onlineStarted) {
+          sendTo(conn, {
+            t: "start",
+            mode: onlinePlayMode,
+            lives: coopLives,
+            pc: coopPlayerTotal(),
+            w: wave,
+          });
+        }
         onlineStatus =
           "ROOM " + onlineCode + "  ·  players " + (onlineConns.length + 1);
       });
@@ -3197,8 +3402,20 @@
   function startOnlineGame() {
     if (onlineRole !== "host" || onlineConns.length === 0) return;
     onlineStarted = true;
-    broadcastNet({ t: "start" });
-    startPvpLocal();
+    const pc = 1 + onlineConns.length;
+    const lives = COOP_BASE_LIVES + COOP_LIVES_PER_PLAYER * (pc - 1);
+    broadcastNet({
+      t: "start",
+      mode: onlinePlayMode,
+      lives: lives,
+      pc: pc,
+      w: 1,
+    });
+    if (onlinePlayMode === "coop") {
+      startCoopLocal({ lives: lives, pc: pc, w: 1 });
+    } else {
+      startPvpLocal();
+    }
   }
 
   function clearCombatForPvp() {
@@ -3268,6 +3485,7 @@
       alive: player.alive,
       hp: Math.round(player.pvpHp),
       kills: player.pvpKills,
+      inv: Math.round(player.invuln * 100) / 100,
     };
   }
 
@@ -3342,13 +3560,23 @@
   }
 
   function updateOnline(dt) {
-    if (mode !== "pvp" || !onlineRole) return;
+    if (!onlineRole) return;
+    if (mode !== "pvp" && mode !== "coop") return;
+    if (mode === "coop" && !onlineStarted) return;
     netT -= dt;
-    if (netT > 0) return;
-    netT = 0.08;
-    const st = pvpLocalState();
-    if (onlineRole === "host") broadcastNet(st);
-    else if (onlineHostConn) sendTo(onlineHostConn, st);
+    if (netT <= 0) {
+      netT = 0.08;
+      const st = pvpLocalState();
+      if (onlineRole === "host") broadcastNet(st);
+      else if (onlineHostConn) sendTo(onlineHostConn, st);
+    }
+    if (mode === "coop" && onlineRole === "host") {
+      snapT -= dt;
+      if (snapT <= 0) {
+        snapT = NET_SNAP;
+        broadcastNet(coopSnapshot());
+      }
+    }
   }
 
   function pvpCanSee(x1, z1, x2, z2) {
@@ -3385,7 +3613,7 @@
   }
 
   function syncPvpModels() {
-    if (mode !== "pvp") {
+    if (mode !== "pvp" && mode !== "coop") {
       for (const id in remoteModels) remoteModels[id].group.visible = false;
       return;
     }
@@ -3400,6 +3628,7 @@
         WEAK_Y,
         Math.sin(r.weakAngle || 0) * PVP_WEAK_ORBIT
       );
+      m.weak.visible = mode === "pvp";
       m.group.visible =
         onlineStarted &&
         state === "playing" &&
@@ -3555,6 +3784,839 @@
     syncPlayerMesh();
   }
 
+
+  // ---------------------------------------------------------------------------
+  // Online co-op
+  // ---------------------------------------------------------------------------
+
+  function coopSnapshot() {
+    const list = [];
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead || !e.netId) continue;
+      list.push([
+        e.netId,
+        e.type,
+        Math.round(e.x * 100) / 100,
+        Math.round(e.z * 100) / 100,
+        Math.round(e.weakAngle * 1000) / 1000,
+        Math.round(e.hp * 10) / 10,
+        Math.round(e.maxHp * 10) / 10,
+        Math.round(e.body.rotation.y * 1000) / 1000,
+        e.st || "idle",
+        Math.round((e.dvx || 0) * 100) / 100,
+        Math.round((e.dvz || 0) * 100) / 100,
+      ]);
+    }
+    return {
+      t: "esnap",
+      w: wave,
+      sc: score,
+      lv: coopLives,
+      pc: coopPlayerTotal(),
+      list: list,
+    };
+  }
+
+  function addMirrorEnemy(id, type) {
+    const t = TYPES[type];
+    if (!t) return null;
+    const sizeScale = type === "runner" ? 1 : ENEMY_SCALE;
+    const r = t.r * sizeScale;
+    const weakR = t.weakR * sizeScale;
+    const orbit = t.orbit * sizeScale;
+    const barY = t.barY * sizeScale;
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(ENEMY_GEO[type], ENEMY_MAT[type]);
+    body.position.y = BODY_Y[type] * sizeScale;
+    body.scale.setScalar(sizeScale);
+    g.add(body);
+    const sh = new THREE.Mesh(shadowGeo, shadowMat);
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.y = 0.015;
+    sh.scale.setScalar(r * 1.15);
+    g.add(sh);
+    const weak = new THREE.Sprite(weakMat);
+    weak.scale.setScalar(weakR * 4.2);
+    g.add(weak);
+    scene.add(g);
+    const e = {
+      netId: id,
+      type: type,
+      x: 0,
+      z: 0,
+      r: r,
+      color: t.color,
+      score: t.score,
+      hp: 1,
+      maxHp: 1,
+      barY: barY,
+      weakR: weakR,
+      orbit: orbit,
+      sizeScale: sizeScale,
+      speedScale: 1,
+      weakAngle: 0,
+      speed: 0,
+      t: 0,
+      st: "idle",
+      stT: 0,
+      dvx: 0,
+      dvz: 0,
+      faceX: 0,
+      faceZ: 1,
+      spin: t.spin,
+      mesh: g,
+      body: body,
+      weakMesh: weak,
+      dead: false,
+      mirror: true,
+    };
+    enemies.push(e);
+    return e;
+  }
+
+  function coopFindEnemy(id) {
+    for (let i = 0; i < enemies.length; i++) {
+      if (enemies[i].netId === id) return enemies[i];
+    }
+    return null;
+  }
+
+  function removeMirrorEnemy(e) {
+    const i = enemies.indexOf(e);
+    if (i >= 0) {
+      scene.remove(e.mesh);
+      enemies.splice(i, 1);
+    }
+  }
+
+  function applyEnemySnap(msg) {
+    if (mode !== "coop" || !onlineStarted || state !== "playing") return;
+    if (typeof msg.w === "number") wave = msg.w;
+    if (typeof msg.sc === "number") score = msg.sc;
+    if (typeof msg.lv === "number") coopLives = msg.lv;
+    if (typeof msg.pc === "number") coopPlayers = msg.pc;
+    const seen = Object.create(null);
+    const list = msg.list || [];
+    for (let i = 0; i < list.length; i++) {
+      const row = list[i];
+      const id = row[0];
+      if (!id) continue;
+      seen[id] = 1;
+      let e = coopFindEnemy(id);
+      if (!e) e = addMirrorEnemy(id, row[1]);
+      if (!e) continue;
+      e.x = row[2];
+      e.z = row[3];
+      e.weakAngle = row[4];
+      e.hp = row[5];
+      e.maxHp = row[6];
+      e.body.rotation.y = row[7];
+      e.st = row[8];
+      e.dvx = row[9];
+      e.dvz = row[10];
+      e.mesh.position.set(e.x, 0, e.z);
+      e.weakMesh.position.set(
+        Math.cos(e.weakAngle) * e.orbit,
+        WEAK_Y,
+        Math.sin(e.weakAngle) * e.orbit
+      );
+    }
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      if (e.netId && !seen[e.netId]) {
+        scene.remove(e.mesh);
+        enemies.splice(i, 1);
+      }
+    }
+  }
+
+  function spawnRemoteEnemyBullet(x, z, vx, vz) {
+    if (mode !== "coop" || !onlineStarted || state !== "playing") return;
+    const m = ePool.take();
+    if (!m) return;
+    m.visible = true;
+    m.position.set(x, BULLET_Y, z);
+    ebullets.push({ x, z, vx, vz, r: 0.36, mesh: m, dead: false, visual: true });
+  }
+
+  function sendCoopEnemyHit(e, weak, dmg, b, hitscan) {
+    if (onlineRole !== "client" || !onlineHostConn || !e.netId) return;
+    sendTo(onlineHostConn, {
+      t: "ehit",
+      id: e.netId,
+      weak: !!weak,
+      dmg: dmg || 0,
+      sniper: !!(b && b.sniper) || !!hitscan,
+      v: b ? b.volley || 0 : 0,
+      bt: b ? b.blastTotal || 0 : 0,
+    });
+  }
+
+  function applyCoopEnemyHit(msg) {
+    if (mode !== "coop" || onlineRole !== "host") return;
+    if (!onlineStarted || state !== "playing") return;
+    const e = coopFindEnemy(msg.id);
+    if (!e || e.dead) return;
+    if (msg.weak) {
+      killEnemy(e);
+      return;
+    }
+    e.hp -= msg.dmg || 1;
+    if (e.hp <= 0) {
+      killEnemy(e);
+      return;
+    }
+    if (msg.sniper) {
+      if (LOW_HP_TYPES.has(e.type)) {
+        killEnemy(e);
+      } else {
+        e.sniperHits = (e.sniperHits || 0) + 1;
+        if (e.sniperHits >= 2) killEnemy(e);
+        else {
+          burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
+          tone("body");
+        }
+      }
+      return;
+    }
+    if (msg.bt > 1) {
+      if (e.blastV !== msg.v) {
+        e.blastV = msg.v;
+        e.blastHits = 0;
+      }
+      e.blastHits = (e.blastHits || 0) + 1;
+      if (e.blastHits >= msg.bt) killEnemy(e);
+      else burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
+      return;
+    }
+    burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
+    tone("body");
+  }
+
+  function coopClientHitEnemies() {
+    for (let i = 0; i < pbullets.length; i++) {
+      const b = pbullets[i];
+      if (b.dead) continue;
+      let hit = false;
+      for (let k = 0; k < enemies.length; k++) {
+        const e = enemies[k];
+        if (e.dead) continue;
+        if (b.rail && b.hitEnemies && b.hitEnemies.indexOf(e.netId) !== -1) {
+          continue;
+        }
+        const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+        const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+        const wr = e.weakR + b.r;
+        if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < wr * wr) {
+          sendCoopEnemyHit(e, true, 0, b);
+          burst(wx, BULLET_Y, wz, "#ffe873", 2, 7, 4);
+          if (b.rail) {
+            b.hitEnemies.push(e.netId);
+            b.railHits++;
+            if (b.railHits >= 2) {
+              b.dead = true;
+              hit = true;
+              break;
+            }
+            continue;
+          }
+          b.dead = true;
+          hit = true;
+          break;
+        }
+        const br = e.r + b.r;
+        if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < br * br) {
+          sendCoopEnemyHit(e, false, b.damage, b);
+          burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
+          if (b.rail) {
+            b.hitEnemies.push(e.netId);
+            b.railHits++;
+            if (b.railHits >= 2) {
+              b.dead = true;
+              hit = true;
+              break;
+            }
+            continue;
+          }
+          b.dead = true;
+          hit = true;
+          break;
+        }
+      }
+      if (hit) continue;
+    }
+  }
+
+  function coopHitscanHitEnemies(x1, z1, x2, z2) {
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+      const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+      const wr = e.weakR + 0.08;
+      if (segDist2(x1, z1, x2, z2, wx, wz) < wr * wr) {
+        sendCoopEnemyHit(e, true, 0, null, true);
+      } else if (segDist2(x1, z1, x2, z2, e.x, e.z) < e.r * e.r) {
+        sendCoopEnemyHit(e, false, activeWeapon.damage, null, true);
+      }
+    }
+  }
+
+  function coopTargets() {
+    const list = [
+      {
+        id: onlineMyId,
+        x: player.x,
+        z: player.z,
+        r: player.r,
+        alive: player.alive,
+        inv: player.invuln,
+      },
+    ];
+    for (const id in onlineRemote) {
+      const r = onlineRemote[id];
+      if (!r || id === onlineMyId) continue;
+      list.push({
+        id: id,
+        x: r.x,
+        z: r.z,
+        r: player.r,
+        alive: r.alive !== false,
+        inv: r.inv || 0,
+      });
+    }
+    return list;
+  }
+
+  function nearestCoopTarget(e, targets) {
+    let best = null;
+    let bd = Infinity;
+    for (let i = 0; i < targets.length; i++) {
+      const t = targets[i];
+      if (!t.alive) continue;
+      const dx = t.x - e.x;
+      const dz = t.z - e.z;
+      const d = dx * dx + dz * dz;
+      if (d < bd) {
+        bd = d;
+        best = t;
+      }
+    }
+    return best || { x: player.x, z: player.z };
+  }
+
+  function respawnCoopLocal() {
+    const spawn = PVP_SPAWNS[(Math.random() * PVP_SPAWNS.length) | 0];
+    player.x = spawn[0];
+    player.z = spawn[1];
+    player.alive = true;
+    player.invuln = 1.6;
+    player.heat = 0;
+    player.overheated = false;
+    playerGroup.visible = true;
+    playerRing.visible = true;
+    coopRespawn = 0;
+    burst(player.x, 1, player.z, "#6fd0ff", 2, 8, 8);
+    tone("cool");
+  }
+
+  function updateCoopLocalCore(dt) {
+    player.dashCool = Math.max(0, player.dashCool - dt);
+    player.invuln = Math.max(0, player.invuln - dt);
+    if (!player.alive) {
+      if (coopLives > 0) {
+        coopRespawn -= dt;
+        if (coopRespawn <= 0) respawnCoopLocal();
+      }
+      return;
+    }
+    if (player.dashTime > 0) {
+      player.dashTime -= dt;
+      const dashSpeed = 44 * PLAYER_SPEED_SCALE;
+      moveCircle(
+        player,
+        player.dashDx * dashSpeed * dt,
+        player.dashDz * dashSpeed * dt,
+        player.r
+      );
+    } else {
+      let mx = 0;
+      let mz = 0;
+      if (keys.has("KeyD") || keys.has("ArrowRight")) mx += 1;
+      if (keys.has("KeyA") || keys.has("ArrowLeft")) mx -= 1;
+      if (keys.has("KeyS") || keys.has("ArrowDown")) mz += 1;
+      if (keys.has("KeyW") || keys.has("ArrowUp")) mz -= 1;
+      if (mx || mz) {
+        const l = Math.hypot(mx, mz);
+        moveCircle(
+          player,
+          (mx / l) * player.speed * dt,
+          (mz / l) * player.speed * dt,
+          player.r
+        );
+      }
+    }
+    player.x = clamp(player.x, -HALF_W + player.r, HALF_W - player.r);
+    player.z = clamp(player.z, -HALF_D + player.r, HALF_D - player.r);
+    resolveWall(player, player.r);
+
+    if (rampageTime > 0) {
+      rampageFxT -= dt;
+      if (rampageFxT <= 0) {
+        rampageFxT = 0.06;
+        burst(player.x, 0.35, player.z, "#ff8a2a", 1.5, 3, 1);
+      }
+    }
+
+    player.cool -= dt;
+    updateBurst(dt);
+    if (mouseDown && !activeWeapon.semi && !activeWeapon.burst) fireOnce();
+    const coolBonus = ABILITIES[selectedAbility].coolBonus;
+    const drainMul = rampageTime > 0 ? RAMPAGE_HEAT_DRAIN : 1;
+    if (player.overheated) {
+      player.heat -= OVERHEAT_COOL * coolBonus * drainMul * dt;
+      if (player.heat <= 0) player.heat = 0;
+      if (player.heat <= OVERHEAT_RESET) {
+        player.overheated = false;
+        tone("cool");
+      }
+    } else if (!mouseDown) {
+      player.heat -= HEAT_COOL * coolBonus * drainMul * dt;
+      if (player.heat < 0) player.heat = 0;
+    }
+  }
+
+  function updateCoopHost(dt) {
+    for (let i = markers.length - 1; i >= 0; i--) {
+      const m = markers[i];
+      m.timer -= dt;
+      if (m.timer <= 0) {
+        spawnEnemy(m.type, m.x, m.z);
+        markers.splice(i, 1);
+      }
+    }
+
+    for (let i = 0; i < pbullets.length; i++) {
+      const b = pbullets[i];
+      b.px = b.x;
+      b.pz = b.z;
+      b.x += b.vx * dt;
+      b.z += b.vz * dt;
+      b.mesh.position.set(b.x, BULLET_Y, b.z);
+      if (b.life !== undefined) {
+        b.life -= dt;
+        if (b.life <= 0) b.dead = true;
+      }
+      if (
+        b.x < -HALF_W - 4 ||
+        b.x > HALF_W + 4 ||
+        b.z < -HALF_D - 4 ||
+        b.z > HALF_D + 4
+      ) {
+        b.dead = true;
+      }
+      if (!b.sniper && segWallHit(b.px, b.pz, b.x, b.z, b.r)) {
+        b.dead = true;
+        wallHit(b);
+      }
+    }
+
+    updateNav();
+    const targets = coopTargets();
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const t = nearestCoopTarget(e, targets);
+      updateEnemy(e, dt, t.x, t.z);
+    }
+    separate();
+
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      for (let k = 0; k < targets.length; k++) {
+        const t = targets[k];
+        if (!t.alive || t.inv > 0) continue;
+        const dx = e.x - t.x;
+        const dz = e.z - t.z;
+        const rr = e.r + t.r;
+        if (dx * dx + dz * dz < rr * rr) {
+          t.alive = false;
+          coopDown(t.id);
+          break;
+        }
+      }
+    }
+
+    for (let i = 0; i < ebullets.length; i++) {
+      const b = ebullets[i];
+      if (b.dead) continue;
+      const bx = b.x;
+      const bz = b.z;
+      b.x += b.vx * dt;
+      b.z += b.vz * dt;
+      b.mesh.position.set(b.x, BULLET_Y, b.z);
+      if (
+        b.x < -HALF_W - 4 ||
+        b.x > HALF_W + 4 ||
+        b.z < -HALF_D - 4 ||
+        b.z > HALF_D + 4
+      ) {
+        b.dead = true;
+        continue;
+      }
+      if (segWallHit(bx, bz, b.x, b.z, b.r)) {
+        b.dead = true;
+        wallHit(b);
+        continue;
+      }
+      for (let k = 0; k < targets.length; k++) {
+        const t = targets[k];
+        if (!t.alive || t.inv > 0) continue;
+        const dx = b.x - t.x;
+        const dz = b.z - t.z;
+        const rr = b.r + t.r;
+        if (dx * dx + dz * dz < rr * rr) {
+          b.dead = true;
+          t.alive = false;
+          coopDown(t.id);
+          break;
+        }
+      }
+    }
+
+    for (let i = 0; i < pbullets.length; i++) {
+      const b = pbullets[i];
+      if (b.dead) continue;
+
+      if (!b.sniper && segWallHit(b.px, b.pz, b.x, b.z, b.r)) {
+        b.dead = true;
+        wallHit(b);
+        continue;
+      }
+
+      if (b.rail) {
+        for (let k = 0; k < enemies.length; k++) {
+          const e = enemies[k];
+          if (e.dead) continue;
+          if (b.hitEnemies.indexOf(e) !== -1) continue;
+          const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+          const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+          const wr = e.weakR + b.r;
+          if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < wr * wr) {
+            b.hitEnemies.push(e);
+            b.railHits++;
+            killEnemy(e);
+            if (b.railHits >= 2) {
+              b.dead = true;
+              break;
+            }
+            continue;
+          }
+          const rr = e.r + b.r;
+          if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < rr * rr) {
+            b.hitEnemies.push(e);
+            b.railHits++;
+            e.hp -= b.damage;
+            if (e.hp <= 0) killEnemy(e);
+            else bodyHit(b);
+            if (b.railHits >= 2) {
+              b.dead = true;
+              break;
+            }
+          }
+        }
+        continue;
+      }
+
+      let hit = false;
+      for (let k = 0; k < enemies.length; k++) {
+        const e = enemies[k];
+        if (e.dead) continue;
+        const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+        const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+        const rr = e.weakR + b.r;
+        if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
+          killEnemy(e);
+          b.dead = true;
+          hit = true;
+          break;
+        }
+      }
+      if (hit) continue;
+
+      for (let k = 0; k < enemies.length; k++) {
+        const e = enemies[k];
+        if (e.dead) continue;
+        const rr = e.r + b.r;
+        if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < rr * rr) {
+          b.dead = true;
+          e.hp -= b.damage;
+          if (e.hp <= 0) {
+            killEnemy(e);
+          } else if (b.sniper) {
+            if (LOW_HP_TYPES.has(e.type)) {
+              killEnemy(e);
+            } else {
+              e.sniperHits = (e.sniperHits || 0) + 1;
+              if (e.sniperHits >= 2) {
+                killEnemy(e);
+              } else {
+                bodyHit(b);
+              }
+            }
+          } else if (b.blast) {
+            const hitCount = (b.blast.hits.get(e) || 0) + 1;
+            b.blast.hits.set(e, hitCount);
+            if (hitCount >= b.blast.total) {
+              killEnemy(e);
+            } else {
+              bodyHit(b);
+            }
+          } else {
+            bodyHit(b);
+          }
+          break;
+        }
+      }
+    }
+
+    compactBullets(pbullets, pPool);
+    compactBullets(ebullets, ePool);
+    compact(enemies);
+
+    if (intermission > 0) {
+      intermission -= dt;
+      if (intermission <= 0) startWave(wave + 1);
+    } else if (enemies.length === 0 && markers.length === 0) {
+      addScore(120 * wave);
+      intermission = 2.0;
+      banner = { text: "WAVE CLEAR", timer: 1.6, color: C.gold };
+      broadcastNet({ t: "waveclear", sc: score });
+      tone("wave");
+    }
+  }
+
+  function updateCoopClient(dt) {
+    for (let i = 0; i < pbullets.length; i++) {
+      const b = pbullets[i];
+      b.px = b.x;
+      b.pz = b.z;
+      b.x += b.vx * dt;
+      b.z += b.vz * dt;
+      b.mesh.position.set(b.x, BULLET_Y, b.z);
+      if (b.life !== undefined) {
+        b.life -= dt;
+        if (b.life <= 0) b.dead = true;
+      }
+      if (
+        b.x < -HALF_W - 4 ||
+        b.x > HALF_W + 4 ||
+        b.z < -HALF_D - 4 ||
+        b.z > HALF_D + 4
+      ) {
+        b.dead = true;
+      }
+      if (!b.sniper && segWallHit(b.px, b.pz, b.x, b.z, b.r)) {
+        b.dead = true;
+        wallHit(b);
+      }
+    }
+    coopClientHitEnemies();
+
+    for (let i = 0; i < ebullets.length; i++) {
+      const b = ebullets[i];
+      const bx = b.x;
+      const bz = b.z;
+      b.x += b.vx * dt;
+      b.z += b.vz * dt;
+      b.mesh.position.set(b.x, BULLET_Y, b.z);
+      if (
+        b.x < -HALF_W - 4 ||
+        b.x > HALF_W + 4 ||
+        b.z < -HALF_D - 4 ||
+        b.z > HALF_D + 4
+      ) {
+        b.dead = true;
+        continue;
+      }
+      if (segWallHit(bx, bz, b.x, b.z, b.r)) {
+        b.dead = true;
+        wallHit(b);
+      }
+    }
+
+    compactBullets(pbullets, pPool);
+    compactBullets(ebullets, ePool);
+  }
+
+  function coopDown(id) {
+    if (
+      mode !== "coop" ||
+      onlineRole !== "host" ||
+      state !== "playing" ||
+      !onlineStarted ||
+      coopLives <= 0
+    ) {
+      return;
+    }
+    let r = null;
+    if (id === onlineMyId) {
+      if (!player.alive) return;
+    } else {
+      r = onlineRemote[id];
+      if (r && r.alive === false) return;
+    }
+    coopLives--;
+    if (id === onlineMyId) {
+      player.alive = false;
+      coopRespawn = COOP_RESPAWN;
+      playerGroup.visible = false;
+      playerRing.visible = false;
+      localWeakSprite.visible = false;
+      burst(player.x, 1, player.z, "#eaf7ff", 3, 12, 18);
+      tone("hurt");
+    } else {
+      if (r) {
+        r.alive = false;
+        burst(r.x, 1, r.z, "#eaf7ff", 3, 10, 12);
+      }
+      const m = remoteModels[id];
+      if (m) m.group.visible = false;
+    }
+    broadcastNet({ t: "downed", id: id, lv: coopLives });
+    if (coopLives <= 0) endCoopGame();
+  }
+
+  function applyCoopDowned(msg) {
+    if (mode !== "coop" || state !== "playing") return;
+    if (typeof msg.lv === "number") coopLives = msg.lv;
+    if (msg.id === onlineMyId) {
+      if (player.alive) {
+        player.alive = false;
+        coopRespawn = COOP_RESPAWN;
+        playerGroup.visible = false;
+        playerRing.visible = false;
+        localWeakSprite.visible = false;
+        burst(player.x, 1, player.z, "#eaf7ff", 3, 12, 18);
+        tone("hurt");
+      }
+    } else {
+      const r = onlineRemote[msg.id];
+      if (r) {
+        r.alive = false;
+        burst(r.x, 1, r.z, "#eaf7ff", 3, 10, 12);
+      }
+      const m = remoteModels[msg.id];
+      if (m) m.group.visible = false;
+    }
+  }
+
+  function endCoopGame() {
+    if (mode !== "coop") return;
+    coopLives = 0;
+    persistBest();
+    broadcastNet({ t: "gameover", sc: score, w: wave });
+    state = "online";
+    onlineStarted = false;
+    onlineStatus = "TEAM WIPED  ·  SCORE " + score;
+    clearCombatForPvp();
+    player.alive = false;
+    playerGroup.visible = false;
+    playerRing.visible = false;
+    localWeakSprite.visible = false;
+    for (const id in remoteModels) remoteModels[id].group.visible = false;
+    mouseDown = false;
+  }
+
+  function endCoopClient(msg) {
+    state = "online";
+    onlineStarted = false;
+    coopLives = 0;
+    if (typeof msg.sc === "number") score = msg.sc;
+    if (typeof msg.w === "number") wave = msg.w;
+    onlineStatus = "TEAM WIPED  ·  SCORE " + score;
+    clearCombatForPvp();
+    player.alive = false;
+    playerGroup.visible = false;
+    playerRing.visible = false;
+    localWeakSprite.visible = false;
+    for (const id in remoteModels) remoteModels[id].group.visible = false;
+    mouseDown = false;
+  }
+
+  function startCoopLocal(data) {
+    clearCombatForPvp();
+    const spawn = PVP_SPAWNS[(Math.random() * PVP_SPAWNS.length) | 0];
+    player.x = spawn[0];
+    player.z = spawn[1];
+    player.aimX = 0;
+    player.aimZ = -1;
+    player.yaw = Math.PI;
+    player.cool = 0;
+    player.dashTime = 0;
+    player.dashCool = 0;
+    player.invuln = 1.6;
+    player.heat = 0;
+    player.overheated = false;
+    player.alive = true;
+    coopRespawn = 0;
+    rampageTime = 0;
+    rampageCd = 0;
+    rampageFxT = 0;
+    mouseDown = false;
+    paused = false;
+    keys.clear();
+    aimPoint.set(spawn[0], 0, spawn[1] - 5);
+    activeWeapon = buildActiveWeapon();
+    mode = "coop";
+    state = "playing";
+    onlineStarted = true;
+    wave = data && data.w ? data.w : 1;
+    score = 0;
+    kills = 0;
+    intermission = 0;
+    coopLives =
+      data && typeof data.lives === "number"
+        ? data.lives
+        : COOP_BASE_LIVES;
+    coopPlayers = data && data.pc ? data.pc : coopPlayerTotal();
+    banner = { text: "WAVE " + wave, timer: 1.5, color: C.text };
+    time = 0;
+    netT = 0;
+    snapT = 0;
+    playerGroup.visible = true;
+    playerRing.visible = true;
+    localWeakSprite.visible = false;
+    onlineStatus = "";
+    for (const id in remoteModels) {
+      scene.remove(remoteModels[id].group);
+      delete remoteModels[id];
+    }
+    onlineRemote = {};
+    if (onlineRole === "host") startWave(1);
+    else wave = data && data.w ? data.w : 1;
+  }
+
+  function updateCoop(dt) {
+    if (!onlineStarted) return;
+    time += dt;
+    if (banner) {
+      banner.timer -= dt;
+      if (banner.timer <= 0) banner = null;
+    }
+    if (rampageTime > 0) rampageTime = Math.max(0, rampageTime - dt);
+    if (rampageCd > 0) rampageCd = Math.max(0, rampageCd - dt);
+    updateAim();
+    updateCoopLocalCore(dt);
+    if (onlineRole === "host") updateCoopHost(dt);
+    else updateCoopClient(dt);
+    updateOnline(dt);
+    syncPvpModels();
+    syncPlayerMesh();
+  }
+
   function openOnlineMenu() {
     closeOnlineSession();
     onlineJoinCode = "";
@@ -3565,6 +4627,16 @@
 
   function onlinePointerDown(px, py) {
     if (!onlineRole) {
+      if (pointInRect(px, py, MODE_PVP_BTN)) {
+        onlinePlayMode = "pvp";
+        tone("cool");
+        return;
+      }
+      if (pointInRect(px, py, MODE_COOP_BTN)) {
+        onlinePlayMode = "coop";
+        tone("cool");
+        return;
+      }
       if (pointInRect(px, py, HOST_BTN)) {
         hostServer();
         return;
@@ -3622,13 +4694,34 @@
     octx.textAlign = "center";
     octx.fillStyle = C.text;
     octx.font = "bold 42px " + FONT;
-    octx.fillText("ONLINE PVP", W / 2, 118);
+    octx.fillText("ONLINE PLAY", W / 2, 118);
 
     octx.fillStyle = C.dim;
     octx.font = "13px " + FONT;
-    octx.fillText("HOST A SERVER OR JOIN A ROOM", W / 2, 144);
+    octx.fillText("PVP OR CO-OP  ·  HOST OR JOIN A ROOM", W / 2, 144);
 
     if (!onlineRole) {
+      const mp = MODE_PVP_BTN;
+      const mc = MODE_COOP_BTN;
+      octx.textAlign = "center";
+      octx.fillStyle = onlinePlayMode === "pvp" ? "rgba(255,217,94,0.18)" : "rgba(30,80,120,0.28)";
+      octx.fillRect(mp.x, mp.y, mp.w, mp.h);
+      octx.strokeStyle = onlinePlayMode === "pvp" ? C.gold : "#6fd0ff";
+      octx.lineWidth = 2;
+      octx.strokeRect(mp.x + 0.5, mp.y + 0.5, mp.w - 1, mp.h - 1);
+      octx.fillStyle = onlinePlayMode === "pvp" ? C.gold : "#bfe9ff";
+      octx.font = "bold 15px " + FONT;
+      octx.fillText("PVP", mp.x + mp.w / 2, mp.y + 23);
+
+      octx.fillStyle = onlinePlayMode === "coop" ? "rgba(255,217,94,0.18)" : "rgba(30,80,120,0.28)";
+      octx.fillRect(mc.x, mc.y, mc.w, mc.h);
+      octx.strokeStyle = onlinePlayMode === "coop" ? C.gold : "#6fd0ff";
+      octx.lineWidth = 2;
+      octx.strokeRect(mc.x + 0.5, mc.y + 0.5, mc.w - 1, mc.h - 1);
+      octx.fillStyle = onlinePlayMode === "coop" ? C.gold : "#bfe9ff";
+      octx.font = "bold 15px " + FONT;
+      octx.fillText("CO-OP", mc.x + mc.w / 2, mc.y + 23);
+
       const hb = HOST_BTN;
       octx.fillStyle = "rgba(30,80,120,0.35)";
       octx.fillRect(hb.x, hb.y, hb.w, hb.h);
@@ -3685,9 +4778,17 @@
       octx.font = "12px " + FONT;
       octx.fillText("ROOM CODE", W / 2, 220);
 
-      octx.fillStyle = C.text;
+      octx.fillStyle = C.gold;
       octx.font = "bold 54px " + FONT;
       octx.fillText(onlineCode, W / 2, 278);
+
+      octx.fillStyle = "#8fd8ff";
+      octx.font = "bold 13px " + FONT;
+      octx.fillText(
+        "MODE  ·  " + onlinePlayMode.toUpperCase(),
+        W / 2,
+        196
+      );
 
       octx.fillStyle = C.dim;
       octx.font = "12px " + FONT;
@@ -3717,7 +4818,11 @@
           octx.strokeRect(sb.x + 0.5, sb.y + 0.5, sb.w - 1, sb.h - 1);
           octx.fillStyle = C.gold;
           octx.font = "bold 18px " + FONT;
-          octx.fillText("START PVP", sb.x + sb.w / 2, sb.y + 27);
+          octx.fillText(
+            onlinePlayMode === "coop" ? "START CO-OP" : "START PVP",
+            sb.x + sb.w / 2,
+            sb.y + 27
+          );
         } else {
           octx.fillStyle = C.dim;
           octx.font = "14px " + FONT;
@@ -3745,6 +4850,26 @@
     octx.font = "bold 16px " + FONT;
     octx.fillText("BACK", W / 2, bb.y + 25);
 
+    octx.textAlign = "left";
+  }
+
+  function drawCoopRespawn() {
+    octx.fillStyle = "rgba(4,10,20,0.55)";
+    octx.fillRect(0, 0, W, H);
+    octx.textAlign = "center";
+    octx.fillStyle = C.alert;
+    octx.font = "bold 44px " + FONT;
+    octx.fillText("DOWNED", W / 2, H / 2 - 18);
+    octx.fillStyle = C.text;
+    octx.font = "18px " + FONT;
+    octx.fillText(
+      "RESPAWNING IN " + Math.max(0, coopRespawn).toFixed(1) + "s",
+      W / 2,
+      H / 2 + 24
+    );
+    octx.fillStyle = coopLives <= 2 ? C.alert : C.dim;
+    octx.font = "14px " + FONT;
+    octx.fillText("TEAM LIVES  " + Math.max(0, coopLives), W / 2, H / 2 + 54);
     octx.textAlign = "left";
   }
 
