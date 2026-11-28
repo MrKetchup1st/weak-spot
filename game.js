@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r23";
+  const BUILD = "20261127r24";
 
   const C = {
     text: "#e8f3ff",
@@ -37,6 +37,7 @@
     brute: { r: 1.8, speed: 2.7, weakR: 0.52, orbit: 2.47, orbitSpd: 1.0, color: "#3fae9a", score: 220, spin: 0.35, hp: 24, barY: 2.6 },
     charger: { r: 0.9, speed: 3.6, weakR: 0.33, orbit: 1.38, orbitSpd: 2.5, color: "#b44fd9", score: 160, spin: 0, hp: 5, barY: 1.75 },
     warden: { r: 1.3, speed: 2.2, weakR: 0.42, orbit: 1.9, orbitSpd: 0.7, color: "#2fb6d9", score: 300, spin: 0.4, hp: 12, barY: 2.7 },
+    shield: { r: 1.2, speed: 3.0, weakR: 0.38, orbit: 1.6, orbitSpd: 1.2, color: "#6f8fa8", score: 320, spin: 0, hp: 8, barY: 2.35, shieldHp: 24 },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -117,6 +118,19 @@
       life: 1.6,
       rail: true,
     },
+    sword: {
+      name: "SWORD",
+      blurb: "75° sweep · hits all in the cone",
+      stats: ["DMG 3.75", "75° · RANGE 4.2", "0.5s · NO HEAT"],
+      sfx: "sword",
+      melee: true,
+      semi: false,
+      cooldownBar: true,
+      fireRate: 0.5,
+      damage: 3.75,
+      range: 4.2,
+      cone: (75 * Math.PI) / 180,
+    },
   };
 
   const ABILITIES = {
@@ -146,13 +160,13 @@
     },
     mods: {
       name: "WEAPON MODS",
-      blurb: "Reworks all 4 weapons",
+      blurb: "Reworks your gun arsenal",
       stats: ["AUTO SHOT", "3-BURST RIFLE", "HITSCAN/RAIL"],
       coolBonus: 1,
     },
   };
 
-  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun"];
+  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword"];
   const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods"];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
@@ -173,6 +187,10 @@
   const COOP_LIVES_PER_PLAYER = 2;
   const COOP_MAX_ENEMIES = 42;
   const NET_SNAP = 0.06;
+  const WARDEN_RANGE = 4.8;
+  const WARDEN_CONE = (90 * Math.PI) / 180;
+  const WARDEN_WINDUP = 0.5;
+  const WARDEN_STUN = 0.1;
   const ONLINE_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const ONLINE_CODE_LEN = 6;
   const PVP_SPAWNS = [
@@ -327,6 +345,7 @@
   const navDist = new Int32Array(NAV_SIZE);
   const navQueue = new Int32Array(NAV_SIZE);
   let navPlayerCell = -1;
+  const coopNav = Object.create(null);
 
   for (let nj = 0; nj < NAV_ROWS; nj++) {
     for (let ni = 0; ni < NAV_COLS; ni++) {
@@ -428,6 +447,7 @@
     brute: bruteGeo,
     charger: new THREE.BoxGeometry(1.1, 1.1, 2.0),
     warden: new THREE.CylinderGeometry(0.45, 1.15, 2.2, 6),
+    shield: new THREE.BoxGeometry(1.6, 1.6, 1.4),
   };
 
   const ENEMY_MAT = {
@@ -437,9 +457,18 @@
     brute: new THREE.MeshLambertMaterial({ color: 0x3fae9a }),
     charger: new THREE.MeshLambertMaterial({ color: 0xb44fd9 }),
     warden: new THREE.MeshLambertMaterial({ color: 0x2fb6d9 }),
+    shield: new THREE.MeshLambertMaterial({ color: 0x6f8fa8 }),
   };
 
-  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1 };
+  const WARDEN_BATON_GEO = new THREE.BoxGeometry(0.16, 0.16, 2.0);
+  const WARDEN_BATON_MAT = new THREE.MeshLambertMaterial({ color: 0xe0c46a });
+  const SHIELD_GEO = new THREE.BoxGeometry(2.6, 1.7, 0.22);
+  const SHIELD_MAT = new THREE.MeshLambertMaterial({
+    color: 0xa9d4e8,
+    emissive: 0x16384a,
+  });
+
+  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8 };
 
   const shadowGeo = new THREE.CircleGeometry(1, 14);
   const shadowMat = new THREE.MeshBasicMaterial({
@@ -552,6 +581,7 @@
     pvpHp: PVP_HP,
     pvpKills: 0,
     alive: false,
+    stun: 0,
   };
 
   const keys = new Set();
@@ -599,6 +629,7 @@
   let netT = 0;
   let nextEnemyId = 1;
   let nextVolley = 1;
+  let swordArcT = 0;
 
   let best = 0;
   try {
@@ -640,6 +671,8 @@
     overheat: [220, 0.26, "sawtooth", 0.05, -140],
     cool: [700, 0.06, "triangle", 0.018, 200],
     rampage: [120, 0.4, "sawtooth", 0.06, 160],
+    sword: [180, 0.14, "triangle", 0.045, 700],
+    shield: [520, 0.16, "square", 0.04, -380],
   };
 
   function tone(name) {
@@ -843,6 +876,10 @@
       } else if (e.code === "Digit4") {
         selectedWeapon = "railgun";
         ensureGarageVisible(3);
+        tone("cool");
+      } else if (e.code === "Digit5") {
+        selectedWeapon = "sword";
+        ensureGarageVisible(4);
         tone("cool");
       }
     } else if (state === "abilities") {
@@ -1048,6 +1085,17 @@
     return a + Math.random() * (b - a);
   }
 
+  function segSegIntersect(x1, z1, x2, z2, x3, z3, x4, z4) {
+    const d1 = (x4 - x3) * (z1 - z3) - (z4 - z3) * (x1 - x3);
+    const d2 = (x4 - x3) * (z2 - z3) - (z4 - z3) * (x2 - x3);
+    const d3 = (x2 - x1) * (z3 - z1) - (z2 - z1) * (x3 - x1);
+    const d4 = (x2 - x1) * (z4 - z1) - (z2 - z1) * (x4 - x1);
+    return (
+      ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+      ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
+    );
+  }
+
   function segDist2(x1, z1, x2, z2, cx, cz) {
     const dx = x2 - x1;
     const dz = z2 - z1;
@@ -1190,8 +1238,8 @@
     return -HALF_D + (nj + 0.5) * NAV_CS;
   }
 
-  function computeNav(px, pz) {
-    navDist.fill(-1);
+  function computeNavInto(px, pz, dist) {
+    dist.fill(-1);
     let start = navIndexAt(px, pz);
     if (navBlocked[start]) {
       let found = -1;
@@ -1218,13 +1266,13 @@
 
     let head = 0;
     let tail = 0;
-    navDist[start] = 0;
+    dist[start] = 0;
     navQueue[tail++] = start;
     while (head < tail) {
       const cur = navQueue[head++];
       const ci = cur % NAV_COLS;
       const cj = (cur / NAV_COLS) | 0;
-      const nd = navDist[cur] + 1;
+      const nd = dist[cur] + 1;
       for (let dj = -1; dj <= 1; dj++) {
         const nj = cj + dj;
         if (nj < 0 || nj >= NAV_ROWS) continue;
@@ -1233,12 +1281,16 @@
           const ni = ci + di;
           if (ni < 0 || ni >= NAV_COLS) continue;
           const idx = nj * NAV_COLS + ni;
-          if (navBlocked[idx] || navDist[idx] !== -1) continue;
-          navDist[idx] = nd;
+          if (navBlocked[idx] || dist[idx] !== -1) continue;
+          dist[idx] = nd;
           navQueue[tail++] = idx;
         }
       }
     }
+  }
+
+  function computeNav(px, pz) {
+    computeNavInto(px, pz, navDist);
   }
 
   function updateNav() {
@@ -1249,32 +1301,55 @@
     }
   }
 
-  function navDir(e) {
-    if (!segWallHit(e.x, e.z, player.x, player.z, e.r)) return null;
+  function updateCoopNav(targets) {
+    const seen = Object.create(null);
+    for (let i = 0; i < targets.length; i++) {
+      const t = targets[i];
+      if (!t.alive) continue;
+      seen[t.id] = 1;
+      let g = coopNav[t.id];
+      if (!g) {
+        g = coopNav[t.id] = { dist: new Int32Array(NAV_SIZE), cell: -1 };
+      }
+      const cell = navIndexAt(t.x, t.z);
+      if (cell !== g.cell) {
+        g.cell = cell;
+        computeNavInto(t.x, t.z, g.dist);
+      }
+    }
+    for (const id in coopNav) {
+      if (!seen[id]) delete coopNav[id];
+    }
+  }
 
+  function navDir(e, tx, tz, targetId) {
+    if (!segWallHit(e.x, e.z, tx, tz, e.r)) return null;
+
+    const g = targetId && coopNav[targetId];
+    const dist = g ? g.dist : navDist;
     const idx = navIndexAt(e.x, e.z);
     const ci = idx % NAV_COLS;
     const cj = (idx / NAV_COLS) | 0;
     let best = -1;
     let bestD = Infinity;
 
-    if (navBlocked[idx] || navDist[idx] < 0) {
+    if (navBlocked[idx] || dist[idx] < 0) {
       for (let dj = -1; dj <= 1; dj++) {
         for (let di = -1; di <= 1; di++) {
           const ni = ci + di;
           const nj = cj + dj;
           if (ni < 0 || ni >= NAV_COLS || nj < 0 || nj >= NAV_ROWS) continue;
           const nidx = nj * NAV_COLS + ni;
-          if (navBlocked[nidx] || navDist[nidx] < 0) continue;
-          if (navDist[nidx] < bestD) {
-            bestD = navDist[nidx];
+          if (navBlocked[nidx] || dist[nidx] < 0) continue;
+          if (dist[nidx] < bestD) {
+            bestD = dist[nidx];
             best = nidx;
           }
         }
       }
     } else {
       best = idx;
-      bestD = navDist[idx];
+      bestD = dist[idx];
       for (let dj = -1; dj <= 1; dj++) {
         for (let di = -1; di <= 1; di++) {
           if (!di && !dj) continue;
@@ -1282,9 +1357,9 @@
           const nj = cj + dj;
           if (ni < 0 || ni >= NAV_COLS || nj < 0 || nj >= NAV_ROWS) continue;
           const nidx = nj * NAV_COLS + ni;
-          if (navBlocked[nidx] || navDist[nidx] < 0) continue;
-          if (navDist[nidx] < bestD) {
-            bestD = navDist[nidx];
+          if (navBlocked[nidx] || dist[nidx] < 0) continue;
+          if (dist[nidx] < bestD) {
+            bestD = dist[nidx];
             best = nidx;
           }
         }
@@ -1418,6 +1493,7 @@
     player.heat = 0;
     player.overheated = false;
     player.alive = true;
+    player.stun = 0;
 
     playerGroup.visible = true;
     playerRing.visible = true;
@@ -1429,9 +1505,10 @@
   function pickType(w) {
     const pool = ["grunt", "grunt", "runner"];
     if (w >= 2) pool.push("spitter");
-    if (w >= 3) pool.push("brute");
+    if (w >= 3) pool.push("brute", "shield");
     if (w >= 4) pool.push("charger", "grunt");
     if (w >= 4) pool.push("warden");
+    if (w >= 6) pool.push("shield");
     if (w >= 6) pool.push("runner", "spitter", "charger");
     if (w >= 7) pool.push("warden", "brute");
     if (w >= 9) pool.push("brute", "charger", "warden");
@@ -1516,6 +1593,11 @@
     body.position.y = BODY_Y[type] * sizeScale;
     body.scale.setScalar(sizeScale);
     g.add(body);
+    if (type === "warden") {
+      const baton = new THREE.Mesh(WARDEN_BATON_GEO, WARDEN_BATON_MAT);
+      baton.position.set(0.55, 0.2, 0.9);
+      body.add(baton);
+    }
 
     const sh = new THREE.Mesh(shadowGeo, shadowMat);
     sh.rotation.x = -Math.PI / 2;
@@ -1527,11 +1609,20 @@
     weak.scale.setScalar(weakR * 4.2);
     g.add(weak);
 
+    let shieldMesh = null;
+    if (type === "shield") {
+      shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
+      shieldMesh.position.y = 0.95;
+      g.add(shieldMesh);
+    }
+
     scene.add(g);
 
     const hpMul =
       mode === "coop" ? 1 + 0.22 * (coopPlayerTotal() - 1) : 1;
     const hp = Math.max(1, Math.round(t.hp * hpMul));
+    const shieldHp =
+      type === "shield" ? Math.round((t.shieldHp || 0) * hpMul) : 0;
     const e = {
       netId: mode === "coop" ? nextEnemyId++ : 0,
       type,
@@ -1542,6 +1633,9 @@
       score: t.score,
       hp: hp,
       maxHp: hp,
+      shieldHp: shieldHp,
+      shieldMax: shieldHp,
+      shieldMesh: shieldMesh,
       barY: barY,
       sniperHits: 0,
       weakR: weakR,
@@ -1563,7 +1657,7 @@
         type === "spitter"
           ? rand(0.7, 1.6)
           : type === "warden"
-          ? rand(2.4, 3.4)
+          ? rand(0.8, 1.5)
           : rand(1.1, 2.5),
       strafe: Math.random() < 0.5 ? 1 : -1,
       mesh: g,
@@ -1577,8 +1671,90 @@
       WEAK_Y,
       Math.sin(e.weakAngle) * e.orbit
     );
+    if (e.shieldMesh) poseShield(e);
     enemies.push(e);
     return e;
+  }
+
+  function poseShield(e) {
+    if (!e.shieldMesh) return;
+    const fx = e.faceX || 0;
+    const fz = e.faceZ || 1;
+    e.shieldMesh.position.set(fx * (e.r + 0.35), 0.95, fz * (e.r + 0.35));
+    e.shieldMesh.rotation.y = Math.atan2(fx, fz);
+    e.shieldMesh.visible = e.shieldHp > 0;
+  }
+
+  function shieldCenter(e) {
+    const fx = e.faceX || 0;
+    const fz = e.faceZ || 1;
+    const d = e.r + 0.35;
+    return { x: e.x + fx * d, z: e.z + fz * d, fx: fx, fz: fz };
+  }
+
+  function shieldFacesPoint(e, x, z) {
+    if (!e || e.shieldHp <= 0) return false;
+    const dx = x - e.x;
+    const dz = z - e.z;
+    const d = Math.hypot(dx, dz) || 1;
+    return ((dx * (e.faceX || 0) + dz * (e.faceZ || 1)) / d) > 0.2;
+  }
+
+  function wardenHits(e, x, z, r) {
+    if (segWallHit(e.x, e.z, x, z, 0.2)) return false;
+    const dx = x - e.x;
+    const dz = z - e.z;
+    const d = Math.hypot(dx, dz) || 1;
+    if (d > WARDEN_RANGE + r) return false;
+    const dot = (dx * (e.faceX || 0) + dz * (e.faceZ || 1)) / d;
+    return dot >= Math.cos(WARDEN_CONE / 2);
+  }
+
+  function stunLocalPlayer() {
+    if (!player.alive) return;
+    player.stun = Math.max(player.stun, WARDEN_STUN);
+    burst(player.x, 1, player.z, "#ffd95e", 2, 6, 6);
+    tone("hurt");
+  }
+
+  function shieldBlocksBullet(e, x1, z1, x2, z2) {
+    if (e.type !== "shield" || e.shieldHp <= 0) return false;
+    const c = shieldCenter(e);
+    const side = (x1 - c.x) * c.fx + (z1 - c.z) * c.fz;
+    if (side < -0.05) return false;
+    const hw = 1.3;
+    const px = c.fz * hw;
+    const pz = -c.fx * hw;
+    return segSegIntersect(
+      x1,
+      z1,
+      x2,
+      z2,
+      c.x + px,
+      c.z + pz,
+      c.x - px,
+      c.z - pz
+    );
+  }
+
+  function damageShield(e, dmg) {
+    if (!e || e.shieldHp <= 0) return false;
+    e.shieldHp = Math.max(0, e.shieldHp - dmg);
+    const c = shieldCenter(e);
+    burst(c.x, 1.05, c.z, "#a9e8ff", 2, 6, 4);
+    if (e.shieldHp <= 0) {
+      e.shieldHp = 0;
+      poseShield(e);
+      burst(c.x, 1.05, c.z, "#8fe6ff", 3, 9, 9);
+      tone("shield");
+      if (mode === "coop" && onlineRole === "host" && e.netId) {
+        broadcastNet({ t: "eshield", i: e.netId, hp: 0, x: c.x, z: c.z });
+      }
+    } else {
+      tone("body");
+      poseShield(e);
+    }
+    return true;
   }
 
   // ---------------------------------------------------------------------------
@@ -1586,7 +1762,7 @@
   // ---------------------------------------------------------------------------
 
   function tryDash() {
-    if (selectedAbility !== "dash") return;
+    if (selectedAbility !== "dash" || player.stun > 0) return;
     if (player.dashCool > 0 || player.dashTime > 0) return;
 
     let dx = 0;
@@ -1610,7 +1786,7 @@
   }
 
   function tryRampage() {
-    if (selectedAbility !== "rampage") return;
+    if (selectedAbility !== "rampage" || player.stun > 0) return;
     if (rampageTime > 0 || rampageCd > 0) return;
     rampageTime = RAMPAGE_DURATION;
     rampageCd = RAMPAGE_COOLDOWN;
@@ -1618,8 +1794,85 @@
     tone("rampage");
   }
 
+  function swingSword() {
+    const w = activeWeapon;
+    const dmg = w.damage;
+    const range = w.range || 4.2;
+    const cosHalf = Math.cos((w.cone || (75 * Math.PI) / 180) / 2);
+    const ax = player.aimX;
+    const az = player.aimZ;
+    swordArcT = 0.16;
+    tone("sword");
+
+    if (mode === "pvp") {
+      for (const id in onlineRemote) {
+        const r = onlineRemote[id];
+        if (!r || r.alive === false) continue;
+        const dx = r.x - player.x;
+        const dz = r.z - player.z;
+        const d = Math.hypot(dx, dz) || 1;
+        if (d > range + PVP_BODY_R) continue;
+        if ((dx * ax + dz * az) / d < cosHalf) continue;
+        sendPvpHit(id, false, dmg);
+        burst(r.x, BULLET_Y, r.z, "#cfe8ff", 2, 7, 5);
+      }
+      return;
+    }
+
+    if (mode === "coop" && onlineRole === "client") {
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.dead) continue;
+        const dx = e.x - player.x;
+        const dz = e.z - player.z;
+        const d = Math.hypot(dx, dz) || 1;
+        if (d > range + e.r) continue;
+        if ((dx * ax + dz * az) / d < cosHalf) continue;
+        const shield =
+          e.shieldHp > 0 && shieldFacesPoint(e, player.x, player.z);
+        sendCoopEnemyHit(e, false, dmg, null, false, shield);
+        burst(
+          e.x,
+          BULLET_Y,
+          e.z,
+          shield ? "#a9e8ff" : "#cfe8ff",
+          2,
+          7,
+          5
+        );
+      }
+      return;
+    }
+
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const dx = e.x - player.x;
+      const dz = e.z - player.z;
+      const d = Math.hypot(dx, dz) || 1;
+      if (d > range + e.r) continue;
+      if ((dx * ax + dz * az) / d < cosHalf) continue;
+      if (e.shieldHp > 0 && shieldFacesPoint(e, player.x, player.z)) {
+        damageShield(e, dmg);
+        burst(e.x, BULLET_Y, e.z, "#a9e8ff", 2, 7, 5);
+      } else {
+        e.hp -= dmg;
+        if (e.hp <= 0) {
+          killEnemy(e);
+        } else {
+          burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 7, 5);
+          tone("body");
+        }
+      }
+    }
+  }
+
   function shoot() {
     const w = activeWeapon;
+    if (w.melee) {
+      swingSword();
+      return;
+    }
     if (w.hitscan) {
       performHitscan();
       return;
@@ -1741,6 +1994,7 @@
   }
 
   function fireOnce() {
+    if (player.stun > 0) return false;
     if (state !== "playing" || paused || player.overheated || player.cool > 0 || burstShots > 0) {
       return false;
     }
@@ -1758,7 +2012,7 @@
   }
 
   function updateBurst(dt) {
-    if (burstShots <= 0) return;
+    if (burstShots <= 0 || player.stun > 0) return;
     if (player.overheated) {
       burstShots = 0;
       return;
@@ -1867,7 +2121,7 @@
   // Update
   // ---------------------------------------------------------------------------
 
-  function updateEnemy(e, dt, tx, tz) {
+  function updateEnemy(e, dt, tx, tz, targetId) {
     e.t += dt;
     e.weakAngle += e.weakSpd * dt;
 
@@ -1877,13 +2131,18 @@
     const nx = dx / d;
     const nz = dz / d;
 
-    if (e.type === "grunt" || e.type === "runner" || e.type === "brute") {
-      const steer = navDir(e);
+    if (
+      e.type === "grunt" ||
+      e.type === "runner" ||
+      e.type === "brute" ||
+      e.type === "shield"
+    ) {
+      const steer = navDir(e, tx, tz, targetId);
       const sx = steer ? steer.x : nx;
       const sz = steer ? steer.z : nz;
       moveCircle(e, sx * e.speed * dt, sz * e.speed * dt, e.r);
-      e.faceX = sx;
-      e.faceZ = sz;
+      e.faceX = e.type === "shield" ? nx : sx;
+      e.faceZ = e.type === "shield" ? nz : sz;
     } else if (e.type === "spitter") {
       if (e.st === "wind") {
         e.stT -= dt;
@@ -1898,7 +2157,7 @@
       } else {
         const want = 15 * e.sizeScale;
         if (d > want + 2) {
-          const steer = navDir(e);
+          const steer = navDir(e, tx, tz, targetId);
           const sx = steer ? steer.x : nx;
           const sz = steer ? steer.z : nz;
           moveCircle(e, sx * e.speed * dt, sz * e.speed * dt, e.r);
@@ -1916,52 +2175,37 @@
         }
       }
     } else if (e.type === "warden") {
-      const want = 19 * e.sizeScale;
+      e.faceX = nx;
+      e.faceZ = nz;
       if (e.st === "wind") {
         e.stT -= dt;
-        e.faceX = nx;
-        e.faceZ = nz;
         if (e.stT <= 0) {
-          const base = Math.atan2(nz, nx);
-          for (let k = 0; k < 8; k++) {
-            const a = base + (k / 8) * TAU;
-            fireEnemyBullet(e, Math.cos(a), Math.sin(a));
-          }
+          e.st = "swing";
+          e.stT = 0.12;
+          e.swingNow = true;
+        }
+      } else if (e.st === "swing") {
+        e.stT -= dt;
+        if (e.stT <= 0) {
           e.st = "idle";
-          e.fireT = rand(2.6, 3.6);
+          e.fireT = rand(1.6, 2.4);
         }
       } else {
-        if (d > want + 2) {
-          const steer = navDir(e);
+        if (d > WARDEN_RANGE - 0.6) {
+          const steer = navDir(e, tx, tz, targetId);
           const sx = steer ? steer.x : nx;
           const sz = steer ? steer.z : nz;
           moveCircle(e, sx * e.speed * dt, sz * e.speed * dt, e.r);
-        } else if (d < want - 5) {
-          moveCircle(
-            e,
-            -nx * e.speed * 0.8 * dt,
-            -nz * e.speed * 0.8 * dt,
-            e.r
-          );
-        } else {
-          moveCircle(
-            e,
-            -nz * e.speed * 0.35 * e.strafe * dt,
-            nx * e.speed * 0.35 * e.strafe * dt,
-            e.r
-          );
         }
-        e.faceX = nx;
-        e.faceZ = nz;
         e.fireT -= dt;
-        if (e.fireT <= 0 && d < 30) {
+        if (e.fireT <= 0 && d <= WARDEN_RANGE) {
           e.st = "wind";
-          e.stT = 0.7;
+          e.stT = WARDEN_WINDUP;
         }
       }
     } else if (e.type === "charger") {
       if (e.st === "idle") {
-        const steer = navDir(e);
+        const steer = navDir(e, tx, tz, targetId);
         const sx = steer ? steer.x : nx;
         const sz = steer ? steer.z : nz;
         moveCircle(e, sx * e.speed * dt, sz * e.speed * dt, e.r);
@@ -2004,7 +2248,10 @@
     }
 
     e.mesh.position.set(e.x, 0, e.z);
-    if (e.type === "charger") {
+    if (e.type === "shield" || e.type === "warden") {
+      e.body.rotation.y = Math.atan2(e.faceX, e.faceZ);
+      if (e.type === "shield") poseShield(e);
+    } else if (e.type === "charger") {
       e.body.rotation.y = Math.atan2(e.faceX, e.faceZ);
     } else if (e.spin) {
       e.body.rotation.y += e.spin * dt;
@@ -2069,8 +2316,11 @@
 
     player.dashCool = Math.max(0, player.dashCool - dt);
     player.invuln = Math.max(0, player.invuln - dt);
+    player.stun = Math.max(0, player.stun - dt);
 
-    if (player.dashTime > 0) {
+    if (player.stun > 0) {
+      // stunned: no movement
+    } else if (player.dashTime > 0) {
       player.dashTime -= dt;
       const dashSpeed = 44 * PLAYER_SPEED_SCALE;
       moveCircle(player, player.dashDx * dashSpeed * dt, player.dashDz * dashSpeed * dt, player.r);
@@ -2148,7 +2398,19 @@
     }
 
     for (let i = 0; i < enemies.length; i++) {
-      updateEnemy(enemies[i], dt, player.x, player.z);
+      const e = enemies[i];
+      updateEnemy(e, dt, player.x, player.z);
+      if (e.swingNow) {
+        e.swingNow = false;
+        if (
+          state === "playing" &&
+          player.alive &&
+          player.invuln <= 0 &&
+          wardenHits(e, player.x, player.z, player.r)
+        ) {
+          stunLocalPlayer();
+        }
+      }
     }
     separate();
 
@@ -2247,6 +2509,17 @@
         for (let k = 0; k < enemies.length; k++) {
           const e = enemies[k];
           if (e.dead) continue;
+          if (
+            e.type === "shield" &&
+            !b.sniper &&
+            !b.rail &&
+            shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
+          ) {
+            b.dead = true;
+            damageShield(e, b.damage);
+            hit = true;
+            break;
+          }
           const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
           const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
           const rr = e.weakR + b.r;
@@ -2330,6 +2603,7 @@
       if (p.life <= 0) p.dead = true;
     }
     if (hitscanBeamT > 0) hitscanBeamT -= dt;
+    if (swordArcT > 0) swordArcT -= dt;
     compact(particles);
   }
 
@@ -2549,6 +2823,13 @@
       octx.fillRect(-38, 1, 10, 9);
       octx.fillRect(8, -5, 18, 2);
       octx.fillRect(8, 3, 18, 2);
+    } else if (key === "sword") {
+      octx.save();
+      octx.rotate(-0.55);
+      octx.fillRect(-3, -28, 7, 50);
+      octx.fillRect(-16, 20, 32, 6);
+      octx.fillRect(-3, 26, 7, 12);
+      octx.restore();
     } else {
       octx.fillRect(-28, -5, 54, 10);
       octx.fillRect(-34, 1, 10, 12);
@@ -2728,7 +3009,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  ·  1-4 SELECT  ·  M / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  1-5 SELECT  ·  M / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -3002,6 +3283,23 @@
         octx.stroke();
       }
 
+      if (swordArcT > 0) {
+        const sc = projectTo(player.x, 1.0, player.z);
+        const tip = projectTo(
+          player.x + player.aimX * 4,
+          1.0,
+          player.z + player.aimZ * 4
+        );
+        const a = Math.atan2(tip.y - sc.y, tip.x - sc.x);
+        const half = (activeWeapon.cone || (75 * Math.PI) / 180) / 2;
+        const alpha = Math.min(1, swordArcT / 0.16);
+        octx.strokeStyle = "rgba(190,240,255," + (0.7 * alpha).toFixed(3) + ")";
+        octx.lineWidth = 5;
+        octx.beginPath();
+        octx.arc(sc.x, sc.y, 52, a - half, a + half);
+        octx.stroke();
+      }
+
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
         if (e.dead) continue;
@@ -3028,12 +3326,27 @@
           octx.lineTo(a.x, a.y);
           octx.stroke();
         } else if (e.type === "warden" && e.st === "wind") {
-          const c = projectTo(e.x, 0.03, e.z);
-          const pulse = 0.5 + 0.5 * Math.sin(time * 12);
-          octx.strokeStyle = "rgba(80,220,255," + (0.25 + 0.45 * pulse).toFixed(3) + ")";
-          octx.lineWidth = 3;
+          const a = Math.atan2(e.faceZ || 1, e.faceX || 0);
+          const half = WARDEN_CONE / 2;
+          const segs = 14;
+          const p0 = projectTo(e.x, 0.06, e.z);
           octx.beginPath();
-          octx.arc(c.x, c.y, e.r * 26 + 8 * pulse, 0, TAU);
+          octx.moveTo(p0.x, p0.y);
+          for (let s = 0; s <= segs; s++) {
+            const ang = a - half + (WARDEN_CONE * s) / segs;
+            const q = projectTo(
+              e.x + Math.cos(ang) * WARDEN_RANGE,
+              0.06,
+              e.z + Math.sin(ang) * WARDEN_RANGE
+            );
+            octx.lineTo(q.x, q.y);
+          }
+          octx.closePath();
+          const pulse = 0.5 + 0.5 * Math.sin(time * 18);
+          octx.fillStyle = "rgba(255,90,100," + (0.10 + 0.08 * pulse).toFixed(3) + ")";
+          octx.fill();
+          octx.strokeStyle = "rgba(255,90,100," + (0.45 + 0.25 * pulse).toFixed(3) + ")";
+          octx.lineWidth = 2;
           octx.stroke();
         }
       }
@@ -3076,6 +3389,14 @@
         octx.fillRect(px - w / 2 - 1, py - hgt / 2 - 1, w + 2, hgt + 2);
         octx.fillStyle = frac > 0.5 ? "#6ee7a0" : frac > 0.25 ? "#ffd95e" : "#ff6b7d";
         octx.fillRect(px - w / 2, py - hgt / 2, w * frac, hgt);
+        if (e.type === "shield" && e.shieldHp > 0 && e.shieldMax > 0) {
+          const sfrac = clamp(e.shieldHp / e.shieldMax, 0, 1);
+          const sy = py - hgt - 5;
+          octx.fillStyle = "rgba(6,10,15,0.82)";
+          octx.fillRect(px - w / 2 - 1, sy - 1, w + 2, 5);
+          octx.fillStyle = "#8fe6ff";
+          octx.fillRect(px - w / 2, sy, w * sfrac, 3);
+        }
       }
     }
 
@@ -3301,6 +3622,30 @@
         tone("kill");
       } else if (msg.t === "eshot") {
         spawnRemoteEnemyBullet(msg.x, msg.z, msg.vx, msg.vz);
+      } else if (msg.t === "stun") {
+        if (msg.id === onlineMyId && player.alive) {
+          player.stun = Math.max(player.stun, msg.dur || WARDEN_STUN);
+          burst(player.x, 1, player.z, "#ffd95e", 2, 6, 6);
+          tone("hurt");
+        }
+      } else if (msg.t === "eshield") {
+        const e = coopFindEnemy(msg.i);
+        if (e) {
+          e.shieldHp = msg.hp || 0;
+          poseShield(e);
+        }
+        if ((msg.hp || 0) <= 0) {
+          burst(
+            msg.x || (e ? e.x : 0),
+            1.05,
+            msg.z || (e ? e.z : 0),
+            "#8fe6ff",
+            3,
+            9,
+            9
+          );
+          tone("shield");
+        }
       } else if (msg.t === "downed") {
         applyCoopDowned(msg);
       } else if (msg.t === "gameover") {
@@ -3452,6 +3797,7 @@
     player.pvpHp = PVP_HP;
     player.pvpKills = 0;
     player.alive = true;
+    player.stun = 0;
     onlineRespawn = 0;
     rampageTime = 0;
     rampageCd = 0;
@@ -3552,6 +3898,7 @@
     player.invuln = 1.6;
     player.heat = 0;
     player.overheated = false;
+    player.stun = 0;
     player.weakAngle = Math.random() * TAU;
     playerGroup.visible = true;
     playerRing.visible = true;
@@ -3806,6 +4153,8 @@
         e.st || "idle",
         Math.round((e.dvx || 0) * 100) / 100,
         Math.round((e.dvz || 0) * 100) / 100,
+        Math.round((e.shieldHp || 0) * 10) / 10,
+        Math.round((e.shieldMax || 0) * 10) / 10,
       ]);
     }
     return {
@@ -3831,6 +4180,11 @@
     body.position.y = BODY_Y[type] * sizeScale;
     body.scale.setScalar(sizeScale);
     g.add(body);
+    if (type === "warden") {
+      const baton = new THREE.Mesh(WARDEN_BATON_GEO, WARDEN_BATON_MAT);
+      baton.position.set(0.55, 0.2, 0.9);
+      body.add(baton);
+    }
     const sh = new THREE.Mesh(shadowGeo, shadowMat);
     sh.rotation.x = -Math.PI / 2;
     sh.position.y = 0.015;
@@ -3839,6 +4193,12 @@
     const weak = new THREE.Sprite(weakMat);
     weak.scale.setScalar(weakR * 4.2);
     g.add(weak);
+    let shieldMesh = null;
+    if (type === "shield") {
+      shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
+      shieldMesh.position.y = 0.95;
+      g.add(shieldMesh);
+    }
     scene.add(g);
     const e = {
       netId: id,
@@ -3850,6 +4210,9 @@
       score: t.score,
       hp: 1,
       maxHp: 1,
+      shieldHp: type === "shield" ? t.shieldHp : 0,
+      shieldMax: type === "shield" ? t.shieldHp : 0,
+      shieldMesh: shieldMesh,
       barY: barY,
       weakR: weakR,
       orbit: orbit,
@@ -3912,15 +4275,20 @@
       e.hp = row[5];
       e.maxHp = row[6];
       e.body.rotation.y = row[7];
+      e.faceX = Math.sin(e.body.rotation.y || 0);
+      e.faceZ = Math.cos(e.body.rotation.y || 0);
       e.st = row[8];
       e.dvx = row[9];
       e.dvz = row[10];
+      e.shieldHp = row[11] || 0;
+      e.shieldMax = row[12] || 0;
       e.mesh.position.set(e.x, 0, e.z);
       e.weakMesh.position.set(
         Math.cos(e.weakAngle) * e.orbit,
         WEAK_Y,
         Math.sin(e.weakAngle) * e.orbit
       );
+      if (e.shieldMesh) poseShield(e);
     }
     for (let i = enemies.length - 1; i >= 0; i--) {
       const e = enemies[i];
@@ -3940,12 +4308,13 @@
     ebullets.push({ x, z, vx, vz, r: 0.36, mesh: m, dead: false, visual: true });
   }
 
-  function sendCoopEnemyHit(e, weak, dmg, b, hitscan) {
+  function sendCoopEnemyHit(e, weak, dmg, b, hitscan, shield) {
     if (onlineRole !== "client" || !onlineHostConn || !e.netId) return;
     sendTo(onlineHostConn, {
       t: "ehit",
       id: e.netId,
       weak: !!weak,
+      shield: !!shield,
       dmg: dmg || 0,
       sniper: !!(b && b.sniper) || !!hitscan,
       v: b ? b.volley || 0 : 0,
@@ -3958,6 +4327,10 @@
     if (!onlineStarted || state !== "playing") return;
     const e = coopFindEnemy(msg.id);
     if (!e || e.dead) return;
+    if (msg.shield) {
+      damageShield(e, msg.dmg || 1);
+      return;
+    }
     if (msg.weak) {
       killEnemy(e);
       return;
@@ -4004,6 +4377,17 @@
         if (e.dead) continue;
         if (b.rail && b.hitEnemies && b.hitEnemies.indexOf(e.netId) !== -1) {
           continue;
+        }
+        if (
+          !b.sniper &&
+          !b.rail &&
+          shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
+        ) {
+          sendCoopEnemyHit(e, false, b.damage, b, false, true);
+          burst(b.x, BULLET_Y, b.z, "#a9e8ff", 2, 6, 4);
+          b.dead = true;
+          hit = true;
+          break;
         }
         const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
         const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
@@ -4114,6 +4498,7 @@
     player.invuln = 1.6;
     player.heat = 0;
     player.overheated = false;
+    player.stun = 0;
     playerGroup.visible = true;
     playerRing.visible = true;
     coopRespawn = 0;
@@ -4124,6 +4509,7 @@
   function updateCoopLocalCore(dt) {
     player.dashCool = Math.max(0, player.dashCool - dt);
     player.invuln = Math.max(0, player.invuln - dt);
+    player.stun = Math.max(0, player.stun - dt);
     if (!player.alive) {
       if (coopLives > 0) {
         coopRespawn -= dt;
@@ -4131,6 +4517,7 @@
       }
       return;
     }
+    if (player.stun > 0) return;
     if (player.dashTime > 0) {
       player.dashTime -= dt;
       const dashSpeed = 44 * PLAYER_SPEED_SCALE;
@@ -4222,13 +4609,29 @@
       }
     }
 
-    updateNav();
     const targets = coopTargets();
+    updateCoopNav(targets);
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.dead) continue;
       const t = nearestCoopTarget(e, targets);
-      updateEnemy(e, dt, t.x, t.z);
+      updateEnemy(e, dt, t.x, t.z, t.id);
+    }
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e.swingNow) continue;
+      e.swingNow = false;
+      for (let k = 0; k < targets.length; k++) {
+        const t = targets[k];
+        if (!t.alive || t.inv > 0) continue;
+        if (!wardenHits(e, t.x, t.z, t.r)) continue;
+        if (t.id === onlineMyId) {
+          stunLocalPlayer();
+        } else {
+          broadcastNet({ t: "stun", id: t.id, dur: WARDEN_STUN });
+          burst(t.x, 1, t.z, "#ffd95e", 2, 6, 6);
+        }
+      }
     }
     separate();
 
@@ -4334,6 +4737,17 @@
       for (let k = 0; k < enemies.length; k++) {
         const e = enemies[k];
         if (e.dead) continue;
+        if (
+          e.type === "shield" &&
+          !b.sniper &&
+          !b.rail &&
+          shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
+        ) {
+          b.dead = true;
+          damageShield(e, b.damage);
+          hit = true;
+          break;
+        }
         const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
         const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
         const rr = e.weakR + b.r;
@@ -4561,6 +4975,7 @@
     player.heat = 0;
     player.overheated = false;
     player.alive = true;
+    player.stun = 0;
     coopRespawn = 0;
     rampageTime = 0;
     rampageCd = 0;
