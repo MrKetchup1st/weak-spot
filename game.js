@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r11";
+  const BUILD = "20261127r12";
 
   const C = {
     text: "#e8f3ff",
@@ -226,8 +226,8 @@
   const INNER_WALLS = [
     { x: -14, z: 8, w: 10, d: 1.2 },
     { x: 14, z: -8, w: 10, d: 1.2 },
-    { x: 0, z: 14, w: 1.2, d: 8 },
-    { x: 0, z: -14, w: 1.2, d: 8 },
+    { x: 0, z: 14, w: 1.2, d: 6 },
+    { x: 0, z: -14, w: 1.2, d: 6 },
   ];
   const innerWallMat = new THREE.MeshLambertMaterial({ color: 0x2a3a52 });
   for (let i = 0; i < INNER_WALLS.length; i++) {
@@ -239,6 +239,43 @@
     const m = new THREE.Mesh(new THREE.BoxGeometry(wl.w, 1.6, wl.d), innerWallMat);
     m.position.set(wl.x, 0.8, wl.z);
     scene.add(m);
+  }
+
+  const NAV_CS = 1;
+  const NAV_COLS = Math.round((HALF_W * 2) / NAV_CS);
+  const NAV_ROWS = Math.round((HALF_D * 2) / NAV_CS);
+  const NAV_SIZE = NAV_COLS * NAV_ROWS;
+  const NAV_CLEARANCE = 1.8;
+  const navBlocked = new Uint8Array(NAV_SIZE);
+  const navDist = new Int32Array(NAV_SIZE);
+  const navQueue = new Int32Array(NAV_SIZE);
+  let navPlayerCell = -1;
+
+  for (let nj = 0; nj < NAV_ROWS; nj++) {
+    for (let ni = 0; ni < NAV_COLS; ni++) {
+      const cx = -HALF_W + (ni + 0.5) * NAV_CS;
+      const cz = -HALF_D + (nj + 0.5) * NAV_CS;
+      let blocked =
+        cx < -HALF_W + NAV_CLEARANCE ||
+        cx > HALF_W - NAV_CLEARANCE ||
+        cz < -HALF_D + NAV_CLEARANCE ||
+        cz > HALF_D - NAV_CLEARANCE;
+      if (!blocked) {
+        for (let wi = 0; wi < INNER_WALLS.length; wi++) {
+          const wl = INNER_WALLS[wi];
+          if (
+            cx > wl.minX - NAV_CLEARANCE &&
+            cx < wl.maxX + NAV_CLEARANCE &&
+            cz > wl.minZ - NAV_CLEARANCE &&
+            cz < wl.maxZ + NAV_CLEARANCE
+          ) {
+            blocked = true;
+            break;
+          }
+        }
+      }
+      navBlocked[nj * NAV_COLS + ni] = blocked ? 1 : 0;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -892,6 +929,134 @@
     burst(b.x, BULLET_Y, b.z, "#9fb0c6", 2, 5, 2);
   }
 
+  function navIndexAt(x, z) {
+    let ni = Math.floor((x + HALF_W) / NAV_CS);
+    let nj = Math.floor((z + HALF_D) / NAV_CS);
+    if (ni < 0) ni = 0;
+    else if (ni >= NAV_COLS) ni = NAV_COLS - 1;
+    if (nj < 0) nj = 0;
+    else if (nj >= NAV_ROWS) nj = NAV_ROWS - 1;
+    return nj * NAV_COLS + ni;
+  }
+
+  function navCenterX(idx) {
+    const ni = idx % NAV_COLS;
+    return -HALF_W + (ni + 0.5) * NAV_CS;
+  }
+
+  function navCenterZ(idx) {
+    const nj = (idx / NAV_COLS) | 0;
+    return -HALF_D + (nj + 0.5) * NAV_CS;
+  }
+
+  function computeNav(px, pz) {
+    navDist.fill(-1);
+    let start = navIndexAt(px, pz);
+    if (navBlocked[start]) {
+      let found = -1;
+      const si = start % NAV_COLS;
+      const sj = (start / NAV_COLS) | 0;
+      for (let rad = 1; rad <= 4 && found < 0; rad++) {
+        for (let dj = -rad; dj <= rad && found < 0; dj++) {
+          for (let di = -rad; di <= rad; di++) {
+            if (Math.max(Math.abs(di), Math.abs(dj)) !== rad) continue;
+            const ni = si + di;
+            const nj = sj + dj;
+            if (ni < 0 || ni >= NAV_COLS || nj < 0 || nj >= NAV_ROWS) continue;
+            const idx = nj * NAV_COLS + ni;
+            if (!navBlocked[idx]) {
+              found = idx;
+              break;
+            }
+          }
+        }
+      }
+      if (found < 0) return;
+      start = found;
+    }
+
+    let head = 0;
+    let tail = 0;
+    navDist[start] = 0;
+    navQueue[tail++] = start;
+    while (head < tail) {
+      const cur = navQueue[head++];
+      const ci = cur % NAV_COLS;
+      const cj = (cur / NAV_COLS) | 0;
+      const nd = navDist[cur] + 1;
+      for (let dj = -1; dj <= 1; dj++) {
+        const nj = cj + dj;
+        if (nj < 0 || nj >= NAV_ROWS) continue;
+        for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue;
+          const ni = ci + di;
+          if (ni < 0 || ni >= NAV_COLS) continue;
+          const idx = nj * NAV_COLS + ni;
+          if (navBlocked[idx] || navDist[idx] !== -1) continue;
+          navDist[idx] = nd;
+          navQueue[tail++] = idx;
+        }
+      }
+    }
+  }
+
+  function updateNav() {
+    const pc = navIndexAt(player.x, player.z);
+    if (pc !== navPlayerCell) {
+      navPlayerCell = pc;
+      computeNav(player.x, player.z);
+    }
+  }
+
+  function navDir(e) {
+    if (!segWallHit(e.x, e.z, player.x, player.z, e.r)) return null;
+
+    const idx = navIndexAt(e.x, e.z);
+    const ci = idx % NAV_COLS;
+    const cj = (idx / NAV_COLS) | 0;
+    let best = -1;
+    let bestD = Infinity;
+
+    if (navBlocked[idx] || navDist[idx] < 0) {
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          const ni = ci + di;
+          const nj = cj + dj;
+          if (ni < 0 || ni >= NAV_COLS || nj < 0 || nj >= NAV_ROWS) continue;
+          const nidx = nj * NAV_COLS + ni;
+          if (navBlocked[nidx] || navDist[nidx] < 0) continue;
+          if (navDist[nidx] < bestD) {
+            bestD = navDist[nidx];
+            best = nidx;
+          }
+        }
+      }
+    } else {
+      best = idx;
+      bestD = navDist[idx];
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue;
+          const ni = ci + di;
+          const nj = cj + dj;
+          if (ni < 0 || ni >= NAV_COLS || nj < 0 || nj >= NAV_ROWS) continue;
+          const nidx = nj * NAV_COLS + ni;
+          if (navBlocked[nidx] || navDist[nidx] < 0) continue;
+          if (navDist[nidx] < bestD) {
+            bestD = navDist[nidx];
+            best = nidx;
+          }
+        }
+      }
+    }
+    if (best < 0 || best === idx) return null;
+
+    const dx = navCenterX(best) - e.x;
+    const dz = navCenterZ(best) - e.z;
+    const d = Math.hypot(dx, dz) || 1;
+    return { x: dx / d, z: dz / d };
+  }
+
   // ---------------------------------------------------------------------------
   // Run / waves
   // ---------------------------------------------------------------------------
@@ -927,6 +1092,7 @@
     state = "playing";
     paused = false;
     mouseDown = false;
+    navPlayerCell = -1;
     activeWeapon = WEAPONS[selectedWeapon];
     wave = 1;
     score = 0;
@@ -1256,9 +1422,12 @@
     const nz = dz / d;
 
     if (e.type === "grunt" || e.type === "runner" || e.type === "brute") {
-      moveCircle(e, nx * e.speed * dt, nz * e.speed * dt, e.r);
-      e.faceX = nx;
-      e.faceZ = nz;
+      const steer = navDir(e);
+      const sx = steer ? steer.x : nx;
+      const sz = steer ? steer.z : nz;
+      moveCircle(e, sx * e.speed * dt, sz * e.speed * dt, e.r);
+      e.faceX = sx;
+      e.faceZ = sz;
     } else if (e.type === "spitter") {
       if (e.st === "wind") {
         e.stT -= dt;
@@ -1273,7 +1442,10 @@
       } else {
         const want = 15 * e.sizeScale;
         if (d > want + 2) {
-          moveCircle(e, nx * e.speed * dt, nz * e.speed * dt, e.r);
+          const steer = navDir(e);
+          const sx = steer ? steer.x : nx;
+          const sz = steer ? steer.z : nz;
+          moveCircle(e, sx * e.speed * dt, sz * e.speed * dt, e.r);
         } else if (d < want - 5) {
           moveCircle(e, -nx * e.speed * dt, -nz * e.speed * dt, e.r);
         } else {
@@ -1289,9 +1461,12 @@
       }
     } else if (e.type === "charger") {
       if (e.st === "idle") {
-        moveCircle(e, nx * e.speed * dt, nz * e.speed * dt, e.r);
-        e.faceX = nx;
-        e.faceZ = nz;
+        const steer = navDir(e);
+        const sx = steer ? steer.x : nx;
+        const sz = steer ? steer.z : nz;
+        moveCircle(e, sx * e.speed * dt, sz * e.speed * dt, e.r);
+        e.faceX = sx;
+        e.faceZ = sz;
         e.fireT -= dt;
         if (e.fireT <= 0 && d < 26) {
           e.st = "wind";
@@ -1403,6 +1578,8 @@
     player.x = clamp(player.x, -HALF_W + player.r, HALF_W - player.r);
     player.z = clamp(player.z, -HALF_D + player.r, HALF_D - player.r);
     resolveWall(player, player.r);
+
+    updateNav();
 
     player.cool -= dt;
     if (mouseDown) fireOnce();
