@@ -2,7 +2,7 @@
   "use strict";
 
   // ---------------------------------------------------------------------------
-  // WEAKPOINT 3D — low-poly three.js wave shooter.
+  // WEAK SPOT — low-poly three.js wave shooter.
   // Gameplay runs on the XZ ground plane; the camera is a fixed 3/4 ortho view.
   // No cards, no power-ups: aim at the glowing cores, dodge everything.
   // ---------------------------------------------------------------------------
@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r29";
+  const BUILD = "20261127r30";
 
   const C = {
     text: "#e8f3ff",
@@ -3041,7 +3041,7 @@
 
     octx.fillStyle = C.text;
     octx.font = "bold 64px " + FONT;
-    octx.fillText("WEAKPOINT 3D", W / 2, 172);
+    octx.fillText("WEAK SPOT", W / 2, 172);
 
     octx.fillStyle = C.alert;
     octx.font = "bold 16px " + FONT;
