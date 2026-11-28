@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r16";
+  const BUILD = "20261127r19";
 
   const C = {
     text: "#e8f3ff",
@@ -56,7 +56,7 @@
     rifle: {
       name: "RIFLE",
       blurb: "Fast · wide spread",
-      stats: ["DMG 1", "RATE 6.3/s", "WIDE SPREAD"],
+      stats: ["DMG 1", "AUTO", "WIDE SPREAD"],
       sfx: "shoot",
       fireRate: 0.16,
       heat: 0.075,
@@ -70,7 +70,8 @@
     shotgun: {
       name: "SHOTGUN",
       blurb: "Full-hit one-shot",
-      stats: ["DMG 0.65 x6", "RATE 1.3/s", "FULL-HIT KILL"],
+      stats: ["DMG 0.65 x6", "SEMI-AUTO", "FULL-HIT KILL"],
+      semi: true,
       sfx: "shotgun",
       fireRate: 0.75,
       heat: 0.34,
@@ -84,7 +85,9 @@
     sniper: {
       name: "SNIPER",
       blurb: "Perfect accuracy",
-      stats: ["DMG 3.75", "LOW-HP 1-SHOT", "100% ACC"],
+      stats: ["DMG 3.75", "SEMI-AUTO", "100% ACC"],
+      semi: true,
+      cooldownBar: true,
       sfx: "sniper",
       fireRate: 0.95,
       heat: 0.4,
@@ -98,7 +101,10 @@
     railgun: {
       name: "RAILGUN",
       blurb: "Pierces one enemy",
-      stats: ["PIERCE 1", "SLOW FIRE", "NO WALLS"],
+      stats: ["PIERCE 1", "SEMI 2-BURST", "NO WALLS"],
+      semi: true,
+      burst: 2,
+      burstDelay: 0.12,
       sfx: "railgun",
       fireRate: 1.1,
       heat: 0.35,
@@ -140,7 +146,7 @@
     mods: {
       name: "WEAPON MODS",
       blurb: "Reworks all 4 weapons",
-      stats: ["AUTO/BURST", "HITSCAN SNIPER", "RAIL +DMG/HT/RATE"],
+      stats: ["4-PELLET", "3-BURST RIFLE", "HITSCAN/RAIL"],
       coolBonus: 1,
     },
   };
@@ -155,6 +161,16 @@
   const GARAGE_ROW_GAP = 8;
   const GARAGE_ROW_Y0 = 176;
   const GARAGE_BACK_RECT = { x: W / 2 - 90, y: 515, w: 180, h: 38 };
+  const ABILITY_VIEW_X = 150;
+  const ABILITY_VIEW_Y = 168;
+  const ABILITY_VIEW_W = 700;
+  const ABILITY_VIEW_H = 332;
+  const ABILITY_ROW_X = 160;
+  const ABILITY_ROW_W = 680;
+  const ABILITY_ROW_H = 92;
+  const ABILITY_ROW_GAP = 12;
+  const ABILITY_ROW_Y0 = 168;
+  let abilityScroll = 0;
   const START_RECT = { x: W / 2 - 100, y: 478, w: 200, h: 38 };
 
   // ---------------------------------------------------------------------------
@@ -656,20 +672,53 @@
     return null;
   }
 
+  function maxAbilityScroll() {
+    const content =
+      ABILITY_ORDER.length * (ABILITY_ROW_H + ABILITY_ROW_GAP) - ABILITY_ROW_GAP;
+    return Math.max(0, content - ABILITY_VIEW_H);
+  }
+
   function abilityRowAt(px, py) {
+    if (
+      py < ABILITY_VIEW_Y ||
+      py > ABILITY_VIEW_Y + ABILITY_VIEW_H ||
+      px < ABILITY_ROW_X ||
+      px > ABILITY_ROW_X + ABILITY_ROW_W
+    ) {
+      return null;
+    }
     for (let i = 0; i < ABILITY_ORDER.length; i++) {
-      const y = GARAGE_ROW_Y0 + i * (GARAGE_ROW_H + GARAGE_ROW_GAP);
-      if (
-        px >= GARAGE_ROW_X &&
-        px <= GARAGE_ROW_X + GARAGE_ROW_W &&
-        py >= y &&
-        py <= y + GARAGE_ROW_H
-      ) {
-        return ABILITY_ORDER[i];
-      }
+      const y =
+        ABILITY_ROW_Y0 + i * (ABILITY_ROW_H + ABILITY_ROW_GAP) - abilityScroll;
+      if (py >= y && py <= y + ABILITY_ROW_H) return ABILITY_ORDER[i];
     }
     return null;
   }
+
+  function ensureAbilityVisible(index) {
+    const top = index * (ABILITY_ROW_H + ABILITY_ROW_GAP);
+    const bottom = top + ABILITY_ROW_H;
+    if (top < abilityScroll) abilityScroll = top;
+    else if (bottom > abilityScroll + ABILITY_VIEW_H) {
+      abilityScroll = bottom - ABILITY_VIEW_H;
+    }
+    abilityScroll = clamp(abilityScroll, 0, maxAbilityScroll());
+  }
+
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      if (state === "abilities") {
+        abilityScroll = clamp(
+          abilityScroll + e.deltaY,
+          0,
+          maxAbilityScroll()
+        );
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
 
   // ---------------------------------------------------------------------------
   // Input
@@ -705,18 +754,23 @@
     } else if (state === "abilities") {
       if (e.code === "Digit1") {
         selectedAbility = "none";
+        ensureAbilityVisible(0);
         tone("cool");
       } else if (e.code === "Digit2") {
         selectedAbility = "cooldown";
+        ensureAbilityVisible(1);
         tone("cool");
       } else if (e.code === "Digit3") {
         selectedAbility = "dash";
+        ensureAbilityVisible(2);
         tone("cool");
       } else if (e.code === "Digit4") {
         selectedAbility = "rampage";
+        ensureAbilityVisible(3);
         tone("cool");
       } else if (e.code === "Digit5") {
         selectedAbility = "mods";
+        ensureAbilityVisible(4);
         tone("cool");
       }
     }
@@ -737,6 +791,8 @@
     } else if (e.code === "KeyB") {
       if (state === "title") {
         state = "abilities";
+        abilityScroll = 0;
+        ensureAbilityVisible(ABILITY_ORDER.indexOf(selectedAbility));
         mouseDown = false;
         tone("cool");
       }
@@ -777,6 +833,8 @@
       }
       if (pointInRect(p.x, p.y, ABILITY_BTN)) {
         state = "abilities";
+        abilityScroll = 0;
+        ensureAbilityVisible(ABILITY_ORDER.indexOf(selectedAbility));
         mouseDown = false;
         tone("cool");
         return;
@@ -1173,9 +1231,10 @@
     if (selectedAbility !== "mods") return base;
     if (selectedWeapon === "rifle") {
       return Object.assign({}, base, {
+        semi: true,
         spread: 0.03,
         fireRate: 0.55,
-        heat: 0.075,
+        heat: 0.12,
         burst: 3,
         burstDelay: 0.06,
       });
@@ -1507,12 +1566,17 @@
     if (state !== "playing" || paused || player.overheated) return false;
     const ramp = rampageTime > 0;
     shoot();
-    player.heat += activeWeapon.heat * (ramp ? RAMPAGE_HEAT_GAIN : 1);
-    if (player.heat >= 1) {
-      player.heat = 1;
-      player.overheated = true;
-      burstShots = 0;
-      tone("overheat");
+    if (activeWeapon.cooldownBar) {
+      player.heat = 0;
+      player.overheated = false;
+    } else {
+      player.heat += activeWeapon.heat * (ramp ? RAMPAGE_HEAT_GAIN : 1);
+      if (player.heat >= 1) {
+        player.heat = 1;
+        player.overheated = true;
+        burstShots = 0;
+        tone("overheat");
+      }
     }
     return true;
   }
@@ -1812,7 +1876,7 @@
 
     player.cool -= dt;
     updateBurst(dt);
-    if (mouseDown) fireOnce();
+    if (mouseDown && !activeWeapon.semi && !activeWeapon.burst) fireOnce();
     const coolBonus = ABILITIES[selectedAbility].coolBonus;
     const drainMul = rampageTime > 0 ? RAMPAGE_HEAT_DRAIN : 1;
     if (player.overheated) {
@@ -2115,24 +2179,43 @@
     const hbY = H - 94;
     const hbW = 150;
     const hbH = 8;
-    const heat = clamp(player.heat, 0, 1);
     octx.font = "11px " + FONT;
-    if (player.overheated) {
-      octx.globalAlpha = 0.55 + 0.45 * Math.sin(time * 18);
-      octx.fillStyle = C.alert;
-      octx.fillText("OVERHEATED", hbX, hbY - 6);
-      octx.globalAlpha = 1;
+    if (activeWeapon.cooldownBar) {
+      const coolMax = activeWeapon.fireRate * (rampageTime > 0 ? 0.5 : 1);
+      const ready = 1 - clamp(player.cool / coolMax, 0, 1);
+      const isReady = ready >= 0.995;
+      octx.fillStyle = isReady ? "#7be6a5" : C.dim;
+      octx.fillText(
+        activeWeapon.name + (isReady ? " READY" : " COOLDOWN"),
+        hbX,
+        hbY - 6
+      );
+      octx.fillStyle = "#151d29";
+      octx.fillRect(hbX, hbY, hbW, hbH);
+      octx.fillStyle = isReady ? "#6ee7a0" : "#4a90c0";
+      octx.fillRect(hbX, hbY, hbW * ready, hbH);
+      octx.strokeStyle = "#2a3a4c";
+      octx.lineWidth = 1;
+      octx.strokeRect(hbX + 0.5, hbY + 0.5, hbW - 1, hbH - 1);
     } else {
-      octx.fillStyle = C.dim;
-      octx.fillText(activeWeapon.name + " HEAT", hbX, hbY - 6);
+      const heat = clamp(player.heat, 0, 1);
+      if (player.overheated) {
+        octx.globalAlpha = 0.55 + 0.45 * Math.sin(time * 18);
+        octx.fillStyle = C.alert;
+        octx.fillText("OVERHEATED", hbX, hbY - 6);
+        octx.globalAlpha = 1;
+      } else {
+        octx.fillStyle = C.dim;
+        octx.fillText(activeWeapon.name + " HEAT", hbX, hbY - 6);
+      }
+      octx.fillStyle = "#151d29";
+      octx.fillRect(hbX, hbY, hbW, hbH);
+      octx.fillStyle = "hsl(" + (190 * (1 - heat)).toFixed(0) + ", 90%, 55%)";
+      octx.fillRect(hbX, hbY, hbW * heat, hbH);
+      octx.strokeStyle = player.overheated ? "rgba(255,107,125,0.9)" : "#2a3a4c";
+      octx.lineWidth = 1;
+      octx.strokeRect(hbX + 0.5, hbY + 0.5, hbW - 1, hbH - 1);
     }
-    octx.fillStyle = "#151d29";
-    octx.fillRect(hbX, hbY, hbW, hbH);
-    octx.fillStyle = "hsl(" + (190 * (1 - heat)).toFixed(0) + ", 90%, 55%)";
-    octx.fillRect(hbX, hbY, hbW * heat, hbH);
-    octx.strokeStyle = player.overheated ? "rgba(255,107,125,0.9)" : "#2a3a4c";
-    octx.lineWidth = 1;
-    octx.strokeRect(hbX + 0.5, hbY + 0.5, hbW - 1, hbH - 1);
 
     if (selectedAbility === "rampage") {
       let label;
@@ -2230,7 +2313,7 @@
     octx.fillStyle = C.dim;
     octx.font = "15px " + FONT;
     const lines = [
-      "WASD / ARROWS  move        MOUSE  aim        HOLD CLICK  fire",
+      "WASD / ARROWS  move    MOUSE  aim    CLICK fire (hold: auto rifle)",
       "SPACE  dash (needs Dash ability)        P / ESC  pause",
       "Glowing cores = one-shot kills. Body shots chip health.",
       "Sustained fire overheats the gun. No cards, no power-ups.",
@@ -2437,48 +2520,74 @@
     octx.font = "13px " + FONT;
     octx.fillText("CHOOSE AN ABILITY", W / 2, 144);
 
+    octx.save();
+    octx.beginPath();
+    octx.rect(ABILITY_VIEW_X, ABILITY_VIEW_Y, ABILITY_VIEW_W, ABILITY_VIEW_H);
+    octx.clip();
+
     for (let i = 0; i < ABILITY_ORDER.length; i++) {
       const key = ABILITY_ORDER[i];
       const adef = ABILITIES[key];
-      const x = GARAGE_ROW_X;
-      const y = GARAGE_ROW_Y0 + i * (GARAGE_ROW_H + GARAGE_ROW_GAP);
+      const x = ABILITY_ROW_X;
+      const y =
+        ABILITY_ROW_Y0 + i * (ABILITY_ROW_H + ABILITY_ROW_GAP) - abilityScroll;
+      if (y + ABILITY_ROW_H < ABILITY_VIEW_Y || y > ABILITY_VIEW_Y + ABILITY_VIEW_H) {
+        continue;
+      }
       const sel = selectedAbility === key;
 
-      octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.78)";
-      octx.fillRect(x, y, GARAGE_ROW_W, GARAGE_ROW_H);
+      octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.82)";
+      octx.fillRect(x, y, ABILITY_ROW_W, ABILITY_ROW_H);
       octx.strokeStyle = sel ? "#6fd0ff" : "#2a3a4c";
       octx.lineWidth = sel ? 2 : 1;
-      octx.strokeRect(x + 0.5, y + 0.5, GARAGE_ROW_W - 1, GARAGE_ROW_H - 1);
+      octx.strokeRect(x + 0.5, y + 0.5, ABILITY_ROW_W - 1, ABILITY_ROW_H - 1);
 
-      drawAbilityIcon(key, x + 48, y + GARAGE_ROW_H / 2, sel);
+      drawAbilityIcon(key, x + 56, y + ABILITY_ROW_H / 2, sel);
 
       octx.textAlign = "left";
       octx.fillStyle = sel ? C.text : "#9fb0c6";
-      octx.font = "bold 16px " + FONT;
-      octx.fillText(adef.name, x + 92, y + 20);
+      octx.font = "bold 20px " + FONT;
+      octx.fillText(adef.name, x + 104, y + 34);
 
       octx.fillStyle = C.dim;
-      octx.font = "9px " + FONT;
-      octx.fillText(adef.blurb, x + 92, y + 36);
+      octx.font = "12px " + FONT;
+      octx.fillText(adef.blurb, x + 104, y + 56);
 
       octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
-      octx.font = "8px " + FONT;
-      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 92, y + 50);
+      octx.font = "10px " + FONT;
+      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 104, y + 80);
 
       octx.textAlign = "right";
-      octx.font = "8px " + FONT;
+      octx.font = "10px " + FONT;
       for (let st = 0; st < adef.stats.length; st++) {
         if (!adef.stats[st]) continue;
         octx.fillStyle = st === 0 ? "#9fb0c6" : C.dim;
-        octx.fillText(adef.stats[st], x + GARAGE_ROW_W - 24, y + 20 + st * 16);
+        octx.fillText(adef.stats[st], x + ABILITY_ROW_W - 28, y + 32 + st * 20);
       }
       octx.textAlign = "left";
+    }
+    octx.restore();
+
+    const maxS = maxAbilityScroll();
+    if (maxS > 0) {
+      const trackX = W - 34;
+      const trackY = ABILITY_VIEW_Y;
+      const trackH = ABILITY_VIEW_H;
+      octx.fillStyle = "rgba(20,30,44,0.85)";
+      octx.fillRect(trackX, trackY, 6, trackH);
+      const thumbH = Math.max(
+        28,
+        trackH * (ABILITY_VIEW_H / (ABILITY_VIEW_H + maxS))
+      );
+      const thumbY = trackY + (abilityScroll / maxS) * (trackH - thumbH);
+      octx.fillStyle = "#4a6a8c";
+      octx.fillRect(trackX, thumbY, 6, thumbH);
     }
 
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("1 / 2 / 3 / 4 / 5 SELECT   ·   M / ESC BACK", W / 2, 504);
+    octx.fillText("SCROLL  ·  1-5 SELECT  ·  M / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
