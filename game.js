@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r33";
+  const BUILD = "20261127r34";
 
   const C = {
     text: "#e8f3ff",
@@ -120,8 +120,8 @@
     },
     sword: {
       name: "SWORD",
-      blurb: "150° sweep · hits all in the cone",
-      stats: ["DMG 3.75", "150° · RANGE 8.4", "0.5s · NO HEAT"],
+      blurb: "Semi-auto sweep · hits all in the cone",
+      stats: ["DMG 3.75", "SEMI-AUTO · 0.5s", "150° · 8.4 · NO HEAT"],
       sfx: "sword",
       melee: true,
       semi: true,
