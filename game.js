@@ -15,7 +15,7 @@
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r9";
+  const BUILD = "20261127r10";
 
   const C = {
     text: "#e8f3ff",
@@ -33,6 +33,12 @@
     brute: { r: 1.8, speed: 2.7, weakR: 0.52, orbit: 2.47, orbitSpd: 1.0, color: "#3fae9a", score: 220, spin: 0.35, hp: 24, barY: 2.6 },
     charger: { r: 0.9, speed: 3.6, weakR: 0.33, orbit: 1.38, orbitSpd: 2.5, color: "#b44fd9", score: 160, spin: 0, hp: 5, barY: 1.75 },
   };
+
+  const LOW_HP_TYPES = new Set(
+    Object.keys(TYPES)
+      .sort((a, b) => TYPES[a].hp - TYPES[b].hp)
+      .slice(0, 2)
+  );
 
   const HEAT_COOL = 0.5;
   const OVERHEAT_COOL = 0.55;
@@ -70,7 +76,7 @@
     sniper: {
       name: "SNIPER",
       blurb: "Perfect accuracy",
-      stats: ["DMG 2.5", "2-SHOT BODY", "100% ACC"],
+      stats: ["DMG 2.5", "LOW-HP 1-SHOT", "100% ACC"],
       sfx: "sniper",
       fireRate: 0.95,
       heat: 0.4,
@@ -1318,11 +1324,15 @@
             if (e.hp <= 0) {
               killEnemy(e);
             } else if (b.sniper) {
-              e.sniperHits = (e.sniperHits || 0) + 1;
-              if (e.sniperHits >= 2) {
+              if (LOW_HP_TYPES.has(e.type)) {
                 killEnemy(e);
               } else {
-                bodyHit(b);
+                e.sniperHits = (e.sniperHits || 0) + 1;
+                if (e.sniperHits >= 2) {
+                  killEnemy(e);
+                } else {
+                  bodyHit(b);
+                }
               }
             } else if (b.blast) {
               const hitCount = (b.blast.hits.get(e) || 0) + 1;
