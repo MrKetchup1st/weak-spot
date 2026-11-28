@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r24";
+  const BUILD = "20261127r25";
 
   const C = {
     text: "#e8f3ff",
@@ -514,6 +514,51 @@
   const remoteModels = {};
   const REMOTE_GEO = new THREE.ConeGeometry(0.72, 1.7, 6);
   const REMOTE_COLORS = [0x5ee0d8, 0xffd166, 0xc084fc, 0xfb923c, 0x5ee08a];
+
+  const swordConeGroup = new THREE.Group();
+  {
+    const range = WEAPONS.sword.range;
+    const cone = WEAPONS.sword.cone;
+    const half = cone / 2;
+    const segs = 28;
+    const verts = [0, 0, 0];
+    const edgePts = [new THREE.Vector3(0, 0.01, 0)];
+    for (let i = 0; i <= segs; i++) {
+      const a = -half + (cone * i) / segs;
+      const x = Math.sin(a) * range;
+      const z = Math.cos(a) * range;
+      verts.push(x, 0, z);
+      edgePts.push(new THREE.Vector3(x, 0.01, z));
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+    const idx = [];
+    for (let i = 0; i < segs; i++) idx.push(0, i + 1, i + 2);
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const fillMat = new THREE.MeshBasicMaterial({
+      color: 0x9fe8ff,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const edgeMat = new THREE.LineBasicMaterial({
+      color: 0xc8f2ff,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const fill = new THREE.Mesh(geo, fillMat);
+    const edge = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(edgePts),
+      edgeMat
+    );
+    swordConeGroup.add(fill);
+    swordConeGroup.add(edge);
+    swordConeGroup.visible = false;
+    swordConeGroup.position.y = 0.04;
+    scene.add(swordConeGroup);
+  }
 
   // ---------------------------------------------------------------------------
   // Bullet pools
@@ -1801,7 +1846,12 @@
     const cosHalf = Math.cos((w.cone || (75 * Math.PI) / 180) / 2);
     const ax = player.aimX;
     const az = player.aimZ;
-    swordArcT = 0.16;
+    swordArcT = 0.2;
+    swordConeGroup.position.set(player.x, 0.04, player.z);
+    swordConeGroup.rotation.y = Math.atan2(ax, az);
+    swordConeGroup.visible = true;
+    swordConeGroup.children[0].material.opacity = 0.22;
+    swordConeGroup.children[1].material.opacity = 0.85;
     tone("sword");
 
     if (mode === "pvp") {
@@ -2603,7 +2653,13 @@
       if (p.life <= 0) p.dead = true;
     }
     if (hitscanBeamT > 0) hitscanBeamT -= dt;
-    if (swordArcT > 0) swordArcT -= dt;
+    if (swordArcT > 0) {
+      swordArcT = Math.max(0, swordArcT - dt);
+      const a = swordArcT / 0.2;
+      swordConeGroup.visible = swordArcT > 0;
+      swordConeGroup.children[0].material.opacity = 0.22 * a;
+      swordConeGroup.children[1].material.opacity = 0.85 * a;
+    }
     compact(particles);
   }
 
@@ -3283,22 +3339,6 @@
         octx.stroke();
       }
 
-      if (swordArcT > 0) {
-        const sc = projectTo(player.x, 1.0, player.z);
-        const tip = projectTo(
-          player.x + player.aimX * 4,
-          1.0,
-          player.z + player.aimZ * 4
-        );
-        const a = Math.atan2(tip.y - sc.y, tip.x - sc.x);
-        const half = (activeWeapon.cone || (75 * Math.PI) / 180) / 2;
-        const alpha = Math.min(1, swordArcT / 0.16);
-        octx.strokeStyle = "rgba(190,240,255," + (0.7 * alpha).toFixed(3) + ")";
-        octx.lineWidth = 5;
-        octx.beginPath();
-        octx.arc(sc.x, sc.y, 52, a - half, a + half);
-        octx.stroke();
-      }
 
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
