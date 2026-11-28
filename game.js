@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r41";
+  const BUILD = "20261127r42";
 
   const C = {
     text: "#e8f3ff",
@@ -134,10 +134,10 @@
     laser: {
       name: "LASER",
       blurb: "Hitscan · one target",
-      stats: ["DMG 0.75", "100% ACC", "0.2s · HEAT .075"],
+      stats: ["DMG 0.75", "100% ACC", "0.2s · HEAT .10"],
       sfx: "laser",
       fireRate: 0.2,
-      heat: 0.075,
+      heat: 0.1,
       damage: 0.75,
       hitscan: true,
       laser: true,
