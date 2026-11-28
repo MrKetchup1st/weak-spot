@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r12";
+  const BUILD = "20261127r13";
 
   const C = {
     text: "#e8f3ff",
@@ -106,10 +106,16 @@
       stats: ["COOLING +20%", "", ""],
       coolBonus: 1.2,
     },
+    dash: {
+      name: "DASH",
+      blurb: "Space dash · brief i-frames",
+      stats: ["SPACE", "0.15s", "1.1s CD"],
+      coolBonus: 1,
+    },
   };
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper"];
-  const ABILITY_ORDER = ["none", "cooldown"];
+  const ABILITY_ORDER = ["none", "cooldown", "dash"];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
   const GARAGE_ROW_X = 200;
@@ -463,7 +469,7 @@
   let time = 0;
 
   let selectedWeapon = "rifle";
-  let selectedAbility = "none";
+  let selectedAbility = "dash";
   let activeWeapon = WEAPONS.rifle;
 
   let best = 0;
@@ -645,6 +651,9 @@
         tone("cool");
       } else if (e.code === "Digit2") {
         selectedAbility = "cooldown";
+        tone("cool");
+      } else if (e.code === "Digit3") {
+        selectedAbility = "dash";
         tone("cool");
       }
     }
@@ -1258,6 +1267,7 @@
   // ---------------------------------------------------------------------------
 
   function tryDash() {
+    if (selectedAbility !== "dash") return;
     if (player.dashCool > 0 || player.dashTime > 0) return;
 
     let dx = 0;
@@ -1852,9 +1862,15 @@
     octx.lineWidth = 1;
     octx.strokeRect(hbX + 0.5, hbY + 0.5, hbW - 1, hbH - 1);
 
-    octx.fillStyle = player.dashCool > 0 ? "#46566c" : "#6fd0ff";
-    octx.font = "12px " + FONT;
-    octx.fillText(player.dashCool > 0 ? "DASH RECHARGING" : "DASH [SPACE]", 18, H - 52);
+    if (selectedAbility === "dash") {
+      octx.fillStyle = player.dashCool > 0 ? "#46566c" : "#6fd0ff";
+      octx.font = "12px " + FONT;
+      octx.fillText(player.dashCool > 0 ? "DASH RECHARGING" : "DASH [SPACE]", 18, H - 52);
+    } else {
+      octx.fillStyle = "#46566c";
+      octx.font = "12px " + FONT;
+      octx.fillText("DASH: NOT EQUIPPED", 18, H - 52);
+    }
 
     octx.textAlign = "right";
     octx.fillStyle = "#3a4759";
@@ -1910,7 +1926,7 @@
     octx.font = "15px " + FONT;
     const lines = [
       "WASD / ARROWS  move        MOUSE  aim        HOLD CLICK  fire",
-      "SPACE  dash (dodges damage)        P / ESC  pause",
+      "SPACE  dash (needs Dash ability)        P / ESC  pause",
       "Glowing cores = one-shot kills. Body shots chip health.",
       "Sustained fire overheats the gun. No cards, no power-ups.",
     ];
@@ -2054,6 +2070,15 @@
         octx.lineTo(-Math.cos(a) * 18, -Math.sin(a) * 18);
         octx.stroke();
       }
+    } else if (key === "dash") {
+      octx.lineWidth = 3;
+      for (let i = 0; i < 2; i++) {
+        octx.beginPath();
+        octx.moveTo(-16 + i * 12, 9);
+        octx.lineTo(-6 + i * 12, 0);
+        octx.lineTo(-16 + i * 12, -9);
+        octx.stroke();
+      }
     } else {
       octx.beginPath();
       octx.arc(0, 0, 16, 0, TAU);
@@ -2120,7 +2145,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("1 / 2 SELECT   ·   M / ESC BACK", W / 2, 506);
+    octx.fillText("1 / 2 / 3 SELECT   ·   M / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
