@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r32";
+  const BUILD = "20261127r33";
 
   const C = {
     text: "#e8f3ff",
@@ -192,6 +192,7 @@
   const WARDEN_WINDUP = 0.5;
   const WARDEN_STUN = 0.1;
   const SWORD_FX_DURATION = 0.1;
+  const SHIELD_TURN_RATE = 1.2;
   const ONLINE_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const ONLINE_CODE_LEN = 6;
   const PVP_SPAWNS = [
@@ -2306,8 +2307,19 @@
       const sx = steer ? steer.x : nx;
       const sz = steer ? steer.z : nz;
       moveCircle(e, sx * e.speed * dt, sz * e.speed * dt, e.r);
-      e.faceX = e.type === "shield" ? nx : sx;
-      e.faceZ = e.type === "shield" ? nz : sz;
+      if (e.type === "shield") {
+        const cur = Math.atan2(e.faceX || 0, e.faceZ || 1);
+        const want = Math.atan2(nx, nz);
+        let diff = want - cur;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        const maxTurn = SHIELD_TURN_RATE * dt;
+        const ang = cur + clamp(diff, -maxTurn, maxTurn);
+        e.faceX = Math.sin(ang);
+        e.faceZ = Math.cos(ang);
+      } else {
+        e.faceX = sx;
+        e.faceZ = sz;
+      }
     } else if (e.type === "spitter") {
       if (e.st === "wind") {
         e.stT -= dt;
