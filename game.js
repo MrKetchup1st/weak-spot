@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r30";
+  const BUILD = "20261127r31";
 
   const C = {
     text: "#e8f3ff",
@@ -191,7 +191,7 @@
   const WARDEN_CONE = (90 * Math.PI) / 180;
   const WARDEN_WINDUP = 0.5;
   const WARDEN_STUN = 0.1;
-  const SWORD_FX_DURATION = 0.26;
+  const SWORD_FX_DURATION = 0.1;
   const ONLINE_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const ONLINE_CODE_LEN = 6;
   const PVP_SPAWNS = [
@@ -2152,8 +2152,8 @@
     }
     if (!activeWeapon.melee) {
       const heatAdd = activeWeapon.heat || 0.08;
-      const kick = 0.22 + heatAdd * 2.6 + player.heat * 0.16;
-      gunRecoil = Math.min(1.7, gunRecoil + kick);
+      const kick = 0.5 + heatAdd * 4.5;
+      gunRecoil = Math.min(2.4, gunRecoil + kick);
     }
     return true;
   }
@@ -2795,7 +2795,7 @@
     localWeakSprite.visible = false;
     if (!show) return;
 
-    const kick = Math.min(1.5, gunRecoil);
+    const kick = Math.min(2.2, gunRecoil);
     playerGroup.position.set(
       player.x - player.aimX * kick * 0.22,
       0.12 * Math.sin(time * 4) + kick * 0.03,
