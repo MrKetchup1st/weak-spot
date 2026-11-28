@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r35";
+  const BUILD = "20261127r36";
 
   const C = {
     text: "#e8f3ff",
@@ -751,6 +751,7 @@
   let nextVolley = 1;
   let swordArcT = 0;
   let gunRecoil = 0;
+  let shotHold = 0;
 
   let best = 0;
   try {
@@ -2135,15 +2136,6 @@
     tone("sniper");
   }
 
-  function heldAutoFiring() {
-    return (
-      mouseDown &&
-      !activeWeapon.semi &&
-      !activeWeapon.burst &&
-      player.stun <= 0
-    );
-  }
-
   function fireWeaponShot() {
     if (state !== "playing" || paused || player.overheated) return false;
     const ramp = rampageTime > 0;
@@ -2165,6 +2157,7 @@
       const kick = 0.5 + heatAdd * 4.5;
       gunRecoil = Math.min(2.4, gunRecoil + kick);
     }
+    shotHold = 0.06;
     return true;
   }
 
@@ -2548,7 +2541,7 @@
         player.overheated = false;
         tone("cool");
       }
-    } else if (!heldAutoFiring()) {
+    } else if (shotHold <= 0) {
       player.heat -= HEAT_COOL * coolBonus * drainMul * dt;
       if (player.heat < 0) player.heat = 0;
     }
@@ -2793,6 +2786,7 @@
       gunRecoil *= Math.exp(-dt * 15);
       if (gunRecoil < 0.002) gunRecoil = 0;
     }
+    if (shotHold > 0) shotHold = Math.max(0, shotHold - dt);
     if (swordArcT > 0) {
       swordArcT = Math.max(0, swordArcT - dt);
       const a = swordArcT / SWORD_FX_DURATION;
@@ -4289,7 +4283,7 @@
           player.overheated = false;
           tone("cool");
         }
-      } else if (!heldAutoFiring()) {
+      } else if (shotHold <= 0) {
         player.heat -= HEAT_COOL * coolBonus * drainMul * dt;
         if (player.heat < 0) player.heat = 0;
       }
@@ -4766,7 +4760,7 @@
         player.overheated = false;
         tone("cool");
       }
-    } else if (!heldAutoFiring()) {
+    } else if (shotHold <= 0) {
       player.heat -= HEAT_COOL * coolBonus * drainMul * dt;
       if (player.heat < 0) player.heat = 0;
     }
