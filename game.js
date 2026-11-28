@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r19";
+  const BUILD = "20261127r21";
 
   const C = {
     text: "#e8f3ff",
@@ -107,7 +107,7 @@
       burstDelay: 0.12,
       sfx: "railgun",
       fireRate: 1.1,
-      heat: 0.35,
+      heat: 0.25,
       pellets: 1,
       spread: 0.02,
       speed: 70,
@@ -146,7 +146,7 @@
     mods: {
       name: "WEAPON MODS",
       blurb: "Reworks all 4 weapons",
-      stats: ["4-PELLET", "3-BURST RIFLE", "HITSCAN/RAIL"],
+      stats: ["AUTO SHOT", "3-BURST RIFLE", "HITSCAN/RAIL"],
       coolBonus: 1,
     },
   };
@@ -171,6 +171,7 @@
   const ABILITY_ROW_GAP = 12;
   const ABILITY_ROW_Y0 = 168;
   let abilityScroll = 0;
+  let garageScroll = 0;
   const START_RECT = { x: W / 2 - 100, y: 478, w: 200, h: 38 };
 
   // ---------------------------------------------------------------------------
@@ -658,18 +659,36 @@
   }
 
   function garageRowAt(px, py) {
+    if (
+      py < ABILITY_VIEW_Y ||
+      py > ABILITY_VIEW_Y + ABILITY_VIEW_H ||
+      px < ABILITY_ROW_X ||
+      px > ABILITY_ROW_X + ABILITY_ROW_W
+    ) {
+      return null;
+    }
     for (let i = 0; i < WEAPON_ORDER.length; i++) {
-      const y = GARAGE_ROW_Y0 + i * (GARAGE_ROW_H + GARAGE_ROW_GAP);
-      if (
-        px >= GARAGE_ROW_X &&
-        px <= GARAGE_ROW_X + GARAGE_ROW_W &&
-        py >= y &&
-        py <= y + GARAGE_ROW_H
-      ) {
-        return WEAPON_ORDER[i];
-      }
+      const y =
+        ABILITY_ROW_Y0 + i * (ABILITY_ROW_H + ABILITY_ROW_GAP) - garageScroll;
+      if (py >= y && py <= y + ABILITY_ROW_H) return WEAPON_ORDER[i];
     }
     return null;
+  }
+
+  function maxGarageScroll() {
+    const content =
+      WEAPON_ORDER.length * (ABILITY_ROW_H + ABILITY_ROW_GAP) - ABILITY_ROW_GAP;
+    return Math.max(0, content - ABILITY_VIEW_H);
+  }
+
+  function ensureGarageVisible(index) {
+    const top = index * (ABILITY_ROW_H + ABILITY_ROW_GAP);
+    const bottom = top + ABILITY_ROW_H;
+    if (top < garageScroll) garageScroll = top;
+    else if (bottom > garageScroll + ABILITY_VIEW_H) {
+      garageScroll = bottom - ABILITY_VIEW_H;
+    }
+    garageScroll = clamp(garageScroll, 0, maxGarageScroll());
   }
 
   function maxAbilityScroll() {
@@ -715,6 +734,9 @@
           maxAbilityScroll()
         );
         e.preventDefault();
+      } else if (state === "garage") {
+        garageScroll = clamp(garageScroll + e.deltaY, 0, maxGarageScroll());
+        e.preventDefault();
       }
     },
     { passive: false }
@@ -740,15 +762,19 @@
     if (state === "garage") {
       if (e.code === "Digit1") {
         selectedWeapon = "rifle";
+        ensureGarageVisible(0);
         tone("cool");
       } else if (e.code === "Digit2") {
         selectedWeapon = "shotgun";
+        ensureGarageVisible(1);
         tone("cool");
       } else if (e.code === "Digit3") {
         selectedWeapon = "sniper";
+        ensureGarageVisible(2);
         tone("cool");
       } else if (e.code === "Digit4") {
         selectedWeapon = "railgun";
+        ensureGarageVisible(3);
         tone("cool");
       }
     } else if (state === "abilities") {
@@ -785,6 +811,8 @@
     } else if (e.code === "KeyG") {
       if (state === "title") {
         state = "garage";
+        garageScroll = 0;
+        ensureGarageVisible(WEAPON_ORDER.indexOf(selectedWeapon));
         mouseDown = false;
         tone("cool");
       }
@@ -827,6 +855,8 @@
       const p = mouseScreen();
       if (pointInRect(p.x, p.y, GARAGE_BTN)) {
         state = "garage";
+        garageScroll = 0;
+        ensureGarageVisible(WEAPON_ORDER.indexOf(selectedWeapon));
         mouseDown = false;
         tone("cool");
         return;
@@ -1235,12 +1265,14 @@
         spread: 0.03,
         fireRate: 0.55,
         heat: 0.12,
+        damage: 0.7,
         burst: 3,
         burstDelay: 0.06,
       });
     }
     if (selectedWeapon === "shotgun") {
       return Object.assign({}, base, {
+        semi: false,
         pellets: 4,
         fireRate: 0.28,
         heat: 0.14,
@@ -1259,7 +1291,7 @@
       return Object.assign({}, base, {
         damage: 3,
         fireRate: 0.65,
-        heat: 0.6,
+        heat: 0.45,
       });
     }
     return base;
@@ -2386,48 +2418,74 @@
     octx.font = "13px " + FONT;
     octx.fillText("SELECT YOUR LOADOUT", W / 2, 144);
 
+    octx.save();
+    octx.beginPath();
+    octx.rect(ABILITY_VIEW_X, ABILITY_VIEW_Y, ABILITY_VIEW_W, ABILITY_VIEW_H);
+    octx.clip();
+
     for (let i = 0; i < WEAPON_ORDER.length; i++) {
       const key = WEAPON_ORDER[i];
       const wdef = WEAPONS[key];
-      const x = GARAGE_ROW_X;
-      const y = GARAGE_ROW_Y0 + i * (GARAGE_ROW_H + GARAGE_ROW_GAP);
+      const x = ABILITY_ROW_X;
+      const y =
+        ABILITY_ROW_Y0 + i * (ABILITY_ROW_H + ABILITY_ROW_GAP) - garageScroll;
+      if (y + ABILITY_ROW_H < ABILITY_VIEW_Y || y > ABILITY_VIEW_Y + ABILITY_VIEW_H) {
+        continue;
+      }
       const sel = selectedWeapon === key;
 
-      octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.78)";
-      octx.fillRect(x, y, GARAGE_ROW_W, GARAGE_ROW_H);
+      octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.82)";
+      octx.fillRect(x, y, ABILITY_ROW_W, ABILITY_ROW_H);
       octx.strokeStyle = sel ? "#6fd0ff" : "#2a3a4c";
       octx.lineWidth = sel ? 2 : 1;
-      octx.strokeRect(x + 0.5, y + 0.5, GARAGE_ROW_W - 1, GARAGE_ROW_H - 1);
+      octx.strokeRect(x + 0.5, y + 0.5, ABILITY_ROW_W - 1, ABILITY_ROW_H - 1);
 
-      drawWeaponIcon(key, x + 48, y + GARAGE_ROW_H / 2, sel);
+      drawWeaponIcon(key, x + 56, y + ABILITY_ROW_H / 2, sel);
 
       octx.textAlign = "left";
       octx.fillStyle = sel ? C.text : "#9fb0c6";
-      octx.font = "bold 16px " + FONT;
-      octx.fillText(wdef.name, x + 92, y + 20);
+      octx.font = "bold 20px " + FONT;
+      octx.fillText(wdef.name, x + 104, y + 34);
 
       octx.fillStyle = C.dim;
-      octx.font = "9px " + FONT;
-      octx.fillText(wdef.blurb, x + 92, y + 36);
+      octx.font = "12px " + FONT;
+      octx.fillText(wdef.blurb, x + 104, y + 56);
 
       octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
-      octx.font = "8px " + FONT;
-      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 92, y + 50);
+      octx.font = "10px " + FONT;
+      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 104, y + 80);
 
       octx.textAlign = "right";
-      octx.font = "8px " + FONT;
+      octx.font = "10px " + FONT;
       for (let st = 0; st < wdef.stats.length; st++) {
         if (!wdef.stats[st]) continue;
         octx.fillStyle = st === 0 ? "#9fb0c6" : C.dim;
-        octx.fillText(wdef.stats[st], x + GARAGE_ROW_W - 24, y + 20 + st * 16);
+        octx.fillText(wdef.stats[st], x + ABILITY_ROW_W - 28, y + 32 + st * 20);
       }
       octx.textAlign = "left";
+    }
+    octx.restore();
+
+    const maxS = maxGarageScroll();
+    if (maxS > 0) {
+      const trackX = W - 34;
+      const trackY = ABILITY_VIEW_Y;
+      const trackH = ABILITY_VIEW_H;
+      octx.fillStyle = "rgba(20,30,44,0.85)";
+      octx.fillRect(trackX, trackY, 6, trackH);
+      const thumbH = Math.max(
+        28,
+        trackH * (ABILITY_VIEW_H / (ABILITY_VIEW_H + maxS))
+      );
+      const thumbY = trackY + (garageScroll / maxS) * (trackH - thumbH);
+      octx.fillStyle = "#4a6a8c";
+      octx.fillRect(trackX, thumbY, 6, thumbH);
     }
 
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("1 / 2 / 3 / 4 SELECT   ·   M / ESC BACK", W / 2, 504);
+    octx.fillText("SCROLL  ·  1-4 SELECT  ·  M / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
