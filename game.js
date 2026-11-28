@@ -9,13 +9,17 @@
 
   const W = 1000;
   const H = 600;
-  const HALF_W = 30;
-  const HALF_D = 18;
+  const HALF_W = 40;
+  const HALF_D = 24;
   const TAU = Math.PI * 2;
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
+  const PLAYER_SCALE = 0.8;
+  const PLAYER_SPEED_SCALE = 0.85;
+  const ENEMY_SCALE = 0.8;
+  const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r10";
+  const BUILD = "20261127r11";
 
   const C = {
     text: "#e8f3ff",
@@ -41,19 +45,19 @@
   );
 
   const HEAT_COOL = 0.5;
-  const OVERHEAT_COOL = 0.55;
+  const OVERHEAT_COOL = 0.4;
   const OVERHEAT_RESET = 0.35;
 
   const WEAPONS = {
     rifle: {
       name: "RIFLE",
-      blurb: "Fast · slight spread",
-      stats: ["DMG 1", "RATE 6.3/s", "SLIGHT SPREAD"],
+      blurb: "Fast · wide spread",
+      stats: ["DMG 1", "RATE 6.3/s", "WIDE SPREAD"],
       sfx: "shoot",
       fireRate: 0.16,
       heat: 0.075,
       pellets: 1,
-      spread: 0.05,
+      spread: 0.12,
       speed: 49,
       damage: 1,
       bulletR: 0.17,
@@ -76,21 +80,38 @@
     sniper: {
       name: "SNIPER",
       blurb: "Perfect accuracy",
-      stats: ["DMG 2.5", "LOW-HP 1-SHOT", "100% ACC"],
+      stats: ["DMG 3.75", "LOW-HP 1-SHOT", "100% ACC"],
       sfx: "sniper",
       fireRate: 0.95,
       heat: 0.4,
       pellets: 1,
       spread: 0,
       speed: 68,
-      damage: 2.5,
+      damage: 3.75,
       bulletR: 0.15,
       life: 1.6,
     },
   };
 
+  const ABILITIES = {
+    none: {
+      name: "NONE",
+      blurb: "No passive ability",
+      stats: ["NO EFFECT", "", ""],
+      coolBonus: 1,
+    },
+    cooldown: {
+      name: "COOLDOWN",
+      blurb: "Gun heat drains 20% faster",
+      stats: ["COOLING +20%", "", ""],
+      coolBonus: 1.2,
+    },
+  };
+
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper"];
+  const ABILITY_ORDER = ["none", "cooldown"];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
+  const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
   const GARAGE_ROW_X = 200;
   const GARAGE_ROW_W = 600;
   const GARAGE_ROW_H = 86;
@@ -129,9 +150,11 @@
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b0f16);
-  scene.fog = new THREE.Fog(0x0b0f16, 82, 165);
+  scene.fog = new THREE.Fog(0x0b0f16, 95, 190);
 
-  const camera = new THREE.OrthographicCamera(-33, 33, 19.8, -19.8, 0.1, 300);
+  const CAM_HALF_W = 44;
+  const CAM_HALF_H = CAM_HALF_W * (H / W);
+  const camera = new THREE.OrthographicCamera(-CAM_HALF_W, CAM_HALF_W, CAM_HALF_H, -CAM_HALF_H, 0.1, 300);
   camera.position.set(0, 64, 30);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld(true);
@@ -174,7 +197,7 @@
     const t = new THREE.CanvasTexture(c);
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(30, 18);
+    t.repeat.set(HALF_W, HALF_D);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 1;
     return t;
@@ -199,6 +222,24 @@
   addWall(0.6, 0.9, HALF_D * 2, -HALF_W, 0);
   addWall(0.6, 0.9, HALF_D * 2, HALF_W, 0);
   addWall(HALF_W * 2 + 0.8, 0.28, 0.6, 0, HALF_D);
+
+  const INNER_WALLS = [
+    { x: -14, z: 8, w: 10, d: 1.2 },
+    { x: 14, z: -8, w: 10, d: 1.2 },
+    { x: 0, z: 14, w: 1.2, d: 8 },
+    { x: 0, z: -14, w: 1.2, d: 8 },
+  ];
+  const innerWallMat = new THREE.MeshLambertMaterial({ color: 0x2a3a52 });
+  for (let i = 0; i < INNER_WALLS.length; i++) {
+    const wl = INNER_WALLS[i];
+    wl.minX = wl.x - wl.w / 2;
+    wl.maxX = wl.x + wl.w / 2;
+    wl.minZ = wl.z - wl.d / 2;
+    wl.maxZ = wl.z + wl.d / 2;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(wl.w, 1.6, wl.d), innerWallMat);
+    m.position.set(wl.x, 0.8, wl.z);
+    scene.add(m);
+  }
 
   // ---------------------------------------------------------------------------
   // Player model
@@ -225,6 +266,7 @@
     coreMesh.position.set(0, 1.5, 0.05);
     playerGroup.add(coreMesh);
   }
+  playerGroup.scale.setScalar(PLAYER_SCALE);
   playerGroup.visible = false;
   scene.add(playerGroup);
 
@@ -352,8 +394,8 @@
   const player = {
     x: 0,
     z: 0,
-    r: 0.7,
-    speed: 15.5,
+    r: 0.7 * PLAYER_SCALE,
+    speed: 15.5 * PLAYER_SPEED_SCALE,
     aimX: 0,
     aimZ: -1,
     yaw: Math.PI,
@@ -384,6 +426,7 @@
   let time = 0;
 
   let selectedWeapon = "rifle";
+  let selectedAbility = "none";
   let activeWeapon = WEAPONS.rifle;
 
   let best = 0;
@@ -516,6 +559,21 @@
     return null;
   }
 
+  function abilityRowAt(px, py) {
+    for (let i = 0; i < ABILITY_ORDER.length; i++) {
+      const y = GARAGE_ROW_Y0 + i * (GARAGE_ROW_H + GARAGE_ROW_GAP);
+      if (
+        px >= GARAGE_ROW_X &&
+        px <= GARAGE_ROW_X + GARAGE_ROW_W &&
+        py >= y &&
+        py <= y + GARAGE_ROW_H
+      ) {
+        return ABILITY_ORDER[i];
+      }
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------------------
   // Input
   // ---------------------------------------------------------------------------
@@ -544,6 +602,14 @@
         selectedWeapon = "sniper";
         tone("cool");
       }
+    } else if (state === "abilities") {
+      if (e.code === "Digit1") {
+        selectedAbility = "none";
+        tone("cool");
+      } else if (e.code === "Digit2") {
+        selectedAbility = "cooldown";
+        tone("cool");
+      }
     }
 
     if (e.code === "Space") {
@@ -559,13 +625,21 @@
         mouseDown = false;
         tone("cool");
       }
+    } else if (e.code === "KeyB") {
+      if (state === "title") {
+        state = "abilities";
+        mouseDown = false;
+        tone("cool");
+      }
     } else if (e.code === "KeyM") {
-      if (state === "playing" || state === "dead" || state === "garage") returnToMenu();
+      if (state === "playing" || state === "dead" || state === "garage" || state === "abilities") {
+        returnToMenu();
+      }
     } else if (e.code === "KeyP" || e.code === "Escape") {
       if (state === "playing") {
         paused = !paused;
         if (paused) mouseDown = false;
-      } else if (state === "garage") {
+      } else if (state === "garage" || state === "abilities") {
         state = "title";
         mouseDown = false;
       }
@@ -590,6 +664,12 @@
         tone("cool");
         return;
       }
+      if (pointInRect(p.x, p.y, ABILITY_BTN)) {
+        state = "abilities";
+        mouseDown = false;
+        tone("cool");
+        return;
+      }
       if (pointInRect(p.x, p.y, START_RECT)) {
         startGame();
         mouseDown = true;
@@ -602,6 +682,22 @@
       const key = garageRowAt(p.x, p.y);
       if (key) {
         selectedWeapon = key;
+        tone("cool");
+        return;
+      }
+      if (pointInRect(p.x, p.y, GARAGE_BACK_RECT)) {
+        state = "title";
+        mouseDown = false;
+        return;
+      }
+      return;
+    }
+    if (state === "abilities") {
+      refreshRect();
+      const p = mouseScreen();
+      const key = abilityRowAt(p.x, p.y);
+      if (key) {
+        selectedAbility = key;
         tone("cool");
         return;
       }
@@ -710,6 +806,90 @@
   function addScore(n) {
     score += n;
     if (score > best) best = score;
+  }
+
+  function segAabb(x1, z1, x2, z2, minX, minZ, maxX, maxZ) {
+    let t0 = 0;
+    let t1 = 1;
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const p = [-dx, dx, -dz, dz];
+    const q = [x1 - minX, maxX - x1, z1 - minZ, maxZ - z1];
+    for (let i = 0; i < 4; i++) {
+      if (p[i] === 0) {
+        if (q[i] < 0) return false;
+      } else {
+        const t = q[i] / p[i];
+        if (p[i] < 0) {
+          if (t > t1) return false;
+          if (t > t0) t0 = t;
+        } else {
+          if (t < t0) return false;
+          if (t < t1) t1 = t;
+        }
+      }
+    }
+    return true;
+  }
+
+  function segWallHit(x1, z1, x2, z2, r) {
+    for (let i = 0; i < INNER_WALLS.length; i++) {
+      const wl = INNER_WALLS[i];
+      if (segAabb(x1, z1, x2, z2, wl.minX - r, wl.minZ - r, wl.maxX + r, wl.maxZ + r)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function circleWallHit(x, z, r) {
+    for (let i = 0; i < INNER_WALLS.length; i++) {
+      const wl = INNER_WALLS[i];
+      const nx = clamp(x, wl.minX, wl.maxX);
+      const nz = clamp(z, wl.minZ, wl.maxZ);
+      const dx = x - nx;
+      const dz = z - nz;
+      if (dx * dx + dz * dz < r * r) return true;
+    }
+    return false;
+  }
+
+  function moveCircle(ent, dx, dz, r) {
+    if (!circleWallHit(ent.x + dx, ent.z, r)) ent.x += dx;
+    if (!circleWallHit(ent.x, ent.z + dz, r)) ent.z += dz;
+  }
+
+  function resolveWall(ent, r) {
+    for (let i = 0; i < INNER_WALLS.length; i++) {
+      const wl = INNER_WALLS[i];
+      const nx = clamp(ent.x, wl.minX, wl.maxX);
+      const nz = clamp(ent.z, wl.minZ, wl.maxZ);
+      const dx = ent.x - nx;
+      const dz = ent.z - nz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < r * r) {
+        if (d2 > 1e-6) {
+          const d = Math.sqrt(d2);
+          const push = r - d;
+          ent.x += (dx / d) * push;
+          ent.z += (dz / d) * push;
+        } else {
+          const left = ent.x - wl.minX;
+          const right = wl.maxX - ent.x;
+          const top = ent.z - wl.minZ;
+          const bottom = wl.maxZ - ent.z;
+          const m = Math.min(left, right, top, bottom);
+          if (m === left) ent.x = wl.minX - r;
+          else if (m === right) ent.x = wl.maxX + r;
+          else if (m === top) ent.z = wl.minZ - r;
+          else ent.z = wl.maxZ + r;
+        }
+      }
+    }
+  }
+
+  function wallHit(b) {
+    burst(b.x, BULLET_Y, b.z, "#9fb0c6", 2, 5, 2);
   }
 
   // ---------------------------------------------------------------------------
@@ -838,22 +1018,29 @@
 
   function spawnEnemy(type, x, z) {
     const t = TYPES[type];
+    const sizeScale = type === "runner" ? 1 : ENEMY_SCALE;
+    const speedScale = type === "runner" ? 1 : ENEMY_SPEED_SCALE;
+    const r = t.r * sizeScale;
+    const weakR = t.weakR * sizeScale;
+    const orbit = t.orbit * sizeScale;
+    const barY = t.barY * sizeScale;
 
     const g = new THREE.Group();
     g.position.set(x, 0, z);
 
     const body = new THREE.Mesh(ENEMY_GEO[type], ENEMY_MAT[type]);
-    body.position.y = BODY_Y[type];
+    body.position.y = BODY_Y[type] * sizeScale;
+    body.scale.setScalar(sizeScale);
     g.add(body);
 
     const sh = new THREE.Mesh(shadowGeo, shadowMat);
     sh.rotation.x = -Math.PI / 2;
     sh.position.y = 0.015;
-    sh.scale.setScalar(t.r * 1.15);
+    sh.scale.setScalar(r * 1.15);
     g.add(sh);
 
     const weak = new THREE.Sprite(weakMat);
-    weak.scale.setScalar(t.weakR * 4.2);
+    weak.scale.setScalar(weakR * 4.2);
     g.add(weak);
 
     scene.add(g);
@@ -862,18 +1049,20 @@
       type,
       x,
       z,
-      r: t.r,
+      r: r,
       color: t.color,
       score: t.score,
       hp: t.hp,
       maxHp: t.hp,
-      barY: t.barY,
+      barY: barY,
       sniperHits: 0,
-      weakR: t.weakR,
-      orbit: t.orbit,
+      weakR: weakR,
+      orbit: orbit,
+      sizeScale: sizeScale,
+      speedScale: speedScale,
       weakAngle: Math.random() * TAU,
       weakSpd: t.orbitSpd * (Math.random() < 0.5 ? -1 : 1),
-      speed: t.speed * rand(0.92, 1.08),
+      speed: t.speed * speedScale * rand(0.92, 1.08),
       t: Math.random() * 3,
       st: "idle",
       stT: 0,
@@ -1043,7 +1232,7 @@
   function fireEnemyBullet(e, ux, uz) {
     const m = ePool.take();
     if (!m) return;
-    const sp = 18;
+    const sp = 18 * e.speedScale;
     const x = e.x + ux * e.r;
     const z = e.z + uz * e.r;
     m.visible = true;
@@ -1067,8 +1256,7 @@
     const nz = dz / d;
 
     if (e.type === "grunt" || e.type === "runner" || e.type === "brute") {
-      e.x += nx * e.speed * dt;
-      e.z += nz * e.speed * dt;
+      moveCircle(e, nx * e.speed * dt, nz * e.speed * dt, e.r);
       e.faceX = nx;
       e.faceZ = nz;
     } else if (e.type === "spitter") {
@@ -1083,16 +1271,13 @@
           e.fireT = rand(2.2, 3.5);
         }
       } else {
-        const want = 15;
+        const want = 15 * e.sizeScale;
         if (d > want + 2) {
-          e.x += nx * e.speed * dt;
-          e.z += nz * e.speed * dt;
+          moveCircle(e, nx * e.speed * dt, nz * e.speed * dt, e.r);
         } else if (d < want - 5) {
-          e.x -= nx * e.speed * dt;
-          e.z -= nz * e.speed * dt;
+          moveCircle(e, -nx * e.speed * dt, -nz * e.speed * dt, e.r);
         } else {
-          e.x += -nz * e.speed * 0.7 * e.strafe * dt;
-          e.z += nx * e.speed * 0.7 * e.strafe * dt;
+          moveCircle(e, -nz * e.speed * 0.7 * e.strafe * dt, nx * e.speed * 0.7 * e.strafe * dt, e.r);
         }
         e.faceX = nx;
         e.faceZ = nz;
@@ -1104,8 +1289,7 @@
       }
     } else if (e.type === "charger") {
       if (e.st === "idle") {
-        e.x += nx * e.speed * dt;
-        e.z += nz * e.speed * dt;
+        moveCircle(e, nx * e.speed * dt, nz * e.speed * dt, e.r);
         e.faceX = nx;
         e.faceZ = nz;
         e.fireT -= dt;
@@ -1127,8 +1311,8 @@
         }
       } else if (e.st === "dash") {
         e.stT -= dt;
-        e.x += e.dvx * 33 * dt;
-        e.z += e.dvz * 33 * dt;
+        const dashSpeed = 33 * e.speedScale;
+        moveCircle(e, e.dvx * dashSpeed * dt, e.dvz * dashSpeed * dt, e.r);
         e.faceX = e.dvx;
         e.faceZ = e.dvz;
         if (e.stT <= 0) {
@@ -1183,6 +1367,7 @@
       const e = enemies[i];
       e.x = clamp(e.x, -HALF_W + e.r, HALF_W - e.r);
       e.z = clamp(e.z, -HALF_D + e.r, HALF_D - e.r);
+      resolveWall(e, e.r);
     }
   }
 
@@ -1201,8 +1386,8 @@
 
     if (player.dashTime > 0) {
       player.dashTime -= dt;
-      player.x += player.dashDx * 44 * dt;
-      player.z += player.dashDz * 44 * dt;
+      const dashSpeed = 44 * PLAYER_SPEED_SCALE;
+      moveCircle(player, player.dashDx * dashSpeed * dt, player.dashDz * dashSpeed * dt, player.r);
     } else {
       let mx = 0;
       let mz = 0;
@@ -1212,24 +1397,25 @@
       if (keys.has("KeyW") || keys.has("ArrowUp")) mz -= 1;
       if (mx || mz) {
         const l = Math.hypot(mx, mz);
-        player.x += (mx / l) * player.speed * dt;
-        player.z += (mz / l) * player.speed * dt;
+        moveCircle(player, (mx / l) * player.speed * dt, (mz / l) * player.speed * dt, player.r);
       }
     }
     player.x = clamp(player.x, -HALF_W + player.r, HALF_W - player.r);
     player.z = clamp(player.z, -HALF_D + player.r, HALF_D - player.r);
+    resolveWall(player, player.r);
 
     player.cool -= dt;
     if (mouseDown) fireOnce();
+    const coolBonus = ABILITIES[selectedAbility].coolBonus;
     if (player.overheated) {
-      player.heat -= OVERHEAT_COOL * dt;
+      player.heat -= OVERHEAT_COOL * coolBonus * dt;
       if (player.heat <= 0) player.heat = 0;
       if (player.heat <= OVERHEAT_RESET) {
         player.overheated = false;
         tone("cool");
       }
     } else if (!mouseDown) {
-      player.heat -= HEAT_COOL * dt;
+      player.heat -= HEAT_COOL * coolBonus * dt;
       if (player.heat < 0) player.heat = 0;
     }
 
@@ -1253,7 +1439,14 @@
         b.life -= dt;
         if (b.life <= 0) b.dead = true;
       }
-      if (b.x < -34 || b.x > 34 || b.z < -22 || b.z > 22) b.dead = true;
+      if (
+        b.x < -HALF_W - 4 ||
+        b.x > HALF_W + 4 ||
+        b.z < -HALF_D - 4 ||
+        b.z > HALF_D + 4
+      ) {
+        b.dead = true;
+      }
     }
 
     for (let i = 0; i < enemies.length; i++) updateEnemy(enemies[i], dt);
@@ -1275,11 +1468,23 @@
 
     for (let i = 0; i < ebullets.length; i++) {
       const b = ebullets[i];
+      const bx = b.x;
+      const bz = b.z;
       b.x += b.vx * dt;
       b.z += b.vz * dt;
       b.mesh.position.set(b.x, BULLET_Y, b.z);
-      if (b.x < -34 || b.x > 34 || b.z < -22 || b.z > 22) {
+      if (
+        b.x < -HALF_W - 4 ||
+        b.x > HALF_W + 4 ||
+        b.z < -HALF_D - 4 ||
+        b.z > HALF_D + 4
+      ) {
         b.dead = true;
+        continue;
+      }
+      if (segWallHit(bx, bz, b.x, b.z, b.r)) {
+        b.dead = true;
+        wallHit(b);
         continue;
       }
       if (player.invuln <= 0) {
@@ -1297,6 +1502,12 @@
       for (let i = 0; i < pbullets.length; i++) {
         const b = pbullets[i];
         if (b.dead) continue;
+
+        if (!b.sniper && segWallHit(b.px, b.pz, b.x, b.z, b.r)) {
+          b.dead = true;
+          wallHit(b);
+          continue;
+        }
 
         let hit = false;
         for (let k = 0; k < enemies.length; k++) {
@@ -1411,7 +1622,8 @@
     } else {
       ringMat.color.setHex(0x2b8cff);
     }
-    playerRing.scale.setScalar(player.dashCool > 0 ? 1 : 1 + 0.06 * Math.sin(time * 6));
+    const ringPulse = player.dashCool > 0 ? 1 : 1 + 0.06 * Math.sin(time * 6);
+    playerRing.scale.setScalar(PLAYER_SCALE * ringPulse);
   }
 
   // ---------------------------------------------------------------------------
@@ -1537,9 +1749,11 @@
     octx.fillText("LOADOUT  ·  " + wdef.name, W / 2, 414);
 
     octx.fillStyle = C.dim;
-    octx.font = "11px " + FONT;
-    octx.fillText(wdef.blurb, W / 2, 436);
-    octx.fillText("ENTER START   ·   G GARAGE", W / 2, 460);
+    octx.font = "13px " + FONT;
+    octx.fillText("ABILITY  ·  " + ABILITIES[selectedAbility].name, W / 2, 436);
+
+    octx.font = "10px " + FONT;
+    octx.fillText("ENTER START   ·   G GARAGE   ·   B ABILITY", W / 2, 460);
 
     const sb = START_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -1564,6 +1778,16 @@
     octx.fillStyle = "#bfe9ff";
     octx.font = "bold 15px " + FONT;
     octx.fillText("WEAPON GARAGE", gb.x + gb.w / 2, gb.y + 25);
+
+    const ab = ABILITY_BTN;
+    octx.fillStyle = "rgba(30,80,120,0.30)";
+    octx.fillRect(ab.x, ab.y, ab.w, ab.h);
+    octx.strokeStyle = "#6fd0ff";
+    octx.lineWidth = 1.5;
+    octx.strokeRect(ab.x + 0.5, ab.y + 0.5, ab.w - 1, ab.h - 1);
+    octx.fillStyle = "#bfe9ff";
+    octx.font = "bold 15px " + FONT;
+    octx.fillText("ABILITY", ab.x + ab.w / 2, ab.y + 25);
 
     octx.textAlign = "left";
   }
@@ -1622,6 +1846,104 @@
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
     octx.fillText("1 / 2 / 3 SELECT   ·   M / ESC BACK", W / 2, 506);
+
+    const bb = GARAGE_BACK_RECT;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(bb.x, bb.y, bb.w, bb.h);
+    octx.strokeStyle = C.gold;
+    octx.lineWidth = 2;
+    octx.strokeRect(bb.x + 0.5, bb.y + 0.5, bb.w - 1, bb.h - 1);
+    octx.fillStyle = C.gold;
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("BACK", W / 2, bb.y + 25);
+
+    octx.textAlign = "left";
+  }
+
+  function drawAbilityIcon(key, x, y, sel) {
+    octx.save();
+    octx.translate(x, y);
+    octx.strokeStyle = sel ? "#bfe9ff" : "#5b6b80";
+    octx.fillStyle = sel ? "#bfe9ff" : "#5b6b80";
+    octx.lineWidth = 2;
+    if (key === "cooldown") {
+      octx.beginPath();
+      octx.arc(0, 0, 16, 0, TAU);
+      octx.stroke();
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI) / 3;
+        octx.beginPath();
+        octx.moveTo(Math.cos(a) * 18, Math.sin(a) * 18);
+        octx.lineTo(-Math.cos(a) * 18, -Math.sin(a) * 18);
+        octx.stroke();
+      }
+    } else {
+      octx.beginPath();
+      octx.arc(0, 0, 16, 0, TAU);
+      octx.stroke();
+      octx.beginPath();
+      octx.moveTo(-8, 0);
+      octx.lineTo(8, 0);
+      octx.stroke();
+    }
+    octx.restore();
+  }
+
+  function drawAbilities() {
+    octx.fillStyle = "rgba(6,9,14,0.88)";
+    octx.fillRect(0, 0, W, H);
+
+    octx.textAlign = "center";
+    octx.fillStyle = C.text;
+    octx.font = "bold 42px " + FONT;
+    octx.fillText("ABILITIES", W / 2, 118);
+
+    octx.fillStyle = C.dim;
+    octx.font = "13px " + FONT;
+    octx.fillText("CHOOSE A PASSIVE", W / 2, 144);
+
+    for (let i = 0; i < ABILITY_ORDER.length; i++) {
+      const key = ABILITY_ORDER[i];
+      const adef = ABILITIES[key];
+      const x = GARAGE_ROW_X;
+      const y = GARAGE_ROW_Y0 + i * (GARAGE_ROW_H + GARAGE_ROW_GAP);
+      const sel = selectedAbility === key;
+
+      octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.78)";
+      octx.fillRect(x, y, GARAGE_ROW_W, GARAGE_ROW_H);
+      octx.strokeStyle = sel ? "#6fd0ff" : "#2a3a4c";
+      octx.lineWidth = sel ? 2 : 1;
+      octx.strokeRect(x + 0.5, y + 0.5, GARAGE_ROW_W - 1, GARAGE_ROW_H - 1);
+
+      drawAbilityIcon(key, x + 52, y + GARAGE_ROW_H / 2, sel);
+
+      octx.textAlign = "left";
+      octx.fillStyle = sel ? C.text : "#9fb0c6";
+      octx.font = "bold 20px " + FONT;
+      octx.fillText(adef.name, x + 96, y + 32);
+
+      octx.fillStyle = C.dim;
+      octx.font = "11px " + FONT;
+      octx.fillText(adef.blurb, x + 96, y + 54);
+
+      octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
+      octx.font = "10px " + FONT;
+      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 96, y + 74);
+
+      octx.textAlign = "right";
+      octx.font = "10px " + FONT;
+      for (let s = 0; s < adef.stats.length; s++) {
+        if (!adef.stats[s]) continue;
+        octx.fillStyle = s === 0 ? "#9fb0c6" : C.dim;
+        octx.fillText(adef.stats[s], x + GARAGE_ROW_W - 24, y + 30 + s * 18);
+      }
+      octx.textAlign = "left";
+    }
+
+    octx.textAlign = "center";
+    octx.fillStyle = "#4a5a6e";
+    octx.font = "10px " + FONT;
+    octx.fillText("1 / 2 SELECT   ·   M / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -1820,7 +2142,8 @@
     }
 
     if (state === "playing" && !paused && player.overheated) {
-      const remain = Math.max(0, (player.heat - OVERHEAT_RESET) / OVERHEAT_COOL);
+      const coolBonus = ABILITIES[selectedAbility].coolBonus;
+      const remain = Math.max(0, (player.heat - OVERHEAT_RESET) / (OVERHEAT_COOL * coolBonus));
       const a = 0.55 + 0.45 * Math.sin(time * 12);
       octx.globalAlpha = a;
       octx.textAlign = "center";
@@ -1836,6 +2159,7 @@
 
     if (state === "title") drawTitle();
     else if (state === "garage") drawGarage();
+    else if (state === "abilities") drawAbilities();
     else if (state === "dead") drawDead();
     else if (paused) drawPaused();
   }
