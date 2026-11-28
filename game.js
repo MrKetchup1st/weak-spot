@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r28";
+  const BUILD = "20261127r29";
 
   const C = {
     text: "#e8f3ff",
@@ -2795,7 +2795,12 @@
     localWeakSprite.visible = false;
     if (!show) return;
 
-    playerGroup.position.set(player.x, 0.12 * Math.sin(time * 4), player.z);
+    const kick = Math.min(1.5, gunRecoil);
+    playerGroup.position.set(
+      player.x - player.aimX * kick * 0.22,
+      0.12 * Math.sin(time * 4) + kick * 0.03,
+      player.z - player.aimZ * kick * 0.22
+    );
     playerGroup.rotation.y = player.yaw;
 
     if (gunMesh) {
