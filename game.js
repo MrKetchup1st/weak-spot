@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r34";
+  const BUILD = "20261127r35";
 
   const C = {
     text: "#e8f3ff",
@@ -2135,6 +2135,15 @@
     tone("sniper");
   }
 
+  function heldAutoFiring() {
+    return (
+      mouseDown &&
+      !activeWeapon.semi &&
+      !activeWeapon.burst &&
+      player.stun <= 0
+    );
+  }
+
   function fireWeaponShot() {
     if (state !== "playing" || paused || player.overheated) return false;
     const ramp = rampageTime > 0;
@@ -2539,7 +2548,7 @@
         player.overheated = false;
         tone("cool");
       }
-    } else if (!mouseDown) {
+    } else if (!heldAutoFiring()) {
       player.heat -= HEAT_COOL * coolBonus * drainMul * dt;
       if (player.heat < 0) player.heat = 0;
     }
@@ -4280,7 +4289,7 @@
           player.overheated = false;
           tone("cool");
         }
-      } else if (!mouseDown) {
+      } else if (!heldAutoFiring()) {
         player.heat -= HEAT_COOL * coolBonus * drainMul * dt;
         if (player.heat < 0) player.heat = 0;
       }
@@ -4757,7 +4766,7 @@
         player.overheated = false;
         tone("cool");
       }
-    } else if (!mouseDown) {
+    } else if (!heldAutoFiring()) {
       player.heat -= HEAT_COOL * coolBonus * drainMul * dt;
       if (player.heat < 0) player.heat = 0;
     }
