@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r26";
+  const BUILD = "20261127r27";
 
   const C = {
     text: "#e8f3ff",
@@ -553,8 +553,37 @@
       new THREE.BufferGeometry().setFromPoints(edgePts),
       edgeMat
     );
+
+    const cVerts = [0, 0, 0];
+    const cEdgePts = [];
+    const cSegs = 64;
+    for (let i = 0; i < cSegs; i++) {
+      const a = (Math.PI * 2 * i) / cSegs;
+      const x = Math.sin(a) * range;
+      const z = Math.cos(a) * range;
+      cVerts.push(x, 0, z);
+      cEdgePts.push(new THREE.Vector3(x, 0.01, z));
+    }
+    const cGeo = new THREE.BufferGeometry();
+    cGeo.setAttribute("position", new THREE.Float32BufferAttribute(cVerts, 3));
+    const cIdx = [];
+    for (let i = 0; i < cSegs; i++) {
+      cIdx.push(0, i + 1, ((i + 1) % cSegs) + 1);
+    }
+    cGeo.setIndex(cIdx);
+    cGeo.computeVertexNormals();
+    const circleFill = new THREE.Mesh(cGeo, fillMat);
+    const circleEdge = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(cEdgePts),
+      edgeMat
+    );
+    circleFill.visible = false;
+    circleEdge.visible = false;
+
     swordConeGroup.add(fill);
     swordConeGroup.add(edge);
+    swordConeGroup.add(circleFill);
+    swordConeGroup.add(circleEdge);
     swordConeGroup.visible = false;
     swordConeGroup.position.y = 0.04;
     scene.add(swordConeGroup);
@@ -1497,6 +1526,7 @@
     if (selectedWeapon === "sword") {
       return Object.assign({}, base, {
         range: base.range * 0.75,
+        cone: Math.PI * 2,
       });
     }
     return base;
@@ -1852,11 +1882,16 @@
     const ax = player.aimX;
     const az = player.aimZ;
     swordArcT = 0.2;
+    const fullSwing = w.cone >= Math.PI * 2 - 1e-6;
     const coneScale = w.range / WEAPONS.sword.range;
     swordConeGroup.position.set(player.x, 0.04, player.z);
     swordConeGroup.rotation.y = Math.atan2(ax, az);
     swordConeGroup.scale.set(coneScale, 1, coneScale);
     swordConeGroup.visible = true;
+    swordConeGroup.children[0].visible = !fullSwing;
+    swordConeGroup.children[1].visible = !fullSwing;
+    swordConeGroup.children[2].visible = fullSwing;
+    swordConeGroup.children[3].visible = fullSwing;
     swordConeGroup.children[0].material.opacity = 0.22;
     swordConeGroup.children[1].material.opacity = 0.85;
     tone("sword");
