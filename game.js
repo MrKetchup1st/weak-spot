@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r51";
+  const BUILD = "20261127r52";
 
   const C = {
     text: "#e8f3ff",
@@ -194,13 +194,13 @@
     dash: {
       name: "DASH",
       blurb: "Dash · brief i-frames",
-      stats: ["SPACE", "0.15s", "1.1s CD"],
+      stats: ["ABILITY", "0.15s", "1.1s CD"],
       coolBonus: 1,
     },
     rampage: {
       name: "RAMPAGE",
       blurb: "2x fire · fire aura",
-      stats: ["F TO USE", "6s DUR", "18s CD"],
+      stats: ["ABILITY", "6s DUR", "18s CD"],
       coolBonus: 1,
     },
     mods: {
@@ -220,7 +220,7 @@
       name: "SHOCKWAVE",
       blurb: "360° burst · pierces shields & walls",
       stats: [
-        "Q TO USE",
+        "ABILITY",
         "360° · R " + SHOCKWAVE_RADIUS.toFixed(1),
         "DMG " + SHOCKWAVE_DAMAGE.toFixed(2) + " · " + SHOCKWAVE_COOLDOWN + "s CD",
       ],
@@ -237,17 +237,15 @@
   const ENEMY_INDEX_BTN = { x: 18, y: 62, w: 172, h: 38 };
   const CONTROLS_ROW_X = 300;
   const CONTROLS_ROW_W = 400;
-  const CONTROLS_ROW_H = 32;
-  const CONTROLS_ROW_GAP = 7;
-  const CONTROLS_ROW_Y0 = 150;
+  const CONTROLS_ROW_H = 34;
+  const CONTROLS_ROW_GAP = 8;
+  const CONTROLS_ROW_Y0 = 160;
   const BINDING_ROWS = [
     ["up", "MOVE UP"],
     ["down", "MOVE DOWN"],
     ["left", "MOVE LEFT"],
     ["right", "MOVE RIGHT"],
-    ["dash", "DASH"],
-    ["rampage", "RAMPAGE"],
-    ["shockwave", "SHOCKWAVE"],
+    ["ability", "ABILITY"],
     ["pause", "PAUSE"],
     ["menu", "MENU"],
   ];
@@ -256,9 +254,7 @@
     down: "KeyS",
     left: "KeyA",
     right: "KeyD",
-    dash: "Space",
-    rampage: "KeyF",
-    shockwave: "KeyQ",
+    ability: "KeyF",
     pause: "KeyP",
     menu: "KeyM",
   };
@@ -1243,8 +1239,7 @@
       }
     }
 
-    if (e.code === bindings.dash && state === "playing") tryDash();
-    if (e.code === bindings.shockwave && state === "playing") tryShockwave();
+    if (e.code === bindings.ability && state === "playing") tryAbility();
 
     if (e.code === "Space") {
       if (state === "title" || state === "dead") startGame();
@@ -1279,8 +1274,6 @@
         mouseDown = false;
         tone("cool");
       }
-    } else if (e.code === bindings.rampage) {
-      if (state === "playing") tryRampage();
     } else if (e.code === bindings.menu) {
       if (state === "playing" || state === "dead" || state === "garage" || state === "abilities" || state === "index") {
         returnToMenu();
@@ -2212,6 +2205,12 @@
   // ---------------------------------------------------------------------------
   // Actions
   // ---------------------------------------------------------------------------
+
+  function tryAbility() {
+    if (selectedAbility === "dash") tryDash();
+    else if (selectedAbility === "rampage") tryRampage();
+    else if (selectedAbility === "shockwave") tryShockwave();
+  }
 
   function tryDash() {
     if (selectedAbility !== "dash" || player.stun > 0) return;
@@ -3720,7 +3719,7 @@
         label = "RAMPAGE CD " + rampageCd.toFixed(1) + "s";
         col = "#7e8ea6";
       } else {
-        label = "F · RAMPAGE READY";
+        label = keyLabel(bindings.ability) + " · RAMPAGE READY";
         col = "#ffb24a";
       }
       octx.fillStyle = col;
@@ -3735,7 +3734,7 @@
         label = "SHOCKWAVE CD " + shockwaveCd.toFixed(1) + "s";
         col = "#7e8ea6";
       } else {
-        label = keyLabel(bindings.shockwave) + " · SHOCKWAVE READY";
+        label = keyLabel(bindings.ability) + " · SHOCKWAVE READY";
         col = "#7be6ff";
       }
       octx.fillStyle = col;
@@ -3752,7 +3751,7 @@
     if (selectedAbility === "dash") {
       octx.fillStyle = player.dashCool > 0 ? "#46566c" : "#6fd0ff";
       octx.font = "12px " + FONT;
-      octx.fillText(player.dashCool > 0 ? "DASH RECHARGING" : "DASH [SPACE]", 18, H - 52);
+      octx.fillText(player.dashCool > 0 ? "DASH RECHARGING" : "DASH [" + keyLabel(bindings.ability) + "]", 18, H - 52);
     } else {
       octx.fillStyle = "#46566c";
       octx.font = "12px " + FONT;
@@ -4236,17 +4235,9 @@
       octx.textAlign = "right";
       octx.font = "10px " + FONT;
       let statList = adef.stats;
-      if (key === "dash") {
-        statList = [keyLabel(bindings.dash), adef.stats[1], adef.stats[2]];
-      } else if (key === "rampage") {
+      if (key === "dash" || key === "rampage" || key === "shockwave") {
         statList = [
-          keyLabel(bindings.rampage) + " TO USE",
-          adef.stats[1],
-          adef.stats[2],
-        ];
-      } else if (key === "shockwave") {
-        statList = [
-          keyLabel(bindings.shockwave) + " TO USE",
+          keyLabel(bindings.ability) + " TO USE",
           adef.stats[1],
           adef.stats[2],
         ];
