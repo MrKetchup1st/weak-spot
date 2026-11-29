@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r54";
+  const BUILD = "20261127r55";
 
   const C = {
     text: "#e8f3ff",
@@ -174,15 +174,15 @@
     },
     flame: {
       name: "FLAMETHROWER",
-      blurb: "Fire · hold to spray · pierces enemies",
-      stats: ["FIRE · DMG 0.5", "HOLD · PIERCES ALL", "RANGE 12.2 · NO WALLS"],
+      blurb: "Fire · hold · pierces all · no weak spots",
+      stats: ["FIRE · DMG 0.5", "30° CONE · PIERCES ALL", "RANGE 12.2 · NO WEAK"],
       sfx: "flame",
       fireRate: 0.1,
       heat: 0.04,
       damage: 0.5,
       flame: true,
       range: 12.15,
-      cone: Math.PI / 3,
+      cone: Math.PI / 6,
     },
   };
 
@@ -752,30 +752,56 @@
   }
 
   const flameGroup = new THREE.Group();
+  const flameLayers = [];
   {
     const range = WEAPONS.flame.range;
     const cone = WEAPONS.flame.cone;
     const half = cone / 2;
-    const segs = 24;
-    const verts = [0, 0, 0];
-    for (let i = 0; i <= segs; i++) {
-      const a = -half + (cone * i) / segs;
-      verts.push(Math.sin(a) * range, 0, Math.cos(a) * range);
+    const segs = 28;
+    const specs = [
+      { f: 1.0, color: 0xff4a12, opacity: 0.2, y: 0.0 },
+      { f: 0.76, color: 0xff9a2a, opacity: 0.28, y: 0.012 },
+      { f: 0.48, color: 0xffe98a, opacity: 0.36, y: 0.024 },
+    ];
+    for (let s = 0; s < specs.length; s++) {
+      const spec = specs[s];
+      const r = range * spec.f;
+      const verts = [0, 0, 0];
+      for (let i = 0; i <= segs; i++) {
+        const a = -half + (cone * i) / segs;
+        verts.push(Math.sin(a) * r, 0, Math.cos(a) * r);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+      const idx = [];
+      for (let i = 0; i < segs; i++) idx.push(0, i + 1, i + 2);
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshBasicMaterial({
+        color: spec.color,
+        transparent: true,
+        opacity: spec.opacity,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = spec.y;
+      flameGroup.add(mesh);
+      flameLayers.push({ mesh: mesh, base: spec.opacity, phase: s * 1.7 });
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
-    const idx = [];
-    for (let i = 0; i < segs; i++) idx.push(0, i + 1, i + 2);
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0xff8a3a,
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: 0xffcf6a,
       transparent: true,
-      opacity: 0.25,
+      opacity: 0.5,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
     });
-    flameGroup.add(new THREE.Mesh(geo, mat));
+    const glow = new THREE.Mesh(new THREE.CircleGeometry(0.85, 18), glowMat);
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.y = 0.03;
+    flameGroup.add(glow);
+    flameLayers.push({ mesh: glow, base: 0.5, phase: 0.6 });
     flameGroup.visible = false;
     flameGroup.position.y = 0.06;
     scene.add(flameGroup);
@@ -2928,23 +2954,27 @@
 
   function spawnFlameFx(w) {
     const base = Math.atan2(player.aimZ, player.aimX);
-    const cone = w.cone || Math.PI / 3;
-    for (let i = 0; i < 4; i++) {
+    const cone = w.cone || Math.PI / 6;
+    for (let i = 0; i < 6; i++) {
       if (particles.length >= 240) break;
-      const a = base + (Math.random() - 0.5) * cone;
-      const s = rand(11, 19);
-      const life = rand(0.18, 0.34);
+      const a = base + (Math.random() - 0.5) * cone * 0.95;
+      const s = rand(10, 20);
+      const life = rand(0.18, 0.36);
+      const roll = Math.random();
+      const color =
+        roll < 0.34 ? "#fff2a8" : roll < 0.7 ? "#ffb028" : "#ff5a1f";
       particles.push({
-        x: player.x + Math.cos(a) * (player.r + 0.2),
-        y: BULLET_Y + rand(-0.1, 0.2),
-        z: player.z + Math.sin(a) * (player.r + 0.2),
+        x: player.x + Math.cos(a) * (player.r + 0.2 + Math.random() * 0.5),
+        y: BULLET_Y + rand(-0.1, 0.25),
+        z: player.z + Math.sin(a) * (player.r + 0.2 + Math.random() * 0.5),
         vx: Math.cos(a) * s,
         vz: Math.sin(a) * s,
-        vy: rand(0.6, 2.2),
+        vy: rand(1.2, 3.2),
         life,
         max: life,
-        size: rand(5, 10),
-        color: Math.random() < 0.5 ? "#ff8a3a" : "#ffd23c",
+        size: rand(4, 11),
+        color,
+        flame: true,
         dead: false,
       });
     }
@@ -2954,7 +2984,7 @@
     const ax = player.aimX;
     const az = player.aimZ;
     const range = w.range;
-    const cosHalf = Math.cos((w.cone || Math.PI / 3) / 2);
+    const cosHalf = Math.cos((w.cone || Math.PI / 6) / 2);
     const damage = w.damage;
     const coopClient = mode === "coop" && onlineRole === "client";
     tone("flame");
@@ -3636,6 +3666,13 @@
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
+      if (p.flame) {
+        p.vy += 1.5 * dt;
+        p.vx *= 0.9;
+        p.vz *= 0.9;
+        if (p.life <= 0) p.dead = true;
+        continue;
+      }
       p.vy -= 16 * dt;
       p.vx *= 0.94;
       p.vz *= 0.94;
@@ -3688,8 +3725,14 @@
     if (flameOn) {
       flameGroup.position.set(player.x, 0.06, player.z);
       flameGroup.rotation.y = Math.atan2(player.aimX, player.aimZ);
-      flameGroup.children[0].material.opacity =
-        0.16 + 0.1 * Math.sin(time * 28) + Math.random() * 0.05;
+      const pulse = 1 + 0.05 * Math.sin(time * 19);
+      flameGroup.scale.set(pulse, 1, pulse);
+      for (let i = 0; i < flameLayers.length; i++) {
+        const layer = flameLayers[i];
+        const flick =
+          0.72 + 0.28 * Math.sin(time * 31 + layer.phase) + Math.random() * 0.12;
+        layer.mesh.material.opacity = Math.min(0.85, layer.base * flick);
+      }
     }
     if (!show) return;
 
@@ -4807,8 +4850,19 @@
       const s = p.size * (p.life / p.max);
       if (s <= 0.4) continue;
       const q = projectTo(p.x, p.y, p.z);
-      octx.fillStyle = p.color;
-      octx.fillRect(q.x - s / 2, q.y - s / 2, s, s);
+      if (p.flame) {
+        octx.globalCompositeOperation = "lighter";
+        octx.globalAlpha = Math.min(1, 0.3 + p.life / p.max);
+        octx.fillStyle = p.color;
+        octx.beginPath();
+        octx.arc(q.x, q.y, s * 0.65, 0, TAU);
+        octx.fill();
+        octx.globalAlpha = 1;
+        octx.globalCompositeOperation = "source-over";
+      } else {
+        octx.fillStyle = p.color;
+        octx.fillRect(q.x - s / 2, q.y - s / 2, s, s);
+      }
     }
   }
 
