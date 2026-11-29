@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r58";
+  const BUILD = "20261127r59";
 
   const C = {
     text: "#e8f3ff",
@@ -71,6 +71,8 @@
   const RAMPAGE_COOLDOWN = 18;
   const RAMPAGE_HEAT_GAIN = 0.25;
   const RAMPAGE_HEAT_DRAIN = 2;
+  const BURN_DAMAGE = 0.1;
+  const BURN_TICK = 0.1;
 
   const WEAPONS = {
     rifle: {
@@ -187,6 +189,7 @@
       flame: true,
       range: 12.15,
       cone: Math.PI / 6,
+      burnDur: 0.5,
     },
   };
 
@@ -1970,6 +1973,7 @@
         heat: base.heat * 1.25,
         slow: 0.85,
         slowDur: 1.2,
+        burnDur: 1.0,
       });
     }
     return base;
@@ -2203,6 +2207,8 @@
       faceZ: 1,
       spin: t.spin,
       slowT: 0,
+      burnT: 0,
+      burnTickT: 0,
       fireT:
         type === "spitter"
           ? rand(0.7, 1.6)
@@ -2334,6 +2340,12 @@
       c.x - px,
       c.z - pz
     );
+  }
+
+  function applyBurn(e, dur) {
+    if (!(dur > 0)) return;
+    if (!(e.burnT > 0)) e.burnTickT = BURN_TICK;
+    e.burnT = Math.max(e.burnT || 0, dur);
   }
 
   function damageTypeMul(e, type) {
@@ -3110,6 +3122,7 @@
       if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
       const dmg = damage * flameFalloff(d, range);
       const slowDur = w.slow ? w.slowDur || 1 : 0;
+      const burnDur = w.burnDur || 0;
       const shield =
         e.type === "shield" &&
         e.shieldHp > 0 &&
@@ -3123,13 +3136,15 @@
           false,
           shield,
           "fire",
-          slowDur
+          slowDur,
+          burnDur
         );
       } else if (shield) {
         damageShield(e, dmg, "fire");
       } else {
         e.hp -= dmg * damageTypeMul(e, "fire");
         if (slowDur) e.slowT = Math.max(e.slowT || 0, slowDur);
+        applyBurn(e, burnDur);
         if (e.hp <= 0) killEnemy(e);
       }
       burst(
@@ -3327,6 +3342,20 @@
     if (e.slowT > 0) e.slowT = Math.max(0, e.slowT - dt);
     const slowMul = e.slowT > 0 ? 0.85 : 1;
     const spd = e.speed * slowMul;
+
+    if (!e.dead && e.burnT > 0) {
+      e.burnT = Math.max(0, e.burnT - dt);
+      e.burnTickT -= dt;
+      if (e.burnTickT <= 0) {
+        e.burnTickT += BURN_TICK;
+        e.hp -= BURN_DAMAGE * damageTypeMul(e, "fire");
+        burst(e.x, BULLET_Y, e.z, "#ff8a3a", 1, 3, 1);
+        if (e.hp <= 0) {
+          killEnemy(e);
+          return;
+        }
+      }
+    }
 
     if (
       e.type === "grunt" ||
@@ -6052,7 +6081,7 @@
     });
   }
 
-  function sendCoopEnemyHit(e, weak, dmg, b, hitscan, shield, type, slow) {
+  function sendCoopEnemyHit(e, weak, dmg, b, hitscan, shield, type, slow, burn) {
     if (onlineRole !== "client" || !onlineHostConn || !e.netId) return;
     sendTo(onlineHostConn, {
       t: "ehit",
@@ -6065,6 +6094,7 @@
       bt: b ? b.blastTotal || 0 : 0,
       type: type || "bullet",
       slow: slow || 0,
+      burn: burn || 0,
     });
   }
 
@@ -6083,6 +6113,7 @@
       return;
     }
     if (msg.slow) e.slowT = Math.max(e.slowT || 0, msg.slow);
+    if (msg.burn) applyBurn(e, msg.burn);
     e.hp -= (msg.dmg || 1) * damageTypeMul(e, type);
     if (e.hp <= 0) {
       killEnemy(e);
