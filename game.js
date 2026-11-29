@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r46";
+  const BUILD = "20261127r47";
 
   const C = {
     text: "#e8f3ff",
@@ -824,7 +824,7 @@
 
   let best = 0;
   try {
-    best = parseInt(localStorage.getItem("weakspot3d_best") || "0", 10) || 0;
+    best = parseInt(localStorage.getItem("weakspot3d_best_kills") || "0", 10) || 0;
   } catch (err) {
     best = 0;
   }
@@ -1357,7 +1357,7 @@
 
   function persistBest() {
     try {
-      localStorage.setItem("weakspot3d_best", String(best));
+      localStorage.setItem("weakspot3d_best_kills", String(best));
     } catch (err) {
       /* ignore */
     }
@@ -2804,7 +2804,7 @@
   function killEnemy(e) {
     if (e.dead) return;
     e.dead = true;
-    addScore(e.score);
+    addScore(1);
     kills++;
     burst(e.x, 1, e.z, e.color, 3, 9, 9);
     burst(e.x, 1, e.z, "#ffe873", 2, 7, 4);
@@ -3343,7 +3343,6 @@
         intermission -= dt;
         if (intermission <= 0) startWave(wave + 1);
       } else if (enemies.length === 0 && markers.length === 0) {
-        addScore(120 * wave);
         intermission = 2.0;
         banner = { text: "WAVE CLEAR", timer: 1.6, color: C.gold };
         tone("wave");
@@ -3482,7 +3481,7 @@
       octx.fillText("CO-OP  WAVE " + wave, 18, 36);
       octx.fillStyle = C.dim;
       octx.font = "13px " + FONT;
-      octx.fillText("SCORE " + score, 19, 56);
+      octx.fillText("KILLS " + score, 19, 56);
       octx.textAlign = "right";
       octx.fillStyle = coopLives <= 2 ? C.alert : C.dim;
       octx.fillText("LIVES " + coopLives, W - 18, 34);
@@ -3493,7 +3492,7 @@
       octx.fillText("WAVE " + wave, 18, 36);
       octx.fillStyle = C.dim;
       octx.font = "13px " + FONT;
-      octx.fillText("SCORE " + score, 19, 56);
+      octx.fillText("KILLS " + score, 19, 56);
       octx.textAlign = "right";
       octx.fillText("BEST " + best, W - 18, 34);
       octx.textAlign = "left";
@@ -4107,8 +4106,7 @@
 
     octx.fillStyle = C.dim;
     octx.font = "16px " + FONT;
-    octx.fillText("SCORE " + score + "        BEST " + best, W / 2, 318);
-    octx.fillText("KILLS " + kills, W / 2, 344);
+    octx.fillText("KILLS " + score + "        BEST " + best, W / 2, 318);
 
     octx.fillStyle = C.gold;
     octx.font = "bold 18px " + FONT;
@@ -5720,7 +5718,6 @@
       intermission -= dt;
       if (intermission <= 0) startWave(wave + 1);
     } else if (enemies.length === 0 && markers.length === 0) {
-      addScore(120 * wave);
       intermission = 2.0;
       banner = { text: "WAVE CLEAR", timer: 1.6, color: C.gold };
       broadcastNet({ t: "waveclear", sc: score });
@@ -5850,7 +5847,7 @@
     broadcastNet({ t: "gameover", sc: score, w: wave });
     state = "online";
     onlineStarted = false;
-    onlineStatus = "TEAM WIPED  ·  SCORE " + score;
+    onlineStatus = "TEAM WIPED  ·  KILLS " + score;
     clearCombatForPvp();
     player.alive = false;
     playerGroup.visible = false;
@@ -5866,7 +5863,7 @@
     coopLives = 0;
     if (typeof msg.sc === "number") score = msg.sc;
     if (typeof msg.w === "number") wave = msg.w;
-    onlineStatus = "TEAM WIPED  ·  SCORE " + score;
+    onlineStatus = "TEAM WIPED  ·  KILLS " + score;
     clearCombatForPvp();
     player.alive = false;
     playerGroup.visible = false;
