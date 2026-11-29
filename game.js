@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r52";
+  const BUILD = "20261127r53";
 
   const C = {
     text: "#e8f3ff",
@@ -71,8 +71,8 @@
   const WEAPONS = {
     rifle: {
       name: "RIFLE",
-      blurb: "Fast · wide spread",
-      stats: ["DMG 1", "AUTO", "WIDE SPREAD"],
+      blurb: "Bullet · fast · wide spread",
+      stats: ["BULLET · DMG 1", "AUTO", "WIDE SPREAD"],
       sfx: "shoot",
       fireRate: 0.16,
       heat: 0.075,
@@ -85,8 +85,8 @@
     },
     shotgun: {
       name: "SHOTGUN",
-      blurb: "Full-hit one-shot",
-      stats: ["DMG 0.65 x6", "SEMI-AUTO", "FULL-HIT KILL"],
+      blurb: "Bullet · full-hit one-shot",
+      stats: ["BULLET · DMG 0.65 x6", "SEMI-AUTO", "FULL-HIT KILL"],
       semi: true,
       sfx: "shotgun",
       fireRate: 0.75,
@@ -100,8 +100,8 @@
     },
     sniper: {
       name: "SNIPER",
-      blurb: "Perfect accuracy",
-      stats: ["DMG 3.75", "SEMI-AUTO", "100% ACC"],
+      blurb: "Bullet · perfect accuracy",
+      stats: ["BULLET · DMG 3.75", "SEMI-AUTO", "100% ACC"],
       semi: true,
       cooldownBar: true,
       sfx: "sniper",
@@ -116,8 +116,8 @@
     },
     railgun: {
       name: "RAILGUN",
-      blurb: "Pierces one enemy",
-      stats: ["PIERCE 1", "SEMI 2-BURST", "NO WALLS"],
+      blurb: "Bullet · pierces one enemy",
+      stats: ["BULLET · PIERCE 1", "SEMI 2-BURST", "NO WALLS"],
       semi: true,
       burst: 2,
       burstDelay: 0.12,
@@ -134,8 +134,8 @@
     },
     sword: {
       name: "SWORD",
-      blurb: "Semi-auto sweep · hits all in the cone",
-      stats: ["DMG 3.75", "SEMI-AUTO · 0.5s", "150° · 8.4 · NO HEAT"],
+      blurb: "Laser · semi-auto cone sweep",
+      stats: ["LASER · DMG 3.75", "SEMI-AUTO · 0.5s", "150° · 8.4 · NO HEAT"],
       sfx: "sword",
       melee: true,
       semi: true,
@@ -147,8 +147,8 @@
     },
     laser: {
       name: "LASER",
-      blurb: "Hitscan · one target",
-      stats: ["DMG 0.75", "100% ACC", "0.2s · HEAT .10"],
+      blurb: "Laser · hitscan · one target",
+      stats: ["LASER · DMG 0.75", "100% ACC", "0.2s · HEAT .10"],
       sfx: "laser",
       fireRate: 0.2,
       heat: 0.1,
@@ -160,8 +160,8 @@
     },
     grenade: {
       name: "GRENADE",
-      blurb: "Slow lob · explodes on impact",
-      stats: ["DMG 3.75", "SPLASH 3.3 · COOLDOWN", "NO WEAK SPOT"],
+      blurb: "Fire · slow lob · explodes on impact",
+      stats: ["FIRE · DMG 3.75", "SPLASH 3.3 · COOLDOWN", "NO WEAK SPOT"],
       sfx: "grenade",
       semi: true,
       cooldownBar: true,
