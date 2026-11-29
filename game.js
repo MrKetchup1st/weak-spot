@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r47";
+  const BUILD = "20261127r48";
 
   const C = {
     text: "#e8f3ff",
@@ -160,6 +160,10 @@
     },
   };
 
+  const SHOCKWAVE_RADIUS = WEAPONS.sword.range * 1.5;
+  const SHOCKWAVE_DAMAGE = WEAPONS.grenade.damage * 1.75;
+  const SHOCKWAVE_COOLDOWN = 6;
+
   const ABILITIES = {
     none: {
       name: "NONE",
@@ -198,19 +202,29 @@
       coolBonus: 1,
       heatCap: 2,
     },
+    shockwave: {
+      name: "SHOCKWAVE",
+      blurb: "360° burst · pierces shields & walls",
+      stats: [
+        "Q TO USE",
+        "360° · R " + SHOCKWAVE_RADIUS.toFixed(1),
+        "DMG " + SHOCKWAVE_DAMAGE.toFixed(2) + " · " + SHOCKWAVE_COOLDOWN + "s CD",
+      ],
+      coolBonus: 1,
+    },
   };
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade"];
-  const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods", "magazine"];
+  const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave"];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
   const ONLINE_BTN = { x: W - 190, y: 62, w: 172, h: 38 };
   const CONTROLS_BTN = { x: 18, y: 18, w: 172, h: 38 };
   const CONTROLS_ROW_X = 300;
   const CONTROLS_ROW_W = 400;
-  const CONTROLS_ROW_H = 34;
-  const CONTROLS_ROW_GAP = 8;
-  const CONTROLS_ROW_Y0 = 160;
+  const CONTROLS_ROW_H = 32;
+  const CONTROLS_ROW_GAP = 7;
+  const CONTROLS_ROW_Y0 = 150;
   const BINDING_ROWS = [
     ["up", "MOVE UP"],
     ["down", "MOVE DOWN"],
@@ -218,6 +232,7 @@
     ["right", "MOVE RIGHT"],
     ["dash", "DASH"],
     ["rampage", "RAMPAGE"],
+    ["shockwave", "SHOCKWAVE"],
     ["pause", "PAUSE"],
     ["menu", "MENU"],
   ];
@@ -228,6 +243,7 @@
     right: "KeyD",
     dash: "Space",
     rampage: "KeyF",
+    shockwave: "KeyQ",
     pause: "KeyP",
     menu: "KeyM",
   };
@@ -794,6 +810,7 @@
   let rampageTime = 0;
   let rampageCd = 0;
   let rampageFxT = 0;
+  let shockwaveCd = 0;
   let burstShots = 0;
   let burstTimer = 0;
   const hitBeam = { x: 0, z: 0 };
@@ -877,6 +894,7 @@
     shield: [520, 0.16, "square", 0.04, -380],
     grenade: [150, 0.1, "triangle", 0.04, -70],
     explode: [90, 0.32, "sawtooth", 0.07, -55],
+    shockwave: [320, 0.42, "sawtooth", 0.08, -260],
   };
 
   function tone(name) {
@@ -1179,10 +1197,15 @@
         selectedAbility = "magazine";
         ensureAbilityVisible(5);
         tone("cool");
+      } else if (e.code === "Digit7") {
+        selectedAbility = "shockwave";
+        ensureAbilityVisible(6);
+        tone("cool");
       }
     }
 
     if (e.code === bindings.dash && state === "playing") tryDash();
+    if (e.code === bindings.shockwave && state === "playing") tryShockwave();
 
     if (e.code === "Space") {
       if (state === "title" || state === "dead") startGame();
@@ -1675,6 +1698,7 @@
     rampageTime = 0;
     rampageCd = 0;
     rampageFxT = 0;
+    shockwaveCd = 0;
     burstShots = 0;
     burstTimer = 0;
     hitscanBeamT = 0;
@@ -1775,6 +1799,7 @@
     rampageTime = 0;
     rampageCd = 0;
     rampageFxT = 0;
+    shockwaveCd = 0;
     burstShots = 0;
     burstTimer = 0;
     hitscanBeamT = 0;
@@ -2136,6 +2161,52 @@
     tone("rampage");
   }
 
+  function tryShockwave() {
+    if (selectedAbility !== "shockwave" || player.stun > 0) return;
+    if (!player.alive || shockwaveCd > 0) return;
+    shockwaveCd = SHOCKWAVE_COOLDOWN;
+    triggerShockwave();
+  }
+
+  function triggerShockwave() {
+    const radius = SHOCKWAVE_RADIUS;
+    const damage = SHOCKWAVE_DAMAGE;
+    spawnShockwave(player.x, player.z, radius, 0x7be6ff);
+    burst(player.x, BULLET_Y, player.z, "#bfe9ff", 5, 14, 22);
+    burst(player.x, BULLET_Y, player.z, "#ffe873", 3, 10, 10);
+    tone("shockwave");
+
+    if (mode === "pvp") {
+      const rr = radius + PVP_BODY_R;
+      for (const id in onlineRemote) {
+        const r = onlineRemote[id];
+        if (!r || r.alive === false) continue;
+        const dx = r.x - player.x;
+        const dz = r.z - player.z;
+        if (dx * dx + dz * dz > rr * rr) continue;
+        sendPvpHit(id, false, damage);
+      }
+      return;
+    }
+
+    const coopClient = mode === "coop" && onlineRole === "client";
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const rr = radius + e.r;
+      const dx = e.x - player.x;
+      const dz = e.z - player.z;
+      if (dx * dx + dz * dz > rr * rr) continue;
+      if (coopClient) {
+        sendCoopEnemyHit(e, false, damage, null, false, false);
+      } else {
+        e.hp -= damage;
+        if (e.hp <= 0) killEnemy(e);
+      }
+      burst(e.x, BULLET_Y, e.z, "#bfe9ff", 2, 7, 5);
+    }
+  }
+
   function swingSword() {
     const w = activeWeapon;
     const dmg = w.damage;
@@ -2358,10 +2429,10 @@
     shockwaves.length = 0;
   }
 
-  function spawnShockwave(x, z, radius) {
+  function spawnShockwave(x, z, radius, color) {
     const geo = new THREE.RingGeometry(0.5, 0.72, 28);
     const mat = new THREE.MeshBasicMaterial({
-      color: 0xffb24a,
+      color: color === undefined ? 0xffb24a : color,
       transparent: true,
       opacity: 0.85,
       side: THREE.DoubleSide,
@@ -3367,6 +3438,7 @@
       if (p.life <= 0) p.dead = true;
     }
     if (hitscanBeamT > 0) hitscanBeamT -= dt;
+    if (shockwaveCd > 0) shockwaveCd = Math.max(0, shockwaveCd - dt);
     if (gunRecoil > 0) {
       gunRecoil *= Math.exp(-dt * 15);
       if (gunRecoil < 0.002) gunRecoil = 0;
@@ -3563,6 +3635,21 @@
       } else {
         label = "F · RAMPAGE READY";
         col = "#ffb24a";
+      }
+      octx.fillStyle = col;
+      octx.font = "11px " + FONT;
+      octx.fillText(label, 18, H - 66);
+    }
+
+    if (selectedAbility === "shockwave") {
+      let label;
+      let col;
+      if (shockwaveCd > 0) {
+        label = "SHOCKWAVE CD " + shockwaveCd.toFixed(1) + "s";
+        col = "#7e8ea6";
+      } else {
+        label = keyLabel(bindings.shockwave) + " · SHOCKWAVE READY";
+        col = "#7be6ff";
       }
       octx.fillStyle = col;
       octx.font = "11px " + FONT;
@@ -3973,6 +4060,20 @@
       octx.moveTo(-6, 8);
       octx.lineTo(6, 8);
       octx.stroke();
+    } else if (key === "shockwave") {
+      octx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) {
+        octx.beginPath();
+        octx.arc(0, 0, 5 + i * 5, 0, TAU);
+        octx.stroke();
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        octx.beginPath();
+        octx.moveTo(Math.cos(a) * 17, Math.sin(a) * 17);
+        octx.lineTo(Math.cos(a) * 20, Math.sin(a) * 20);
+        octx.stroke();
+      }
     } else {
       octx.beginPath();
       octx.arc(0, 0, 16, 0, TAU);
@@ -4046,6 +4147,12 @@
           adef.stats[1],
           adef.stats[2],
         ];
+      } else if (key === "shockwave") {
+        statList = [
+          keyLabel(bindings.shockwave) + " TO USE",
+          adef.stats[1],
+          adef.stats[2],
+        ];
       }
       for (let st = 0; st < statList.length; st++) {
         if (!statList[st]) continue;
@@ -4075,7 +4182,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  ·  1-6 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  1-7 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -4709,6 +4816,7 @@
     rampageTime = 0;
     rampageCd = 0;
     rampageFxT = 0;
+    shockwaveCd = 0;
     mouseDown = false;
     paused = false;
     keys.clear();
@@ -5893,6 +6001,7 @@
     rampageTime = 0;
     rampageCd = 0;
     rampageFxT = 0;
+    shockwaveCd = 0;
     mouseDown = false;
     paused = false;
     keys.clear();
