@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r53";
+  const BUILD = "20261127r54";
 
   const C = {
     text: "#e8f3ff",
@@ -172,6 +172,18 @@
       grenadeRadius: 3.3,
       grenadeR: 0.28,
     },
+    flame: {
+      name: "FLAMETHROWER",
+      blurb: "Fire · hold to spray · pierces enemies",
+      stats: ["FIRE · DMG 0.5", "HOLD · PIERCES ALL", "RANGE 12.2 · NO WALLS"],
+      sfx: "flame",
+      fireRate: 0.1,
+      heat: 0.04,
+      damage: 0.5,
+      flame: true,
+      range: 12.15,
+      cone: Math.PI / 3,
+    },
   };
 
   const SHOCKWAVE_RADIUS = WEAPONS.sword.range * 1.5;
@@ -228,7 +240,7 @@
     },
   };
 
-  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade"];
+  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame"];
   const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave"];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
@@ -739,6 +751,36 @@
     scene.add(swordConeGroup);
   }
 
+  const flameGroup = new THREE.Group();
+  {
+    const range = WEAPONS.flame.range;
+    const cone = WEAPONS.flame.cone;
+    const half = cone / 2;
+    const segs = 24;
+    const verts = [0, 0, 0];
+    for (let i = 0; i <= segs; i++) {
+      const a = -half + (cone * i) / segs;
+      verts.push(Math.sin(a) * range, 0, Math.cos(a) * range);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+    const idx = [];
+    for (let i = 0; i < segs; i++) idx.push(0, i + 1, i + 2);
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xff8a3a,
+      transparent: true,
+      opacity: 0.25,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    flameGroup.add(new THREE.Mesh(geo, mat));
+    flameGroup.visible = false;
+    flameGroup.position.y = 0.06;
+    scene.add(flameGroup);
+  }
+
   // ---------------------------------------------------------------------------
   // Bullet pools
   // ---------------------------------------------------------------------------
@@ -921,6 +963,7 @@
     grenade: [150, 0.1, "triangle", 0.04, -70],
     explode: [90, 0.32, "sawtooth", 0.07, -55],
     shockwave: [320, 0.42, "sawtooth", 0.08, -260],
+    flame: [170, 0.09, "sawtooth", 0.012, 50],
   };
 
   function tone(name) {
@@ -1205,6 +1248,10 @@
       } else if (e.code === "Digit7") {
         selectedWeapon = "grenade";
         ensureGarageVisible(6);
+        tone("cool");
+      } else if (e.code === "Digit8") {
+        selectedWeapon = "flame";
+        ensureGarageVisible(7);
         tone("cool");
       }
     } else if (state === "abilities") {
@@ -2344,6 +2391,7 @@
         const d = Math.hypot(dx, dz) || 1;
         if (d > range + PVP_BODY_R) continue;
         if ((dx * ax + dz * az) / d < cosHalf) continue;
+        if (segWallHit(player.x, player.z, r.x, r.z, 0.1)) continue;
         sendPvpHit(id, false, dmg);
         burst(r.x, BULLET_Y, r.z, "#cfe8ff", 2, 7, 5);
       }
@@ -2359,6 +2407,7 @@
         const d = Math.hypot(dx, dz) || 1;
         if (d > range + e.r) continue;
         if ((dx * ax + dz * az) / d < cosHalf) continue;
+        if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
         const shield =
           e.shieldHp > 0 && shieldFacesPoint(e, player.x, player.z);
         sendCoopEnemyHit(e, false, dmg, null, false, shield, "laser");
@@ -2383,6 +2432,7 @@
       const d = Math.hypot(dx, dz) || 1;
       if (d > range + e.r) continue;
       if ((dx * ax + dz * az) / d < cosHalf) continue;
+      if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
       if (e.shieldHp > 0 && shieldFacesPoint(e, player.x, player.z)) {
         damageShield(e, dmg, "laser");
         burst(e.x, BULLET_Y, e.z, "#a9e8ff", 2, 7, 5);
@@ -2406,6 +2456,10 @@
     }
     if (w.laser) {
       performLaser(w);
+      return;
+    }
+    if (w.flame) {
+      performFlame(w);
       return;
     }
     if (w.grenade) {
@@ -2872,6 +2926,74 @@
     tone("sniper");
   }
 
+  function spawnFlameFx(w) {
+    const base = Math.atan2(player.aimZ, player.aimX);
+    const cone = w.cone || Math.PI / 3;
+    for (let i = 0; i < 4; i++) {
+      if (particles.length >= 240) break;
+      const a = base + (Math.random() - 0.5) * cone;
+      const s = rand(11, 19);
+      const life = rand(0.18, 0.34);
+      particles.push({
+        x: player.x + Math.cos(a) * (player.r + 0.2),
+        y: BULLET_Y + rand(-0.1, 0.2),
+        z: player.z + Math.sin(a) * (player.r + 0.2),
+        vx: Math.cos(a) * s,
+        vz: Math.sin(a) * s,
+        vy: rand(0.6, 2.2),
+        life,
+        max: life,
+        size: rand(5, 10),
+        color: Math.random() < 0.5 ? "#ff8a3a" : "#ffd23c",
+        dead: false,
+      });
+    }
+  }
+
+  function performFlame(w) {
+    const ax = player.aimX;
+    const az = player.aimZ;
+    const range = w.range;
+    const cosHalf = Math.cos((w.cone || Math.PI / 3) / 2);
+    const damage = w.damage;
+    const coopClient = mode === "coop" && onlineRole === "client";
+    tone("flame");
+    spawnFlameFx(w);
+
+    if (mode === "pvp") {
+      for (const id in onlineRemote) {
+        const r = onlineRemote[id];
+        if (!r || r.alive === false) continue;
+        const dx = r.x - player.x;
+        const dz = r.z - player.z;
+        const d = Math.hypot(dx, dz) || 1;
+        if (d > range + PVP_BODY_R) continue;
+        if ((dx * ax + dz * az) / d < cosHalf) continue;
+        if (segWallHit(player.x, player.z, r.x, r.z, 0.1)) continue;
+        sendPvpHit(id, false, damage);
+      }
+      return;
+    }
+
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const dx = e.x - player.x;
+      const dz = e.z - player.z;
+      const d = Math.hypot(dx, dz) || 1;
+      if (d > range + e.r) continue;
+      if ((dx * ax + dz * az) / d < cosHalf) continue;
+      if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
+      if (coopClient) {
+        sendCoopEnemyHit(e, false, damage, null, false, false, "fire");
+      } else {
+        e.hp -= damage * damageTypeMul(e, "fire");
+        if (e.hp <= 0) killEnemy(e);
+      }
+      burst(e.x, BULLET_Y, e.z, "#ff8a3a", 2, 6, 2);
+    }
+  }
+
   function fireWeaponShot() {
     if (state !== "playing" || paused || player.overheated) return false;
     const ramp = rampageTime > 0;
@@ -2889,7 +3011,7 @@
         tone("overheat");
       }
     }
-    if (!activeWeapon.melee) {
+    if (!activeWeapon.melee && !activeWeapon.flame) {
       const heatAdd = activeWeapon.heat || 0.08;
       const kick = 0.5 + heatAdd * 4.5;
       gunRecoil = Math.min(2.4, gunRecoil + kick);
@@ -3555,6 +3677,20 @@
     playerRing.visible = show;
     rampageRing.visible = false;
     localWeakSprite.visible = false;
+    const flameOn =
+      show &&
+      !paused &&
+      state === "playing" &&
+      activeWeapon.flame &&
+      mouseDown &&
+      !player.overheated;
+    flameGroup.visible = flameOn;
+    if (flameOn) {
+      flameGroup.position.set(player.x, 0.06, player.z);
+      flameGroup.rotation.y = Math.atan2(player.aimX, player.aimZ);
+      flameGroup.children[0].material.opacity =
+        0.16 + 0.1 * Math.sin(time * 28) + Math.random() * 0.05;
+    }
     if (!show) return;
 
     const kick = Math.min(2.2, gunRecoil);
@@ -3811,6 +3947,16 @@
       octx.fillRect(-36, 0, 12, 12);
       octx.beginPath();
       octx.arc(-6, -16, 7, 0, TAU);
+      octx.fill();
+    } else if (key === "flame") {
+      octx.fillRect(-34, -4, 34, 8);
+      octx.fillRect(-38, 1, 10, 9);
+      octx.beginPath();
+      octx.moveTo(2, 0);
+      octx.quadraticCurveTo(6, -16, 18, -12);
+      octx.quadraticCurveTo(10, -6, 22, 0);
+      octx.quadraticCurveTo(10, 6, 18, 12);
+      octx.quadraticCurveTo(6, 16, 2, 0);
       octx.fill();
     } else {
       octx.fillRect(-28, -5, 54, 10);
@@ -4076,7 +4222,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  ·  1-7 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  1-8 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
