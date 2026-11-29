@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r44";
+  const BUILD = "20261127r45";
 
   const C = {
     text: "#e8f3ff",
@@ -159,8 +159,6 @@
       grenadeR: 0.28,
     },
   };
-
-  const GRENADE_RANGE = WEAPONS.shotgun.speed * WEAPONS.shotgun.life;
 
   const ABILITIES = {
     none: {
@@ -2316,6 +2314,17 @@
     if (!m) return;
     const ox = player.x + player.aimX * (player.r + 0.35);
     const oz = player.z + player.aimZ * (player.r + 0.35);
+    const tx = aimPoint.x;
+    const tz = aimPoint.z;
+    const dx = tx - ox;
+    const dz = tz - oz;
+    const dist = Math.hypot(dx, dz);
+    let ux = player.aimX;
+    let uz = player.aimZ;
+    if (dist > 0.001) {
+      ux = dx / dist;
+      uz = dz / dist;
+    }
     m.visible = true;
     m.position.set(ox, BULLET_Y, oz);
     const speed = w.grenadeSpeed || 16;
@@ -2324,12 +2333,14 @@
       z: oz,
       px: ox,
       pz: oz,
-      vx: player.aimX * speed,
-      vz: player.aimZ * speed,
+      vx: ux * speed,
+      vz: uz * speed,
       r: w.grenadeR || 0.28,
       radius: w.grenadeRadius || 3.3,
       damage: w.damage,
-      fuse: GRENADE_RANGE / speed,
+      fuse: Math.max(0.05, dist / speed),
+      landX: tx,
+      landZ: tz,
       mesh: m,
       dead: false,
     });
@@ -2435,6 +2446,11 @@
       g.z += g.vz * dt;
       g.mesh.position.set(g.x, BULLET_Y, g.z);
       g.fuse -= dt;
+      if (g.fuse <= 0 && g.landX !== undefined) {
+        g.x = g.landX;
+        g.z = g.landZ;
+        g.mesh.position.set(g.x, BULLET_Y, g.z);
+      }
 
       let boom = g.fuse <= 0;
       if (
