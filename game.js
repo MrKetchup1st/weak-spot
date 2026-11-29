@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r59";
+  const BUILD = "20261127r60";
 
   const C = {
     text: "#e8f3ff",
@@ -3982,13 +3982,14 @@
     playerRing.visible = show;
     rampageRing.visible = false;
     localWeakSprite.visible = false;
-    const flameOn =
+    const flameOn = !!(
       show &&
       !paused &&
       state === "playing" &&
       activeWeapon.flame &&
       mouseDown &&
-      !player.overheated;
+      !player.overheated
+    );
     flameGroup.visible = flameOn;
     if (flameOn) {
       flameGroup.position.set(player.x, 0.06, player.z);
