@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r50";
+  const BUILD = "20261127r51";
 
   const C = {
     text: "#e8f3ff",
@@ -540,8 +540,7 @@
   const runnerGeo = new THREE.OctahedronGeometry(0.9, 0);
   runnerGeo.scale(1, 0.7, 1);
 
-  const leadGeo = new THREE.DodecahedronGeometry(1.2, 0);
-  leadGeo.scale(1, 0.78, 1);
+  const leadGeo = new THREE.CylinderGeometry(1.05, 1.05, 1.2, 8);
 
   const ENEMY_GEO = {
     grunt: new THREE.BoxGeometry(1.7, 1.5, 1.7),
@@ -552,7 +551,7 @@
     warden: new THREE.CylinderGeometry(0.45, 1.15, 2.2, 6),
     shield: new THREE.BoxGeometry(1.6, 1.6, 1.4),
     lead: leadGeo,
-    armored: new THREE.BoxGeometry(1.9, 1.7, 1.8),
+    armored: new THREE.BoxGeometry(1.8, 1.8, 1.8),
   };
 
   const ENEMY_MAT = {
@@ -573,6 +572,14 @@
   const SHIELD_MAT = new THREE.MeshLambertMaterial({
     color: 0xa9d4e8,
     emissive: 0x16384a,
+  });
+  const ARMOR_RING_GEO = new THREE.RingGeometry(0.95, 1.15, 24);
+  const ARMOR_RING_MAT = new THREE.MeshBasicMaterial({
+    color: 0xdfe9f2,
+    transparent: true,
+    opacity: 0.55,
+    side: THREE.DoubleSide,
+    depthWrite: false,
   });
 
   const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9 };
@@ -2018,6 +2025,13 @@
       shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
       shieldMesh.position.y = 0.95;
       g.add(shieldMesh);
+    }
+    if (type === "lead" || type === "armored") {
+      const ring = new THREE.Mesh(ARMOR_RING_GEO, ARMOR_RING_MAT);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.03;
+      ring.scale.setScalar(r * 1.35);
+      g.add(ring);
     }
 
     scene.add(g);
@@ -5460,6 +5474,13 @@
       shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
       shieldMesh.position.y = 0.95;
       g.add(shieldMesh);
+    }
+    if (type === "lead" || type === "armored") {
+      const ring = new THREE.Mesh(ARMOR_RING_GEO, ARMOR_RING_MAT);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.03;
+      ring.scale.setScalar(r * 1.35);
+      g.add(ring);
     }
     scene.add(g);
     const e = {
