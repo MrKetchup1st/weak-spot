@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r45";
+  const BUILD = "20261127r46";
 
   const C = {
     text: "#e8f3ff",
@@ -1759,7 +1759,7 @@
       return Object.assign({}, base, {
         burst: 2,
         burstDelay: 0.75,
-        fireRate: 1.7,
+        fireRate: 2.4,
         grenadeRadius: 4.8,
       });
     }
