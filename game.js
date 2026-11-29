@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r55";
+  const BUILD = "20261127r56";
 
   const C = {
     text: "#e8f3ff",
@@ -1768,39 +1768,43 @@
     }
   }
 
-  function navDir(e, tx, tz, targetId) {
-    if (!segWallHit(e.x, e.z, tx, tz, e.r)) return null;
-
-    const g = targetId && coopNav[targetId];
-    const dist = g ? g.dist : navDist;
-    const idx = navIndexAt(e.x, e.z);
+  function navStepFrom(idx, dist) {
+    const base = dist[idx];
+    if (base <= 0) return -1;
     const ci = idx % NAV_COLS;
     const cj = (idx / NAV_COLS) | 0;
     let best = -1;
-    let bestD = Infinity;
-
-    if (navBlocked[idx] || dist[idx] < 0) {
-      for (let dj = -1; dj <= 1; dj++) {
-        for (let di = -1; di <= 1; di++) {
-          const ni = ci + di;
-          const nj = cj + dj;
-          if (ni < 0 || ni >= NAV_COLS || nj < 0 || nj >= NAV_ROWS) continue;
-          const nidx = nj * NAV_COLS + ni;
-          if (navBlocked[nidx] || dist[nidx] < 0) continue;
-          if (dist[nidx] < bestD) {
-            bestD = dist[nidx];
-            best = nidx;
-          }
-        }
+    let bestD = base;
+    for (let dj = -1; dj <= 1; dj++) {
+      const nj = cj + dj;
+      if (nj < 0 || nj >= NAV_ROWS) continue;
+      for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const ni = ci + di;
+        if (ni < 0 || ni >= NAV_COLS) continue;
+        const nidx = nj * NAV_COLS + ni;
+        if (navBlocked[nidx]) continue;
+        const nd = dist[nidx];
+        if (nd < 0 || nd >= bestD) continue;
+        bestD = nd;
+        best = nidx;
       }
-    } else {
-      best = idx;
-      bestD = dist[idx];
-      for (let dj = -1; dj <= 1; dj++) {
-        for (let di = -1; di <= 1; di++) {
-          if (!di && !dj) continue;
-          const ni = ci + di;
-          const nj = cj + dj;
+    }
+    return best;
+  }
+
+  function navNearestUnblocked(idx, dist) {
+    if (!navBlocked[idx] && dist[idx] >= 0) return idx;
+    const si = idx % NAV_COLS;
+    const sj = (idx / NAV_COLS) | 0;
+    let best = -1;
+    let bestD = Infinity;
+    for (let rad = 1; rad <= 5 && best < 0; rad++) {
+      for (let dj = -rad; dj <= rad; dj++) {
+        for (let di = -rad; di <= rad; di++) {
+          if (Math.max(Math.abs(di), Math.abs(dj)) !== rad) continue;
+          const ni = si + di;
+          const nj = sj + dj;
           if (ni < 0 || ni >= NAV_COLS || nj < 0 || nj >= NAV_ROWS) continue;
           const nidx = nj * NAV_COLS + ni;
           if (navBlocked[nidx] || dist[nidx] < 0) continue;
@@ -1811,11 +1815,41 @@
         }
       }
     }
-    if (best < 0 || best === idx) return null;
+    return best;
+  }
 
-    const dx = navCenterX(best) - e.x;
-    const dz = navCenterZ(best) - e.z;
-    const d = Math.hypot(dx, dz) || 1;
+  function navDir(e, tx, tz, targetId) {
+    if (!segWallHit(e.x, e.z, tx, tz, e.r)) return null;
+
+    const g = targetId && coopNav[targetId];
+    const dist = g ? g.dist : navDist;
+    const start = navNearestUnblocked(navIndexAt(e.x, e.z), dist);
+    if (start < 0) return null;
+
+    const path = [start];
+    let cur = start;
+    for (let step = 0; step < 10; step++) {
+      const nxt = navStepFrom(cur, dist);
+      if (nxt < 0) break;
+      path.push(nxt);
+      cur = nxt;
+    }
+
+    let target = -1;
+    for (let i = path.length - 1; i >= 0; i--) {
+      const cx = navCenterX(path[i]);
+      const cz = navCenterZ(path[i]);
+      if (!segWallHit(e.x, e.z, cx, cz, e.r)) {
+        target = path[i];
+        break;
+      }
+    }
+    if (target < 0) target = path.length > 1 ? path[1] : path[0];
+
+    const dx = navCenterX(target) - e.x;
+    const dz = navCenterZ(target) - e.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.12) return null;
     return { x: dx / d, z: dz / d };
   }
 
