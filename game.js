@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r43";
+  const BUILD = "20261127r44";
 
   const C = {
     text: "#e8f3ff",
@@ -147,7 +147,7 @@
     grenade: {
       name: "GRENADE",
       blurb: "Slow lob · explodes on impact",
-      stats: ["DMG 3.75", "SPLASH 2.2 · COOLDOWN", "NO WEAK SPOT"],
+      stats: ["DMG 3.75", "SPLASH 3.3 · COOLDOWN", "NO WEAK SPOT"],
       sfx: "grenade",
       semi: true,
       cooldownBar: true,
@@ -155,7 +155,7 @@
       damage: 3.75,
       grenade: true,
       grenadeSpeed: 16,
-      grenadeRadius: 2.2,
+      grenadeRadius: 3.3,
       grenadeR: 0.28,
     },
   };
@@ -1762,7 +1762,7 @@
         burst: 2,
         burstDelay: 0.75,
         fireRate: 1.7,
-        grenadeRadius: 3.2,
+        grenadeRadius: 4.8,
       });
     }
     return base;
@@ -2327,7 +2327,7 @@
       vx: player.aimX * speed,
       vz: player.aimZ * speed,
       r: w.grenadeR || 0.28,
-      radius: w.grenadeRadius || 2.2,
+      radius: w.grenadeRadius || 3.3,
       damage: w.damage,
       fuse: GRENADE_RANGE / speed,
       mesh: m,
