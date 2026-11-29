@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r56";
+  const BUILD = "20261127r57";
 
   const C = {
     text: "#e8f3ff",
@@ -40,6 +40,7 @@
     shield: { r: 1.2, speed: 3.0, weakR: 0.38, orbit: 1.6, orbitSpd: 1.2, color: "#6f8fa8", score: 320, spin: 0, hp: 8, barY: 2.35, shieldHp: 24 },
     lead: { r: 1.15, speed: 3.4, weakR: 0.4, orbit: 1.7, orbitSpd: 1.4, color: "#a7b4bf", score: 260, spin: 0.7, hp: 9, barY: 2.15, resist: { bullet: 0.5 } },
     armored: { r: 1.5, speed: 2.5, weakR: 0.46, orbit: 2.15, orbitSpd: 0.9, color: "#5f6d78", score: 360, spin: 0.3, hp: 16, barY: 2.5, resist: { bullet: 0.75, fire: 0.5 } },
+    necromancer: { r: 1.25, speed: 1.8, weakR: 0.44, orbit: 2.0, orbitSpd: 0.6, color: "#9a5cf0", score: 400, spin: 0, hp: 10, barY: 2.6 },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -58,6 +59,7 @@
     { type: "shield", role: "GUARD", desc: "Front shield blocks bullets. Flank or pierce it." },
     { type: "lead", role: "ARMOURED", desc: "Metal armour: takes 50% less bullet damage." },
     { type: "armored", role: "HEAVY", desc: "Heavy plate: 25% less bullet, 50% less fire." },
+    { type: "necromancer", role: "SUMMONER", desc: "Channels 1s, then summons 2 minions. Max 1 per wave." },
   ];
 
   const HEAT_COOL = 0.5;
@@ -174,8 +176,8 @@
     },
     flame: {
       name: "FLAMETHROWER",
-      blurb: "Fire · hold · pierces all · no weak spots",
-      stats: ["FIRE · DMG 0.5", "30° CONE · PIERCES ALL", "RANGE 12.2 · NO WEAK"],
+      blurb: "Fire · closer = hotter · no weak spots",
+      stats: ["FIRE · 0.25–0.9 DMG", "30° CONE · PIERCES ALL", "NO WEAK · NO WALLS"],
       sfx: "flame",
       fireRate: 0.1,
       heat: 0.04,
@@ -560,6 +562,7 @@
     shield: new THREE.BoxGeometry(1.6, 1.6, 1.4),
     lead: leadGeo,
     armored: new THREE.BoxGeometry(1.8, 1.8, 1.8),
+    necromancer: new THREE.ConeGeometry(1.05, 2.2, 6),
   };
 
   const ENEMY_MAT = {
@@ -572,6 +575,7 @@
     shield: new THREE.MeshLambertMaterial({ color: 0x6f8fa8 }),
     lead: new THREE.MeshLambertMaterial({ color: 0xa7b4bf, emissive: 0x1a232b }),
     armored: new THREE.MeshLambertMaterial({ color: 0x5f6d78, emissive: 0x0f151a }),
+    necromancer: new THREE.MeshLambertMaterial({ color: 0x9a5cf0, emissive: 0x1b0b33 }),
   };
 
   const WARDEN_BATON_GEO = new THREE.BoxGeometry(0.16, 0.16, 2.0);
@@ -590,7 +594,7 @@
     depthWrite: false,
   });
 
-  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9 };
+  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0 };
 
   const shadowGeo = new THREE.CircleGeometry(1, 14);
   const shadowMat = new THREE.MeshBasicMaterial({
@@ -990,6 +994,7 @@
     explode: [90, 0.32, "sawtooth", 0.07, -55],
     shockwave: [320, 0.42, "sawtooth", 0.08, -260],
     flame: [170, 0.09, "sawtooth", 0.012, 50],
+    summon: [260, 0.5, "triangle", 0.05, 420],
   };
 
   function tone(name) {
@@ -2022,6 +2027,7 @@
     if (w >= 4) pool.push("lead");
     if (w >= 6) pool.push("armored");
     if (w >= 8) pool.push("lead", "armored");
+    if (w >= 5) pool.push("necromancer");
     return pool[(Math.random() * pool.length) | 0];
   }
 
@@ -2073,9 +2079,15 @@
     let gap = Math.max(0.14, 0.32 - w * 0.01);
     if (coop && players > 1) gap = Math.max(0.11, gap / (1 + 0.06 * (players - 1)));
 
+    let necroUsed = false;
     for (let i = 0; i < n; i++) {
       const p = edgePos();
-      markers.push({ x: p.x, z: p.z, type: pickType(w), timer: 0.5 + i * gap });
+      let type = pickType(w);
+      if (type === "necromancer") {
+        if (necroUsed) type = "grunt";
+        else necroUsed = true;
+      }
+      markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
     }
 
     banner = {
@@ -2176,6 +2188,8 @@
           ? rand(0.7, 1.6)
           : type === "warden"
           ? rand(0.8, 1.5)
+          : type === "necromancer"
+          ? rand(2.0, 3.0)
           : rand(1.1, 2.5),
       strafe: Math.random() < 0.5 ? 1 : -1,
       mesh: g,
@@ -2193,6 +2207,25 @@
     if (e.shieldMesh) poseShield(e);
     enemies.push(e);
     return e;
+  }
+
+  function summonMinions(e) {
+    const choices = ["grunt", "spitter", "charger"];
+    for (let k = 0; k < 2; k++) {
+      const type = choices[(Math.random() * choices.length) | 0];
+      let x = e.x;
+      let z = e.z;
+      for (let tries = 0; tries < 8; tries++) {
+        const a = Math.random() * TAU;
+        const rad = e.r + 1.4 + Math.random() * 1.4;
+        x = clamp(e.x + Math.cos(a) * rad, -HALF_W + 2, HALF_W - 2);
+        z = clamp(e.z + Math.sin(a) * rad, -HALF_D + 2, HALF_D - 2);
+        if (!circleWallHit(x, z, 1.0)) break;
+      }
+      markers.push({ x: x, z: z, type: type, timer: 0.35 + k * 0.12 });
+    }
+    burst(e.x, 1, e.z, "#e2b8ff", 3, 9, 14);
+    tone("summon");
   }
 
   function poseShield(e) {
@@ -2986,14 +3019,18 @@
     tone("sniper");
   }
 
+  function flameFalloff(d, range) {
+    return 1.75 - 1.25 * clamp(d / range, 0, 1);
+  }
+
   function spawnFlameFx(w) {
     const base = Math.atan2(player.aimZ, player.aimX);
     const cone = w.cone || Math.PI / 6;
     for (let i = 0; i < 6; i++) {
       if (particles.length >= 240) break;
       const a = base + (Math.random() - 0.5) * cone * 0.95;
-      const s = rand(10, 20);
-      const life = rand(0.18, 0.36);
+      const s = rand(16, 28);
+      const life = rand(0.3, 0.6);
       const roll = Math.random();
       const color =
         roll < 0.34 ? "#fff2a8" : roll < 0.7 ? "#ffb028" : "#ff5a1f";
@@ -3034,7 +3071,7 @@
         if (d > range + PVP_BODY_R) continue;
         if ((dx * ax + dz * az) / d < cosHalf) continue;
         if (segWallHit(player.x, player.z, r.x, r.z, 0.1)) continue;
-        sendPvpHit(id, false, damage);
+        sendPvpHit(id, false, damage * flameFalloff(d, range));
       }
       return;
     }
@@ -3048,10 +3085,11 @@
       if (d > range + e.r) continue;
       if ((dx * ax + dz * az) / d < cosHalf) continue;
       if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
+      const dmg = damage * flameFalloff(d, range);
       if (coopClient) {
-        sendCoopEnemyHit(e, false, damage, null, false, false, "fire");
+        sendCoopEnemyHit(e, false, dmg, null, false, false, "fire");
       } else {
-        e.hp -= damage * damageTypeMul(e, "fire");
+        e.hp -= dmg * damageTypeMul(e, "fire");
         if (e.hp <= 0) killEnemy(e);
       }
       burst(e.x, BULLET_Y, e.z, "#ff8a3a", 2, 6, 2);
@@ -3307,6 +3345,41 @@
           e.stT = WARDEN_WINDUP;
         }
       }
+    } else if (e.type === "necromancer") {
+      e.faceX = nx;
+      e.faceZ = nz;
+      if (e.st === "summon") {
+        e.stT -= dt;
+        e.fireT = Math.max(e.fireT, 0);
+        e.summonFxT = (e.summonFxT || 0) - dt;
+        if (e.summonFxT <= 0) {
+          e.summonFxT = 0.2;
+          burst(e.x, 1, e.z, "#c08bff", 2, 5, 3);
+        }
+        if (e.stT <= 0) {
+          summonMinions(e);
+          e.st = "idle";
+          e.fireT = 2;
+        }
+      } else {
+        const want = 9 * e.sizeScale;
+        if (d > want + 2) {
+          const steer = navDir(e, tx, tz, targetId);
+          const sx = steer ? steer.x : nx;
+          const sz = steer ? steer.z : nz;
+          moveCircle(e, sx * e.speed * dt, sz * e.speed * dt, e.r);
+        } else if (d < want - 3) {
+          moveCircle(e, -nx * e.speed * dt, -nz * e.speed * dt, e.r);
+        }
+        e.fireT -= dt;
+        if (e.fireT <= 0) {
+          e.st = "summon";
+          e.stT = 1.0;
+          e.summonFxT = 0;
+          burst(e.x, 1, e.z, "#c08bff", 3, 9, 12);
+          tone("summon");
+        }
+      }
     } else if (e.type === "charger") {
       if (e.st === "idle") {
         const steer = navDir(e, tx, tz, targetId);
@@ -3352,7 +3425,11 @@
     }
 
     e.mesh.position.set(e.x, 0, e.z);
-    if (e.type === "shield" || e.type === "warden") {
+    if (
+      e.type === "shield" ||
+      e.type === "warden" ||
+      e.type === "necromancer"
+    ) {
       const fx = typeof e.faceX === "number" ? e.faceX : 0;
       const fz = typeof e.faceZ === "number" ? e.faceZ : 1;
       e.body.rotation.y = Math.atan2(fx, fz);
@@ -3702,8 +3779,8 @@
       p.z += p.vz * dt;
       if (p.flame) {
         p.vy += 1.5 * dt;
-        p.vx *= 0.9;
-        p.vz *= 0.9;
+        p.vx *= 0.995;
+        p.vz *= 0.995;
         if (p.life <= 0) p.dead = true;
         continue;
       }
@@ -4539,6 +4616,10 @@
         if (i === 0) octx.moveTo(px, py);
         else octx.lineTo(px, py);
       }
+    } else if (type === "necromancer") {
+      octx.moveTo(0, -19);
+      octx.lineTo(14, 15);
+      octx.lineTo(-14, 15);
     } else {
       octx.rect(-14, -14, 28, 28);
     }
@@ -4825,6 +4906,18 @@
           octx.fillStyle = "rgba(255,90,100," + (0.10 + 0.08 * pulse).toFixed(3) + ")";
           octx.fill();
           octx.strokeStyle = "rgba(255,90,100," + (0.45 + 0.25 * pulse).toFixed(3) + ")";
+          octx.lineWidth = 2;
+          octx.stroke();
+        } else if (e.type === "necromancer" && e.st === "summon") {
+          const c = projectTo(e.x, 0.05, e.z);
+          const prog = 1 - clamp(e.stT / 1.0, 0, 1);
+          const rad = 1.4 + prog * 3.4;
+          const pulse = 0.5 + 0.5 * Math.sin(time * 20);
+          octx.beginPath();
+          octx.arc(c.x, c.y, rad, 0, TAU);
+          octx.fillStyle = "rgba(150,90,240," + (0.1 + 0.08 * pulse).toFixed(3) + ")";
+          octx.fill();
+          octx.strokeStyle = "rgba(200,140,255," + (0.5 + 0.3 * pulse).toFixed(3) + ")";
           octx.lineWidth = 2;
           octx.stroke();
         }
