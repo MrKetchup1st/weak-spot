@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r49";
+  const BUILD = "20261127r50";
 
   const C = {
     text: "#e8f3ff",
@@ -47,6 +47,18 @@
       .sort((a, b) => TYPES[a].hp - TYPES[b].hp)
       .slice(0, 2)
   );
+
+  const ENEMY_INDEX = [
+    { type: "grunt", role: "BRUISER", desc: "Steady chaser with no special tricks." },
+    { type: "runner", role: "SWARM", desc: "Very fast and fragile; rushes straight in." },
+    { type: "spitter", role: "RANGED", desc: "Keeps its distance and spits projectiles." },
+    { type: "brute", role: "TANK", desc: "Slow tank; splits into two runners on death." },
+    { type: "charger", role: "RUSHER", desc: "Winds up, then charges across the arena." },
+    { type: "warden", role: "STUNNER", desc: "Swings a baton in a cone; hits stun you." },
+    { type: "shield", role: "GUARD", desc: "Front shield blocks bullets. Flank or pierce it." },
+    { type: "lead", role: "ARMOURED", desc: "Metal armour: takes 50% less bullet damage." },
+    { type: "armored", role: "HEAVY", desc: "Heavy plate: 25% less bullet, 50% less fire." },
+  ];
 
   const HEAT_COOL = 0.5;
   const OVERHEAT_COOL = 0.4;
@@ -222,6 +234,7 @@
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
   const ONLINE_BTN = { x: W - 190, y: 62, w: 172, h: 38 };
   const CONTROLS_BTN = { x: 18, y: 18, w: 172, h: 38 };
+  const ENEMY_INDEX_BTN = { x: 18, y: 62, w: 172, h: 38 };
   const CONTROLS_ROW_X = 300;
   const CONTROLS_ROW_W = 400;
   const CONTROLS_ROW_H = 32;
@@ -295,6 +308,7 @@
   const ABILITY_ROW_Y0 = 168;
   let abilityScroll = 0;
   let garageScroll = 0;
+  let indexScroll = 0;
   const START_RECT = { x: W / 2 - 100, y: 478, w: 200, h: 38 };
 
   // ---------------------------------------------------------------------------
@@ -1020,6 +1034,12 @@
     return Math.max(0, content - ABILITY_VIEW_H);
   }
 
+  function maxIndexScroll() {
+    const content =
+      ENEMY_INDEX.length * (ABILITY_ROW_H + ABILITY_ROW_GAP) - ABILITY_ROW_GAP;
+    return Math.max(0, content - ABILITY_VIEW_H);
+  }
+
   function abilityRowAt(px, py) {
     if (
       py < ABILITY_VIEW_Y ||
@@ -1059,6 +1079,9 @@
         e.preventDefault();
       } else if (state === "garage") {
         garageScroll = clamp(garageScroll + e.deltaY, 0, maxGarageScroll());
+        e.preventDefault();
+      } else if (state === "index") {
+        indexScroll = clamp(indexScroll + e.deltaY, 0, maxIndexScroll());
         e.preventDefault();
       }
     },
@@ -1238,17 +1261,28 @@
         mouseDown = false;
         tone("cool");
       }
+    } else if (e.code === "KeyI") {
+      if (state === "title") {
+        state = "index";
+        indexScroll = 0;
+        mouseDown = false;
+        tone("cool");
+      } else if (state === "index") {
+        state = "title";
+        mouseDown = false;
+        tone("cool");
+      }
     } else if (e.code === bindings.rampage) {
       if (state === "playing") tryRampage();
     } else if (e.code === bindings.menu) {
-      if (state === "playing" || state === "dead" || state === "garage" || state === "abilities") {
+      if (state === "playing" || state === "dead" || state === "garage" || state === "abilities" || state === "index") {
         returnToMenu();
       }
     } else if (e.code === bindings.pause || e.code === "Escape") {
       if (state === "playing" && mode !== "pvp" && mode !== "coop") {
         paused = !paused;
         if (paused) mouseDown = false;
-      } else if (state === "garage" || state === "abilities") {
+      } else if (state === "garage" || state === "abilities" || state === "index") {
         state = "title";
         mouseDown = false;
       }
@@ -1294,6 +1328,13 @@
         tone("cool");
         return;
       }
+      if (pointInRect(p.x, p.y, ENEMY_INDEX_BTN)) {
+        state = "index";
+        indexScroll = 0;
+        mouseDown = false;
+        tone("cool");
+        return;
+      }
       if (pointInRect(p.x, p.y, START_RECT)) {
         startGame();
         mouseDown = true;
@@ -1325,6 +1366,16 @@
         tone("cool");
         return;
       }
+      if (pointInRect(p.x, p.y, GARAGE_BACK_RECT)) {
+        state = "title";
+        mouseDown = false;
+        return;
+      }
+      return;
+    }
+    if (state === "index") {
+      refreshRect();
+      const p = mouseScreen();
       if (pointInRect(p.x, p.y, GARAGE_BACK_RECT)) {
         state = "title";
         mouseDown = false;
@@ -2297,7 +2348,7 @@
         if ((dx * ax + dz * az) / d < cosHalf) continue;
         const shield =
           e.shieldHp > 0 && shieldFacesPoint(e, player.x, player.z);
-        sendCoopEnemyHit(e, false, dmg, null, false, shield, "melee");
+        sendCoopEnemyHit(e, false, dmg, null, false, shield, "laser");
         burst(
           e.x,
           BULLET_Y,
@@ -2320,10 +2371,10 @@
       if (d > range + e.r) continue;
       if ((dx * ax + dz * az) / d < cosHalf) continue;
       if (e.shieldHp > 0 && shieldFacesPoint(e, player.x, player.z)) {
-        damageShield(e, dmg, "melee");
+        damageShield(e, dmg, "laser");
         burst(e.x, BULLET_Y, e.z, "#a9e8ff", 2, 7, 5);
       } else {
-        e.hp -= dmg * damageTypeMul(e, "melee");
+        e.hp -= dmg * damageTypeMul(e, "laser");
         if (e.hp <= 0) {
           killEnemy(e);
         } else {
@@ -3879,6 +3930,16 @@
     octx.font = "bold 15px " + FONT;
     octx.fillText("CONTROLS", cb.x + cb.w / 2, cb.y + 25);
 
+    const ib = ENEMY_INDEX_BTN;
+    octx.fillStyle = "rgba(30,80,120,0.30)";
+    octx.fillRect(ib.x, ib.y, ib.w, ib.h);
+    octx.strokeStyle = "#6fd0ff";
+    octx.lineWidth = 1.5;
+    octx.strokeRect(ib.x + 0.5, ib.y + 0.5, ib.w - 1, ib.h - 1);
+    octx.fillStyle = "#bfe9ff";
+    octx.font = "bold 15px " + FONT;
+    octx.fillText("ENEMY INDEX", ib.x + ib.w / 2, ib.y + 25);
+
     const sb = START_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
     octx.fillRect(sb.x, sb.y, sb.w, sb.h);
@@ -4219,6 +4280,166 @@
     octx.textAlign = "left";
   }
 
+  function drawEnemyGlyph(type, x, y) {
+    const t = TYPES[type];
+    octx.save();
+    octx.translate(x, y);
+    octx.fillStyle = t.color;
+    octx.strokeStyle = "rgba(232,243,255,0.45)";
+    octx.lineWidth = 2;
+    octx.beginPath();
+    if (type === "runner") {
+      octx.moveTo(0, -16);
+      octx.lineTo(14, 0);
+      octx.lineTo(0, 16);
+      octx.lineTo(-14, 0);
+    } else if (type === "charger") {
+      octx.rect(-19, -10, 38, 20);
+    } else if (type === "spitter" || type === "warden") {
+      for (let i = 0; i < 6; i++) {
+        const a = -Math.PI / 2 + (i * TAU) / 6;
+        const px = Math.cos(a) * 16;
+        const py = Math.sin(a) * 16;
+        if (i === 0) octx.moveTo(px, py);
+        else octx.lineTo(px, py);
+      }
+    } else if (type === "brute" || type === "lead") {
+      for (let i = 0; i < 8; i++) {
+        const a = -Math.PI / 2 + (i * TAU) / 8;
+        const px = Math.cos(a) * 17;
+        const py = Math.sin(a) * 17;
+        if (i === 0) octx.moveTo(px, py);
+        else octx.lineTo(px, py);
+      }
+    } else {
+      octx.rect(-14, -14, 28, 28);
+    }
+    octx.closePath();
+    octx.fill();
+    octx.stroke();
+    if (type === "shield") {
+      octx.fillStyle = "rgba(169,212,232,0.85)";
+      octx.fillRect(-21, -11, 5, 22);
+    }
+    if (type === "lead" || type === "armored") {
+      octx.strokeStyle = "rgba(255,255,255,0.55)";
+      octx.beginPath();
+      octx.arc(0, 0, 20, 0, TAU);
+      octx.stroke();
+    }
+    octx.restore();
+  }
+
+  function drawEnemyIndex() {
+    octx.fillStyle = "rgba(6,9,14,0.9)";
+    octx.fillRect(0, 0, W, H);
+
+    octx.textAlign = "center";
+    octx.fillStyle = C.text;
+    octx.font = "bold 42px " + FONT;
+    octx.fillText("ENEMY INDEX", W / 2, 118);
+
+    octx.fillStyle = C.dim;
+    octx.font = "13px " + FONT;
+    octx.fillText("KNOW YOUR TARGETS  ·  GLOWING CORES DIE INSTANTLY", W / 2, 144);
+
+    octx.save();
+    octx.beginPath();
+    octx.rect(ABILITY_VIEW_X, ABILITY_VIEW_Y, ABILITY_VIEW_W, ABILITY_VIEW_H);
+    octx.clip();
+
+    for (let i = 0; i < ENEMY_INDEX.length; i++) {
+      const item = ENEMY_INDEX[i];
+      const t = TYPES[item.type];
+      const x = ABILITY_ROW_X;
+      const y =
+        ABILITY_ROW_Y0 + i * (ABILITY_ROW_H + ABILITY_ROW_GAP) - indexScroll;
+      if (y + ABILITY_ROW_H < ABILITY_VIEW_Y || y > ABILITY_VIEW_Y + ABILITY_VIEW_H) {
+        continue;
+      }
+
+      octx.fillStyle = "rgba(10,16,24,0.82)";
+      octx.fillRect(x, y, ABILITY_ROW_W, ABILITY_ROW_H);
+      octx.strokeStyle = "#2a3a4c";
+      octx.lineWidth = 1;
+      octx.strokeRect(x + 0.5, y + 0.5, ABILITY_ROW_W - 1, ABILITY_ROW_H - 1);
+
+      drawEnemyGlyph(item.type, x + 52, y + ABILITY_ROW_H / 2);
+
+      octx.textAlign = "left";
+      octx.fillStyle = C.text;
+      octx.font = "bold 20px " + FONT;
+      octx.fillText(item.type.toUpperCase(), x + 96, y + 32);
+
+      octx.fillStyle = "#6fd0ff";
+      octx.font = "11px " + FONT;
+      octx.fillText(item.role, x + 96, y + 54);
+
+      octx.fillStyle = C.dim;
+      octx.font = "12px " + FONT;
+      octx.fillText(item.desc, x + 96, y + 76);
+
+      octx.textAlign = "right";
+      octx.fillStyle = "#9fb0c6";
+      octx.font = "12px " + FONT;
+      octx.fillText("HP " + t.hp, x + ABILITY_ROW_W - 28, y + 32);
+
+      octx.fillStyle = C.dim;
+      octx.font = "11px " + FONT;
+      octx.fillText("SPEED " + t.speed.toFixed(1), x + ABILITY_ROW_W - 28, y + 54);
+
+      let resist = "";
+      if (item.type === "shield") {
+        resist = "SHIELD: LASER -50%";
+      } else if (t.resist) {
+        const parts = [];
+        if (t.resist.bullet !== undefined) {
+          parts.push("BULLET -" + Math.round((1 - t.resist.bullet) * 100) + "%");
+        }
+        if (t.resist.fire !== undefined) {
+          parts.push("FIRE -" + Math.round((1 - t.resist.fire) * 100) + "%");
+        }
+        resist = parts.join("  ");
+      }
+      if (resist) octx.fillText(resist, x + ABILITY_ROW_W - 28, y + 76);
+      octx.textAlign = "left";
+    }
+    octx.restore();
+
+    const maxS = maxIndexScroll();
+    if (maxS > 0) {
+      const trackX = W - 34;
+      const trackY = ABILITY_VIEW_Y;
+      const trackH = ABILITY_VIEW_H;
+      octx.fillStyle = "rgba(20,30,44,0.85)";
+      octx.fillRect(trackX, trackY, 6, trackH);
+      const thumbH = Math.max(
+        28,
+        trackH * (ABILITY_VIEW_H / (ABILITY_VIEW_H + maxS))
+      );
+      const thumbY = trackY + (indexScroll / maxS) * (trackH - thumbH);
+      octx.fillStyle = "#4a6a8c";
+      octx.fillRect(trackX, thumbY, 6, thumbH);
+    }
+
+    octx.textAlign = "center";
+    octx.fillStyle = "#4a5a6e";
+    octx.font = "10px " + FONT;
+    octx.fillText("SCROLL  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+
+    const bb = GARAGE_BACK_RECT;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(bb.x, bb.y, bb.w, bb.h);
+    octx.strokeStyle = C.gold;
+    octx.lineWidth = 2;
+    octx.strokeRect(bb.x + 0.5, bb.y + 0.5, bb.w - 1, bb.h - 1);
+    octx.fillStyle = C.gold;
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("BACK", W / 2, bb.y + 25);
+
+    octx.textAlign = "left";
+  }
+
   function drawDead() {
     octx.fillStyle = "rgba(30,4,9,0.62)";
     octx.fillRect(0, 0, W, H);
@@ -4491,6 +4712,7 @@
     else if (state === "abilities") drawAbilities();
     else if (state === "online") drawOnline();
     else if (state === "controls") drawControls();
+    else if (state === "index") drawEnemyIndex();
     else if (state === "dead") drawDead();
     else if (paused) drawPaused();
   }
