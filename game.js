@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r42";
+  const BUILD = "20261127r43";
 
   const C = {
     text: "#e8f3ff",
@@ -144,7 +144,23 @@
       pierce: 0,
       range: 120,
     },
+    grenade: {
+      name: "GRENADE",
+      blurb: "Slow lob · explodes on impact",
+      stats: ["DMG 3.75", "SPLASH 2.2 · COOLDOWN", "NO WEAK SPOT"],
+      sfx: "grenade",
+      semi: true,
+      cooldownBar: true,
+      fireRate: 1.1,
+      damage: 3.75,
+      grenade: true,
+      grenadeSpeed: 16,
+      grenadeRadius: 2.2,
+      grenadeR: 0.28,
+    },
   };
+
+  const GRENADE_RANGE = WEAPONS.shotgun.speed * WEAPONS.shotgun.life;
 
   const ABILITIES = {
     none: {
@@ -186,7 +202,7 @@
     },
   };
 
-  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser"];
+  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade"];
   const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods", "magazine"];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
@@ -716,6 +732,11 @@
     new THREE.MeshBasicMaterial({ color: 0xff5a5a }),
     50
   );
+  const gPool = makePool(
+    new THREE.SphereGeometry(0.28, 8, 6),
+    new THREE.MeshLambertMaterial({ color: 0xffb24a, emissive: 0x5a2a00 }),
+    16
+  );
 
   // ---------------------------------------------------------------------------
   // State
@@ -724,6 +745,8 @@
   const enemies = [];
   const pbullets = [];
   const ebullets = [];
+  const grenades = [];
+  const shockwaves = [];
   const markers = [];
   const particles = [];
 
@@ -854,6 +877,8 @@
     sword: [180, 0.14, "triangle", 0.045, 700],
     laser: [1250, 0.06, "square", 0.03, -850],
     shield: [520, 0.16, "square", 0.04, -380],
+    grenade: [150, 0.1, "triangle", 0.04, -70],
+    explode: [90, 0.32, "sawtooth", 0.07, -55],
   };
 
   function tone(name) {
@@ -1125,6 +1150,10 @@
       } else if (e.code === "Digit6") {
         selectedWeapon = "laser";
         ensureGarageVisible(5);
+        tone("cool");
+      } else if (e.code === "Digit7") {
+        selectedWeapon = "grenade";
+        ensureGarageVisible(6);
         tone("cool");
       }
     } else if (state === "abilities") {
@@ -1656,6 +1685,7 @@
     for (let i = 0; i < pbullets.length; i++) pPool.give(pbullets[i].mesh);
     for (let i = 0; i < ebullets.length; i++) ePool.give(ebullets[i].mesh);
     pbullets.length = 0;
+    clearGrenades();
     ebullets.length = 0;
     markers.length = 0;
     particles.length = 0;
@@ -1727,6 +1757,14 @@
         pierce: 1,
       });
     }
+    if (selectedWeapon === "grenade") {
+      return Object.assign({}, base, {
+        burst: 2,
+        burstDelay: 0.75,
+        fireRate: 1.7,
+        grenadeRadius: 3.2,
+      });
+    }
     return base;
   }
 
@@ -1755,6 +1793,7 @@
     for (let i = 0; i < pbullets.length; i++) pPool.give(pbullets[i].mesh);
     for (let i = 0; i < ebullets.length; i++) ePool.give(ebullets[i].mesh);
     pbullets.length = 0;
+    clearGrenades();
     ebullets.length = 0;
     markers.length = 0;
     particles.length = 0;
@@ -2216,6 +2255,10 @@
       performLaser(w);
       return;
     }
+    if (w.grenade) {
+      launchGrenade(w);
+      return;
+    }
     if (w.hitscan) {
       performHitscan();
       return;
@@ -2266,6 +2309,182 @@
     }
 
     if (fired) tone(w.sfx);
+  }
+
+  function launchGrenade(w) {
+    const m = gPool.take();
+    if (!m) return;
+    const ox = player.x + player.aimX * (player.r + 0.35);
+    const oz = player.z + player.aimZ * (player.r + 0.35);
+    m.visible = true;
+    m.position.set(ox, BULLET_Y, oz);
+    const speed = w.grenadeSpeed || 16;
+    grenades.push({
+      x: ox,
+      z: oz,
+      px: ox,
+      pz: oz,
+      vx: player.aimX * speed,
+      vz: player.aimZ * speed,
+      r: w.grenadeR || 0.28,
+      radius: w.grenadeRadius || 2.2,
+      damage: w.damage,
+      fuse: GRENADE_RANGE / speed,
+      mesh: m,
+      dead: false,
+    });
+    tone(w.sfx);
+  }
+
+  function clearGrenades() {
+    for (let i = 0; i < grenades.length; i++) gPool.give(grenades[i].mesh);
+    grenades.length = 0;
+    for (let i = 0; i < shockwaves.length; i++) {
+      scene.remove(shockwaves[i].mesh);
+      shockwaves[i].geo.dispose();
+      shockwaves[i].mat.dispose();
+    }
+    shockwaves.length = 0;
+  }
+
+  function spawnShockwave(x, z, radius) {
+    const geo = new THREE.RingGeometry(0.5, 0.72, 28);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffb24a,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0.05, z);
+    scene.add(mesh);
+    shockwaves.push({ mesh: mesh, geo: geo, mat: mat, t: 0, dur: 0.35, radius: radius });
+  }
+
+  function updateShockwaves(dt) {
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const s = shockwaves[i];
+      s.t += dt;
+      const k = Math.min(1, s.t / s.dur);
+      const maxScale = s.radius / 0.72;
+      s.mesh.scale.setScalar(0.25 + (maxScale - 0.25) * k);
+      s.mat.opacity = 0.85 * (1 - k);
+      if (k >= 1) {
+        scene.remove(s.mesh);
+        s.geo.dispose();
+        s.mat.dispose();
+        shockwaves.splice(i, 1);
+      }
+    }
+  }
+
+  function explodeGrenade(g) {
+    if (g.dead) return;
+    g.dead = true;
+    const x = g.x;
+    const z = g.z;
+    const radius = g.radius;
+    const damage = g.damage;
+    spawnShockwave(x, z, radius);
+    burst(x, BULLET_Y, z, "#ffb24a", 4, 12, 16);
+    burst(x, BULLET_Y, z, "#ffe873", 3, 10, 8);
+    tone("explode");
+
+    if (mode === "pvp") {
+      for (const id in onlineRemote) {
+        const r = onlineRemote[id];
+        if (!r || r.alive === false) continue;
+        const dx = r.x - x;
+        const dz = r.z - z;
+        if (dx * dx + dz * dz > radius * radius) continue;
+        if (segWallHit(x, z, r.x, r.z, 0)) continue;
+        sendPvpHit(id, false, damage);
+      }
+      return;
+    }
+
+    const coopClient = mode === "coop" && onlineRole === "client";
+    for (let k = 0; k < enemies.length; k++) {
+      const e = enemies[k];
+      if (e.dead) continue;
+      const dx = e.x - x;
+      const dz = e.z - z;
+      if (dx * dx + dz * dz > radius * radius) continue;
+      if (segWallHit(x, z, e.x, e.z, 0)) continue;
+      if (coopClient) {
+        sendCoopEnemyHit(e, false, damage, null, false, false);
+        burst(e.x, BULLET_Y, e.z, "#ffb24a", 2, 6, 3);
+      } else {
+        e.hp -= damage;
+        if (e.hp <= 0) killEnemy(e);
+        else burst(e.x, BULLET_Y, e.z, "#ffb24a", 2, 6, 3);
+      }
+    }
+  }
+
+  function updateGrenades(dt) {
+    if (state !== "playing" || grenades.length === 0) return;
+    for (let i = 0; i < grenades.length; i++) {
+      const g = grenades[i];
+      if (g.dead) continue;
+      g.px = g.x;
+      g.pz = g.z;
+      g.x += g.vx * dt;
+      g.z += g.vz * dt;
+      g.mesh.position.set(g.x, BULLET_Y, g.z);
+      g.fuse -= dt;
+
+      let boom = g.fuse <= 0;
+      if (
+        g.x < -HALF_W + g.r ||
+        g.x > HALF_W - g.r ||
+        g.z < -HALF_D + g.r ||
+        g.z > HALF_D - g.r
+      ) {
+        boom = true;
+      }
+      if (!boom && segWallHit(g.px, g.pz, g.x, g.z, g.r)) boom = true;
+
+      if (!boom) {
+        for (let k = 0; k < enemies.length; k++) {
+          const e = enemies[k];
+          if (e.dead) continue;
+          const rr = e.r + g.r;
+          const dx = e.x - g.x;
+          const dz = e.z - g.z;
+          if (dx * dx + dz * dz < rr * rr) {
+            boom = true;
+            break;
+          }
+        }
+      }
+
+      if (!boom && mode === "pvp") {
+        for (const id in onlineRemote) {
+          const r = onlineRemote[id];
+          if (!r || r.alive === false) continue;
+          const rr = PVP_BODY_R + g.r;
+          const dx = r.x - g.x;
+          const dz = r.z - g.z;
+          if (dx * dx + dz * dz < rr * rr) {
+            boom = true;
+            break;
+          }
+        }
+      }
+
+      if (boom) explodeGrenade(g);
+    }
+
+    let j = 0;
+    for (let i = 0; i < grenades.length; i++) {
+      const g = grenades[i];
+      if (g.dead) gPool.give(g.mesh);
+      else grenades[j++] = g;
+    }
+    grenades.length = j;
   }
 
   function laserCandidates(ax, az, range, usePvp, pierceShield) {
@@ -3152,6 +3371,8 @@
           swordSlashFrom + (swordSlashTo - swordSlashFrom) * p;
       }
     }
+    updateGrenades(dt);
+    updateShockwaves(dt);
     compact(particles);
   }
 
@@ -3397,6 +3618,12 @@
       octx.arc(16, -9, 4, 0, TAU);
       octx.fill();
       octx.fillRect(26, -1, 10, 2);
+    } else if (key === "grenade") {
+      octx.fillRect(-30, -6, 46, 14);
+      octx.fillRect(-36, 0, 12, 12);
+      octx.beginPath();
+      octx.arc(-6, -16, 7, 0, TAU);
+      octx.fill();
     } else {
       octx.fillRect(-28, -5, 54, 10);
       octx.fillRect(-34, 1, 10, 12);
@@ -3651,7 +3878,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  ·  1-6 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  1-7 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -4434,6 +4661,7 @@
     for (let i = 0; i < pbullets.length; i++) pPool.give(pbullets[i].mesh);
     for (let i = 0; i < ebullets.length; i++) ePool.give(ebullets[i].mesh);
     pbullets.length = 0;
+    clearGrenades();
     ebullets.length = 0;
     markers.length = 0;
     particles.length = 0;
