@@ -66,10 +66,10 @@
 
   const HEAT_COOL = 0.5;
   const OVERHEAT_COOL = 0.3;
-  const OVERHEAT_RESET = 0.35;
+  const OVERHEAT_RESET = 0.2;
   const RAMPAGE_DURATION = 6;
   const RAMPAGE_COOLDOWN = 18;
-  const RAMPAGE_HEAT_GAIN = 0.25;
+  const RAMPAGE_HEAT_GAIN = 0.25;a
   const RAMPAGE_HEAT_DRAIN = 2;
   const BURN_DAMAGE = 0.1;
   const BURN_TICK = 0.1;
@@ -1916,9 +1916,9 @@
       return Object.assign({}, base, {
         semi: true,
         spread: 0.03,
-        fireRate: 0.7,
-        heat: 0.04,
-        damage: 0.5,
+        fireRate: 1.5,
+        heat: 0.05,
+        damage: 0.9,
         burst: 5,
         burstDelay: 0.08,
       });
