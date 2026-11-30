@@ -51,15 +51,15 @@
   );
 
   const ENEMY_INDEX = [
-    { type: "grunt", role: "BRUISER", desc: "Steady chaser with no special tricks." },
+    { type: "grunt", role: "NONE", desc: "Steady chaser with no special tricks." },
     { type: "runner", role: "SWARM", desc: "Very fast and fragile; rushes straight in." },
-    { type: "spitter", role: "RANGED", desc: "Keeps its distance and spits projectiles." },
+    { type: "spitter", role: "MARKSMAN", desc: "Keeps its distance and spits projectiles." },
     { type: "brute", role: "TANK", desc: "Slow tank; splits into two runners on death." },
-    { type: "charger", role: "RUSHER", desc: "Winds up, then charges across the arena." },
-    { type: "warden", role: "STUNNER", desc: "Swings a baton in a cone; hits stun you." },
-    { type: "shield", role: "GUARD", desc: "Front shield blocks bullets. Flank or pierce it." },
-    { type: "lead", role: "ARMOURED", desc: "Metal armour: takes 50% less bullet damage." },
-    { type: "armored", role: "HEAVY", desc: "Heavy plate: 25% less bullet, 50% less fire." },
+    { type: "charger", role: "SWARM", desc: "Winds up, then charges across the arena." },
+    { type: "warden", role: "NONE", desc: "Swings a baton in a cone; hits stun you." },
+    { type: "shield", role: "TANK", desc: "Front shield blocks bullets. Flank or pierce it." },
+    { type: "lead", role: "TANK", desc: "Metal armour: takes 50% less bullet damage." },
+    { type: "armored", role: "TANK", desc: "Heavy plate: 25% less bullet, 50% less fire." },
     { type: "necromancer", role: "SUMMONER", desc: "Channels 1s, then summons 2 minions. Max 1 per wave." },
     { type: "gunner", role: "MARKSMAN", desc: "Sweeping 5-shot bursts. Its bullets stun." },
   ];
@@ -189,7 +189,7 @@
       flame: true,
       range: 12.15,
       cone: Math.PI / 6,
-      burnDur: 1.0,
+      burnDur: 3.0,
     },
   };
 
@@ -1973,7 +1973,7 @@
         heat: base.heat * 1.25,
         slow: 0.85,
         slowDur: 1.2,
-        burnDur: 2.0,
+        burnDur: 6.0,
       });
     }
     return base;
