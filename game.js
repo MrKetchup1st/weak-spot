@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r70";
+  const BUILD = "20261127r71";
 
   const C = {
     text: "#e8f3ff",
@@ -1417,29 +1417,38 @@
     }
     if (state === "playing" && sandboxMode) {
       const list = sandboxEnemyList();
-      if (e.code === "BracketLeft" || e.code === "KeyZ") {
+      const keyName = (e.key || "").toLowerCase();
+      if (
+        e.code === "BracketLeft" ||
+        e.code === "KeyZ" ||
+        keyName === "z"
+      ) {
         sandboxEnemyIdx =
           (sandboxEnemyIdx - 1 + list.length) % list.length;
         tone("cool");
         return;
       }
-      if (e.code === "BracketRight" || e.code === "KeyC") {
+      if (
+        e.code === "BracketRight" ||
+        e.code === "KeyC" ||
+        keyName === "c"
+      ) {
         sandboxEnemyIdx = (sandboxEnemyIdx + 1) % list.length;
         tone("cool");
         return;
       }
-      if (e.code === "Comma" || e.code === "KeyJ") {
+      if (e.code === "Comma" || e.code === "KeyJ" || keyName === "j") {
         sandboxCardIdx =
           (sandboxCardIdx - 1 + CARD_IDS.length) % CARD_IDS.length;
         tone("cool");
         return;
       }
-      if (e.code === "Period" || e.code === "KeyK") {
+      if (e.code === "Period" || e.code === "KeyK" || keyName === "k") {
         sandboxCardIdx = (sandboxCardIdx + 1) % CARD_IDS.length;
         tone("cool");
         return;
       }
-      if (e.code === "KeyG") {
+      if (e.code === "KeyG" || keyName === "g") {
         applyCard(CARD_IDS[sandboxCardIdx % CARD_IDS.length]);
         return;
       }
@@ -1447,12 +1456,12 @@
         sandboxSpawn();
         return;
       }
-      if (e.code === "KeyX") {
+      if (e.code === "KeyX" || keyName === "x") {
         sandboxClear();
         tone("cool");
         return;
       }
-      if (e.code === "KeyI") {
+      if (e.code === "KeyI" || keyName === "i") {
         sandboxGod = !sandboxGod;
         tone("cool");
         return;
@@ -1655,6 +1664,48 @@
             mouseDown = false;
             return;
           }
+        }
+      }
+      if (sandboxMode) {
+        const p = mouseScreen();
+        const b = sandboxButtons();
+        if (pointInRect(p.x, p.y, b.enemyPrev)) {
+          sandboxCycleEnemy(-1);
+          tone("cool");
+          return;
+        }
+        if (pointInRect(p.x, p.y, b.enemyNext)) {
+          sandboxCycleEnemy(1);
+          tone("cool");
+          return;
+        }
+        if (pointInRect(p.x, p.y, b.spawn)) {
+          sandboxSpawn();
+          return;
+        }
+        if (pointInRect(p.x, p.y, b.cardPrev)) {
+          sandboxCycleCard(-1);
+          tone("cool");
+          return;
+        }
+        if (pointInRect(p.x, p.y, b.cardNext)) {
+          sandboxCycleCard(1);
+          tone("cool");
+          return;
+        }
+        if (pointInRect(p.x, p.y, b.give)) {
+          applyCard(CARD_IDS[sandboxCardIdx % CARD_IDS.length]);
+          return;
+        }
+        if (pointInRect(p.x, p.y, b.clear)) {
+          sandboxClear();
+          tone("cool");
+          return;
+        }
+        if (pointInRect(p.x, p.y, b.god)) {
+          sandboxGod = !sandboxGod;
+          tone("cool");
+          return;
         }
       }
       mouseDown = true;
@@ -2398,6 +2449,31 @@
     return ENEMY_INDEX.map((x) => x.type);
   }
 
+  function sandboxCycleEnemy(dir) {
+    const n = sandboxEnemyList().length;
+    sandboxEnemyIdx = (sandboxEnemyIdx + dir + n) % n;
+  }
+
+  function sandboxCycleCard(dir) {
+    sandboxCardIdx =
+      (sandboxCardIdx + dir + CARD_IDS.length) % CARD_IDS.length;
+  }
+
+  function sandboxButtons() {
+    const x = W - 390;
+    const y = H - 230;
+    return {
+      enemyPrev: { x: x + 228, y: y + 34, w: 26, h: 22 },
+      enemyNext: { x: x + 258, y: y + 34, w: 26, h: 22 },
+      spawn: { x: x + 290, y: y + 34, w: 68, h: 22 },
+      cardPrev: { x: x + 228, y: y + 60, w: 26, h: 22 },
+      cardNext: { x: x + 258, y: y + 60, w: 26, h: 22 },
+      give: { x: x + 290, y: y + 60, w: 68, h: 22 },
+      clear: { x: x + 250, y: y + 86, w: 108, h: 22 },
+      god: { x: x + 250, y: y + 112, w: 108, h: 22 },
+    };
+  }
+
   function sandboxSpawn() {
     const list = sandboxEnemyList();
     const type = list[sandboxEnemyIdx % list.length];
@@ -2467,6 +2543,19 @@
     octx.textAlign = "left";
   }
 
+  function drawMiniButton(r, label, color) {
+    octx.fillStyle = "rgba(30,80,120,0.35)";
+    octx.fillRect(r.x, r.y, r.w, r.h);
+    octx.strokeStyle = color;
+    octx.lineWidth = 1;
+    octx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+    octx.fillStyle = "#bfe9ff";
+    octx.font = "bold 11px " + FONT;
+    octx.textAlign = "center";
+    octx.fillText(label, r.x + r.w / 2, r.y + 15);
+    octx.textAlign = "left";
+  }
+
   function drawSandbox() {
     const enemies = sandboxEnemyList();
     const type = enemies[sandboxEnemyIdx % enemies.length];
@@ -2475,6 +2564,7 @@
     const y = H - 230;
     const w = 372;
     const h = 196;
+    const b = sandboxButtons();
     octx.fillStyle = "rgba(6,10,16,0.8)";
     octx.fillRect(x, y, w, h);
     octx.strokeStyle = "#6fd0ff";
@@ -2486,25 +2576,23 @@
     octx.fillText("SANDBOX", x + 14, y + 22);
     octx.fillStyle = "#9fb0c6";
     octx.font = "11px " + FONT;
-    octx.fillText(
-      "ENEMY Z/C " + type.toUpperCase() + "   ENTER SPAWN",
-      x + 14,
-      y + 48
+    octx.fillText("ENEMY: " + type.toUpperCase(), x + 14, y + 48);
+    octx.fillText("CARD: " + CARD_DEFS[cardId].name, x + 14, y + 74);
+    drawMiniButton(b.enemyPrev, "<", "#6fd0ff");
+    drawMiniButton(b.enemyNext, ">", "#6fd0ff");
+    drawMiniButton(b.spawn, "SPAWN", "#9fe8a8");
+    drawMiniButton(b.cardPrev, "<", "#6fd0ff");
+    drawMiniButton(b.cardNext, ">", "#6fd0ff");
+    drawMiniButton(b.give, "GIVE", "#9fe8a8");
+    drawMiniButton(b.clear, "CLEAR ENEMIES", "#ff8a8a");
+    drawMiniButton(
+      b.god,
+      "GOD: " + (sandboxGod ? "ON" : "OFF"),
+      sandboxGod ? "#9fe8a8" : "#6fd0ff"
     );
-    octx.fillText(
-      "CARD  J/K " + CARD_DEFS[cardId].name + "   G GIVE",
-      x + 14,
-      y + 70
-    );
-    octx.fillText("X CLEAR ENEMIES", x + 14, y + 92);
-    octx.fillText(
-      "I GOD MODE: " + (sandboxGod ? "ON" : "OFF"),
-      x + 14,
-      y + 114
-    );
-    octx.fillText("1-0 SWITCH WEAPONS", x + 14, y + 136);
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
+    octx.fillText("Z/C OR CLICK  ·  1-0 WEAPONS", x + 14, y + 158);
     octx.fillText(
       "DMG x" +
         cardDamageMul.toFixed(2) +
@@ -2513,7 +2601,7 @@
         "   SPD x" +
         cardSpeedMul.toFixed(2),
       x + 14,
-      y + 160
+      y + 180
     );
     octx.textAlign = "left";
   }
