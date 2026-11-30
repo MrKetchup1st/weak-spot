@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r77";
+  const BUILD = "20261127r78";
 
   const C = {
     text: "#e8f3ff",
@@ -266,10 +266,16 @@
       stats: ["ABILITY", "100 HP · 40s", "30s CD"],
       coolBonus: 1,
     },
+    grenadeturret: {
+      name: "GRENADE TURRET",
+      blurb: "Deploy a 100 HP grenade turret",
+      stats: ["ABILITY", "100 HP · 40s", "30s CD"],
+      coolBonus: 1,
+    },
   };
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame"];
-  const ABILITY_ORDER = ["none", "cooldown", "turret", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind"];
+  const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind"];
 
   const CARD_DEFS = {
     firerate: { name: "QUICK HANDS", desc: "+10% fire rate", color: "#ffd23c" },
@@ -290,6 +296,7 @@
     "magazine",
     "shockwave",
     "turret",
+    "grenadeturret",
   ];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
@@ -1063,6 +1070,7 @@
   let cardChoice = null;
   let turret = null;
   let turretCd = 0;
+  let grenadeTurretCd = 0;
   let sandboxGod = false;
   let sandboxEnemyIdx = 0;
   let sandboxCardIdx = 0;
@@ -1421,36 +1429,40 @@
         ensureAbilityVisible(0);
         tone("cool");
       } else if (e.code === "Digit2") {
-        selectedAbility = "cooldown";
+        selectedAbility = "turret";
         ensureAbilityVisible(1);
         tone("cool");
       } else if (e.code === "Digit3") {
-        selectedAbility = "turret";
+        selectedAbility = "grenadeturret";
         ensureAbilityVisible(2);
         tone("cool");
       } else if (e.code === "Digit4") {
-        selectedAbility = "dash";
+        selectedAbility = "cooldown";
         ensureAbilityVisible(3);
         tone("cool");
       } else if (e.code === "Digit5") {
-        selectedAbility = "rampage";
+        selectedAbility = "dash";
         ensureAbilityVisible(4);
         tone("cool");
       } else if (e.code === "Digit6") {
-        selectedAbility = "mods";
+        selectedAbility = "rampage";
         ensureAbilityVisible(5);
         tone("cool");
       } else if (e.code === "Digit7") {
-        selectedAbility = "magazine";
+        selectedAbility = "mods";
         ensureAbilityVisible(6);
         tone("cool");
       } else if (e.code === "Digit8") {
-        selectedAbility = "shockwave";
+        selectedAbility = "magazine";
         ensureAbilityVisible(7);
         tone("cool");
       } else if (e.code === "Digit9") {
-        selectedAbility = "secondwind";
+        selectedAbility = "shockwave";
         ensureAbilityVisible(8);
+        tone("cool");
+      } else if (e.code === "Digit0") {
+        selectedAbility = "secondwind";
+        ensureAbilityVisible(9);
         tone("cool");
       }
     }
@@ -2154,6 +2166,7 @@
     rampageFxT = 0;
     shockwaveCd = 0;
     turretCd = 0;
+    grenadeTurretCd = 0;
     burstShots = 0;
     burstTimer = 0;
     hitscanBeamT = 0;
@@ -2293,6 +2306,7 @@
     rampageFxT = 0;
     shockwaveCd = 0;
     turretCd = 0;
+    grenadeTurretCd = 0;
     burstShots = 0;
     burstTimer = 0;
     hitscanBeamT = 0;
@@ -2421,7 +2435,7 @@
     return true;
   }
 
-  function spawnTurret(ability) {
+  function spawnTurret(ability, kind) {
     if (turret) return;
     const g = new THREE.Group();
     const base = new THREE.Mesh(TURRET_BASE_GEO, TURRET_BASE_MAT);
@@ -2438,6 +2452,7 @@
       mesh: g,
       fireT: 0.3,
       ability: !!ability,
+      kind: kind === "grenade" ? "grenade" : "rifle",
     };
     if (ability) {
       turret.hp = TURRET_HP;
@@ -2446,6 +2461,34 @@
       turret.invuln = 0;
     }
     burst(player.x, 0.6, player.z, "#9fe8a8", 2, 6, 8);
+  }
+
+  function spawnTurretGrenade(ox, oz, tx, tz) {
+    const m = gPool.take();
+    if (!m) return;
+    const dx = tx - ox;
+    const dz = tz - oz;
+    const dist = Math.hypot(dx, dz) || 1;
+    const speed = WEAPONS.grenade.grenadeSpeed || 16;
+    m.visible = true;
+    m.position.set(ox, BULLET_Y, oz);
+    grenades.push({
+      x: ox,
+      z: oz,
+      px: ox,
+      pz: oz,
+      vx: (dx / dist) * speed,
+      vz: (dz / dist) * speed,
+      r: WEAPONS.grenade.grenadeR || 0.28,
+      radius: WEAPONS.grenade.grenadeRadius || 3.3,
+      damage: WEAPONS.grenade.damage,
+      fuse: Math.max(0.05, dist / speed),
+      landX: tx,
+      landZ: tz,
+      mesh: m,
+      dead: false,
+    });
+    tone("grenade");
   }
 
   function clearTurret() {
@@ -2473,11 +2516,15 @@
     if (turret.hp <= 0) destroyTurret();
   }
 
-  function tryTurret() {
-    if (selectedAbility !== "turret" || player.stun > 0) return;
-    if (!player.alive || turretCd > 0 || turret) return;
-    turretCd = TURRET_COOLDOWN;
-    spawnTurret(true);
+  function tryTurret(kind) {
+    const grenade = kind === "grenade";
+    const wanted = grenade ? "grenadeturret" : "turret";
+    if (selectedAbility !== wanted || player.stun > 0) return;
+    const cd = grenade ? grenadeTurretCd : turretCd;
+    if (!player.alive || cd > 0 || turret) return;
+    if (grenade) grenadeTurretCd = TURRET_COOLDOWN;
+    else turretCd = TURRET_COOLDOWN;
+    spawnTurret(true, kind);
     tone("cool");
   }
 
@@ -2515,6 +2562,19 @@
       Math.atan2(dz, dx) + (Math.random() - 0.5) * 0.16;
     const ux = Math.cos(a);
     const uz = Math.sin(a);
+    if (turret.kind === "grenade") {
+      const dist = Math.sqrt(bestD);
+      spawnTurretGrenade(
+        turret.x,
+        turret.z,
+        turret.x + ux * dist,
+        turret.z + uz * dist
+      );
+      turret.mesh.rotation.y = Math.atan2(dz, dx);
+      turret.fireT =
+        WEAPONS.grenade.fireRate / (cardsActive ? cardFireRateMul : 1);
+      return;
+    }
     const ox = turret.x + ux * 0.55;
     const oz = turret.z + uz * 0.55;
     const m = pPool.take();
@@ -2538,6 +2598,7 @@
       blast: null,
       volley: 0,
       blastTotal: 0,
+      noWeak: true,
       mesh: m,
       dead: false,
     });
@@ -3169,7 +3230,8 @@
     if (selectedAbility === "dash") tryDash();
     else if (selectedAbility === "rampage") tryRampage();
     else if (selectedAbility === "shockwave") tryShockwave();
-    else if (selectedAbility === "turret") tryTurret();
+    else if (selectedAbility === "turret") tryTurret("rifle");
+    else if (selectedAbility === "grenadeturret") tryTurret("grenade");
   }
 
   function tryDash() {
@@ -4766,14 +4828,16 @@
             hit = true;
             break;
           }
-          const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
-          const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
-          const rr = e.weakR + b.r;
-          if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
-            weakSpotHit(e, b.damage, "bullet");
-            b.dead = true;
-            hit = true;
-            break;
+          if (!b.noWeak) {
+            const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+            const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+            const rr = e.weakR + b.r;
+            if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
+              weakSpotHit(e, b.damage, "bullet");
+              b.dead = true;
+              hit = true;
+              break;
+            }
           }
         }
         if (hit) continue;
@@ -4876,6 +4940,9 @@
     if (hitscanBeamT > 0) hitscanBeamT -= dt;
     if (shockwaveCd > 0) shockwaveCd = Math.max(0, shockwaveCd - dt);
     if (turretCd > 0) turretCd = Math.max(0, turretCd - dt);
+    if (grenadeTurretCd > 0) {
+      grenadeTurretCd = Math.max(0, grenadeTurretCd - dt);
+    }
     if (screenFlash > 0) screenFlash = Math.max(0, screenFlash - dt * 1.6);
     if (gunRecoil > 0) {
       gunRecoil *= Math.exp(-dt * 15);
@@ -5140,22 +5207,32 @@
       octx.fillText(label, 18, H - 66);
     }
 
-    if (selectedAbility === "turret" && mode !== "pvp" && mode !== "coop") {
+    if (
+      (selectedAbility === "turret" ||
+        selectedAbility === "grenadeturret") &&
+      mode !== "pvp" &&
+      mode !== "coop"
+    ) {
+      const grenade = selectedAbility === "grenadeturret";
+      const cd = grenade ? grenadeTurretCd : turretCd;
+      const name = grenade ? "G-TURRET" : "TURRET";
       let label;
       let col;
       if (turret && turret.ability) {
+        const tn = turret.kind === "grenade" ? "G-TURRET" : "TURRET";
         label =
-          "TURRET " +
+          tn +
+          " " +
           Math.max(0, Math.ceil(turret.life)) +
           "s · " +
           Math.max(0, Math.ceil(turret.hp)) +
           " HP";
         col = "#9fe8a8";
-      } else if (turretCd > 0) {
-        label = "TURRET CD " + turretCd.toFixed(1) + "s";
+      } else if (cd > 0) {
+        label = name + " CD " + cd.toFixed(1) + "s";
         col = "#7e8ea6";
       } else {
-        label = keyLabel(bindings.ability) + " · TURRET READY";
+        label = keyLabel(bindings.ability) + " · " + name + " READY";
         col = "#9fe8a8";
       }
       octx.fillStyle = col;
@@ -5506,7 +5583,11 @@
 
       octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
       octx.font = "10px " + FONT;
-      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 104, y + 80);
+      octx.fillText(
+        sel ? "EQUIPPED" : "PRESS " + (i === 9 ? 0 : i + 1),
+        x + 104,
+        y + 80
+      );
 
       octx.textAlign = "right";
       octx.font = "10px " + FONT;
@@ -5646,6 +5727,16 @@
       octx.arc(0, 2, 9, 0, TAU);
       octx.stroke();
       octx.fillRect(6, -2, 14, 5);
+    } else if (key === "grenadeturret") {
+      octx.lineWidth = 2;
+      octx.strokeRect(-14, 6, 28, 11);
+      octx.beginPath();
+      octx.arc(0, 2, 9, 0, TAU);
+      octx.stroke();
+      octx.fillRect(6, -2, 14, 5);
+      octx.beginPath();
+      octx.arc(-2, -13, 4, 0, TAU);
+      octx.stroke();
     } else {
       octx.beginPath();
       octx.arc(0, 0, 16, 0, TAU);
@@ -5711,7 +5802,13 @@
       octx.textAlign = "right";
       octx.font = "10px " + FONT;
       let statList = adef.stats;
-      if (key === "dash" || key === "rampage" || key === "shockwave" || key === "turret") {
+      if (
+        key === "dash" ||
+        key === "rampage" ||
+        key === "shockwave" ||
+        key === "turret" ||
+        key === "grenadeturret"
+      ) {
         statList = [
           keyLabel(bindings.ability) + " TO USE",
           adef.stats[1],
@@ -5746,7 +5843,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  ·  1-9 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  1-0 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -6159,7 +6256,11 @@
       octx.textAlign = "center";
       octx.fillStyle = "#bfe9ff";
       octx.font = "9px " + FONT;
-      octx.fillText("TURRET", tp.x, tp.y - 8);
+      octx.fillText(
+        turret.kind === "grenade" ? "G-TURRET" : "TURRET",
+        tp.x,
+        tp.y - 8
+      );
       octx.textAlign = "left";
     }
 
@@ -7637,14 +7738,16 @@
           hit = true;
           break;
         }
-        const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
-        const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
-        const rr = e.weakR + b.r;
-        if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
-          weakSpotHit(e, b.damage, "bullet");
-          b.dead = true;
-          hit = true;
-          break;
+        if (!b.noWeak) {
+          const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+          const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+          const rr = e.weakR + b.r;
+          if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
+            weakSpotHit(e, b.damage, "bullet");
+            b.dead = true;
+            hit = true;
+            break;
+          }
         }
       }
       if (hit) continue;
