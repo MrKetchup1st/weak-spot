@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r72";
+  const BUILD = "20261127r73";
 
   const C = {
     text: "#e8f3ff",
@@ -4116,7 +4116,10 @@
       const sx = steer ? steer.x : nx;
       const sz = steer ? steer.z : nz;
       moveCircle(e, sx * spd * dt, sz * spd * dt, e.r);
-      if (e.type === "shield" || e.type === "rusher") {
+      if (e.type === "rusher") {
+        e.faceX = nx;
+        e.faceZ = nz;
+      } else if (e.type === "shield") {
         const cur = Math.atan2(e.faceX || 0, e.faceZ || 1);
         const want = Math.atan2(nx, nz);
         let diff = want - cur;
