@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r68";
+  const BUILD = "20261127r69";
 
   const C = {
     text: "#e8f3ff",
@@ -4592,7 +4592,7 @@
         intermission -= dt;
         if (intermission <= 0) startWave(wave + 1);
       } else if (enemies.length === 0 && markers.length === 0) {
-        if (cardsActive && wave >= 3) {
+        if (cardsActive && wave >= 3 && (wave - 3) % 2 === 0) {
           cardChoice = { options: rollCards(3) };
           banner = {
             text: "WAVE CLEAR  ·  CHOOSE A CARD",
