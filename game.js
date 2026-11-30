@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r61";
+  const BUILD = "20261127r62";
 
   const C = {
     text: "#e8f3ff",
@@ -58,8 +58,8 @@
     { type: "charger", role: "SWARM", desc: "Winds up, then charges across the arena." },
     { type: "warden", role: "NONE", desc: "Swings a baton in a cone; hits stun you." },
     { type: "shield", role: "TANK", desc: "Front shield blocks bullets. Flank or pierce it." },
-    { type: "lead", role: "TANK", desc: "Metal armour: takes 50% less bullet damage." },
-    { type: "armored", role: "TANK", desc: "Heavy plate: 25% less bullet, 50% less fire." },
+    { type: "lead", role: "TANK", desc: "Metal armour: immune to bullets. Weak spots still kill." },
+    { type: "armored", role: "TANK", desc: "Heavy plate: 75% less bullet, 50% less fire." },
     { type: "necromancer", role: "SUMMONER", desc: "Channels 1s, then summons 2 minions. Max 1 per wave." },
     { type: "gunner", role: "MARKSMAN", desc: "Sweeping 5-shot bursts. Its bullets stun." },
   ];
@@ -69,7 +69,7 @@
   const OVERHEAT_RESET = 0.2;
   const RAMPAGE_DURATION = 6;
   const RAMPAGE_COOLDOWN = 18;
-  const RAMPAGE_HEAT_GAIN = 0.25;a
+  const RAMPAGE_HEAT_GAIN = 0.25;
   const RAMPAGE_HEAT_DRAIN = 2;
   const BURN_DAMAGE = 0.1;
   const BURN_TICK = 0.1;
@@ -77,7 +77,7 @@
   const WEAPONS = {
     rifle: {
       name: "RIFLE",
-      blurb: "Bullet · fast · small spread",
+      blurb: "Bullet · fast · wide spread",
       stats: ["BULLET · DMG 1", "AUTO", "WIDE SPREAD"],
       sfx: "shoot",
       fireRate: 0.15,
@@ -92,7 +92,7 @@
     shotgun: {
       name: "SHOTGUN",
       blurb: "Bullet · full-hit one-shot",
-      stats: ["BULLET · DMG 0.6 x6", "SEMI-AUTO", "FULL-HIT KILL"],
+      stats: ["BULLET · DMG 0.6 x7", "SEMI-AUTO", "FULL-HIT KILL"],
       semi: true,
       sfx: "shotgun",
       fireRate: 0.75,
@@ -100,7 +100,7 @@
       pellets: 7,
       spread: 0.62,
       speed: 36,
-      damage: 0.65,
+      damage: 0.6,
       bulletR: 0.14,
       life: 0.45,
     },
