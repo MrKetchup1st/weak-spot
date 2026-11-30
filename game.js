@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r75";
+  const BUILD = "20261127r76";
 
   const C = {
     text: "#e8f3ff",
@@ -43,7 +43,7 @@
     necromancer: { r: 1.25, speed: 1.8, weakR: 0.44, orbit: 2.0, orbitSpd: 0.6, color: "#9a5cf0", score: 400, spin: 0, hp: 10, barY: 2.6 },
     gunner: { r: 1.0, speed: 2.9, weakR: 0.36, orbit: 1.5, orbitSpd: 1.3, color: "#c95d4c", score: 280, spin: 0, hp: 8, barY: 2.1 },
     rusher: { r: 0.9, speed: 10, weakR: 0.34, orbit: 1.4, orbitSpd: 3.0, color: "#ffd23c", score: 240, spin: 1.5, hp: 4, barY: 1.9, shieldHp: 0.1 },
-    elitelead: { r: 1.35, speed: 0.5, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#d8e4ee", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20 },
+    elitelead: { r: 1.35, speed: 1, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#d8e4ee", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20 },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -200,6 +200,11 @@
   const SHOCKWAVE_RADIUS = WEAPONS.sword.range * 1.5;
   const SHOCKWAVE_DAMAGE = WEAPONS.grenade.damage * 1.75;
   const SHOCKWAVE_COOLDOWN = 6;
+  const TURRET_HP = 100;
+  const TURRET_LIFETIME = 40;
+  const TURRET_COOLDOWN = 30;
+  const TURRET_IFRAME = 0.5;
+  const TURRET_HIT_DAMAGE = 10;
 
   const ABILITIES = {
     none: {
@@ -255,10 +260,16 @@
       stats: ["2 HP", "ON FIRST HIT", "CLEARS ENEMIES + BULLETS"],
       coolBonus: 1,
     },
+    turret: {
+      name: "TURRET",
+      blurb: "Deploy a 100 HP rifle turret",
+      stats: ["ABILITY", "100 HP · 40s", "30s CD"],
+      coolBonus: 1,
+    },
   };
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame"];
-  const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind"];
+  const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "turret"];
 
   const CARD_DEFS = {
     firerate: { name: "QUICK HANDS", desc: "+10% fire rate", color: "#ffd23c" },
@@ -271,7 +282,15 @@
     turret: { name: "TURRET", desc: "Rifle turret (max 1)", color: "#9fe8a8" },
   };
   const CARD_IDS = Object.keys(CARD_DEFS);
-  const CARD_ABILITIES = ["cooldown", "dash", "rampage", "mods", "magazine", "shockwave"];
+  const CARD_ABILITIES = [
+    "cooldown",
+    "dash",
+    "rampage",
+    "mods",
+    "magazine",
+    "shockwave",
+    "turret",
+  ];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
   const ONLINE_BTN = { x: W - 190, y: 62, w: 172, h: 38 };
@@ -1043,6 +1062,7 @@
   let cardWeaponIndex = 0;
   let cardChoice = null;
   let turret = null;
+  let turretCd = 0;
   let sandboxGod = false;
   let sandboxEnemyIdx = 0;
   let sandboxCardIdx = 0;
@@ -1427,6 +1447,10 @@
       } else if (e.code === "Digit8") {
         selectedAbility = "secondwind";
         ensureAbilityVisible(7);
+        tone("cool");
+      } else if (e.code === "Digit9") {
+        selectedAbility = "turret";
+        ensureAbilityVisible(8);
         tone("cool");
       }
     }
@@ -2129,6 +2153,7 @@
     rampageCd = 0;
     rampageFxT = 0;
     shockwaveCd = 0;
+    turretCd = 0;
     burstShots = 0;
     burstTimer = 0;
     hitscanBeamT = 0;
@@ -2267,6 +2292,7 @@
     rampageCd = 0;
     rampageFxT = 0;
     shockwaveCd = 0;
+    turretCd = 0;
     burstShots = 0;
     burstTimer = 0;
     hitscanBeamT = 0;
@@ -2395,7 +2421,7 @@
     return true;
   }
 
-  function spawnTurret() {
+  function spawnTurret(ability) {
     if (turret) return;
     const g = new THREE.Group();
     const base = new THREE.Mesh(TURRET_BASE_GEO, TURRET_BASE_MAT);
@@ -2406,7 +2432,19 @@
     g.add(barrel);
     g.position.set(player.x, 0, player.z);
     scene.add(g);
-    turret = { x: player.x, z: player.z, mesh: g, fireT: 0.3 };
+    turret = {
+      x: player.x,
+      z: player.z,
+      mesh: g,
+      fireT: 0.3,
+      ability: !!ability,
+    };
+    if (ability) {
+      turret.hp = TURRET_HP;
+      turret.maxHp = TURRET_HP;
+      turret.life = TURRET_LIFETIME;
+      turret.invuln = 0;
+    }
     burst(player.x, 0.6, player.z, "#9fe8a8", 2, 6, 8);
   }
 
@@ -2416,8 +2454,43 @@
     turret = null;
   }
 
+  function destroyTurret() {
+    if (!turret) return;
+    const x = turret.x;
+    const z = turret.z;
+    clearTurret();
+    burst(x, 0.7, z, "#ff8a3a", 3, 10, 16);
+    burst(x, 0.7, z, "#9fb6c9", 2, 7, 8);
+    tone("shield");
+  }
+
+  function damageTurret(dmg) {
+    if (!turret || !turret.ability) return;
+    if (turret.invuln > 0) return;
+    turret.hp -= dmg;
+    turret.invuln = TURRET_IFRAME;
+    burst(turret.x, 0.7, turret.z, "#ffd23c", 2, 6, 4);
+    if (turret.hp <= 0) destroyTurret();
+  }
+
+  function tryTurret() {
+    if (selectedAbility !== "turret" || player.stun > 0) return;
+    if (!player.alive || turretCd > 0 || turret) return;
+    turretCd = TURRET_COOLDOWN;
+    spawnTurret(true);
+    tone("cool");
+  }
+
   function updateTurret(dt) {
     if (!turret) return;
+    if (turret.ability) {
+      turret.life -= dt;
+      turret.invuln = Math.max(0, turret.invuln - dt);
+      if (turret.life <= 0) {
+        destroyTurret();
+        return;
+      }
+    }
     turret.fireT -= dt;
     if (turret.fireT > 0) return;
     let best = null;
@@ -3096,6 +3169,7 @@
     if (selectedAbility === "dash") tryDash();
     else if (selectedAbility === "rampage") tryRampage();
     else if (selectedAbility === "shockwave") tryShockwave();
+    else if (selectedAbility === "turret") tryTurret();
   }
 
   function tryDash() {
@@ -4516,7 +4590,22 @@
 
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
-      updateEnemy(e, dt, player.x, player.z);
+      let tx = player.x;
+      let tz = player.z;
+      if (turret && turret.ability) {
+        const dtx = turret.x - e.x;
+        const dtz = turret.z - e.z;
+        const dpx = player.x - e.x;
+        const dpz = player.z - e.z;
+        if (
+          dtx * dtx + dtz * dtz <
+          dpx * dpx + dpz * dpz
+        ) {
+          tx = turret.x;
+          tz = turret.z;
+        }
+      }
+      updateEnemy(e, dt, tx, tz);
       if (e.swingNow) {
         e.swingNow = false;
         if (
@@ -4526,11 +4615,31 @@
           wardenHits(e, player.x, player.z, player.r)
         ) {
           stunLocalPlayer();
+        } else if (
+          turret &&
+          turret.ability &&
+          wardenHits(e, turret.x, turret.z, 0.6)
+        ) {
+          damageTurret(TURRET_HIT_DAMAGE * 1.5);
         }
       }
     }
     separate();
     updateTurret(dt);
+
+    if (turret && turret.ability) {
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.dead) continue;
+        const dx = e.x - turret.x;
+        const dz = e.z - turret.z;
+        const rr = e.r + 0.6;
+        if (dx * dx + dz * dz < rr * rr) {
+          damageTurret(TURRET_HIT_DAMAGE);
+          break;
+        }
+      }
+    }
 
     if (player.invuln <= 0) {
       for (let i = 0; i < enemies.length; i++) {
@@ -4566,6 +4675,16 @@
         b.dead = true;
         wallHit(b);
         continue;
+      }
+      if (turret && turret.ability) {
+        const dx = b.x - turret.x;
+        const dz = b.z - turret.z;
+        const rr = b.r + 0.6;
+        if (dx * dx + dz * dz < rr * rr) {
+          b.dead = true;
+          damageTurret(TURRET_HIT_DAMAGE);
+          continue;
+        }
       }
       if (player.invuln <= 0) {
         const dx = b.x - player.x;
@@ -4756,6 +4875,7 @@
     }
     if (hitscanBeamT > 0) hitscanBeamT -= dt;
     if (shockwaveCd > 0) shockwaveCd = Math.max(0, shockwaveCd - dt);
+    if (turretCd > 0) turretCd = Math.max(0, turretCd - dt);
     if (screenFlash > 0) screenFlash = Math.max(0, screenFlash - dt * 1.6);
     if (gunRecoil > 0) {
       gunRecoil *= Math.exp(-dt * 15);
@@ -5014,6 +5134,29 @@
       } else {
         label = keyLabel(bindings.ability) + " · SHOCKWAVE READY";
         col = "#7be6ff";
+      }
+      octx.fillStyle = col;
+      octx.font = "11px " + FONT;
+      octx.fillText(label, 18, H - 66);
+    }
+
+    if (selectedAbility === "turret" && mode !== "pvp" && mode !== "coop") {
+      let label;
+      let col;
+      if (turret && turret.ability) {
+        label =
+          "TURRET " +
+          Math.max(0, Math.ceil(turret.life)) +
+          "s · " +
+          Math.max(0, Math.ceil(turret.hp)) +
+          " HP";
+        col = "#9fe8a8";
+      } else if (turretCd > 0) {
+        label = "TURRET CD " + turretCd.toFixed(1) + "s";
+        col = "#7e8ea6";
+      } else {
+        label = keyLabel(bindings.ability) + " · TURRET READY";
+        col = "#9fe8a8";
       }
       octx.fillStyle = col;
       octx.font = "11px " + FONT;
@@ -5496,6 +5639,13 @@
       octx.bezierCurveTo(-22, -1, -11, -18, 0, -7);
       octx.bezierCurveTo(11, -18, 22, -1, 0, 13);
       octx.stroke();
+    } else if (key === "turret") {
+      octx.lineWidth = 2;
+      octx.strokeRect(-14, 6, 28, 11);
+      octx.beginPath();
+      octx.arc(0, 2, 9, 0, TAU);
+      octx.stroke();
+      octx.fillRect(6, -2, 14, 5);
     } else {
       octx.beginPath();
       octx.arc(0, 0, 16, 0, TAU);
@@ -5561,7 +5711,7 @@
       octx.textAlign = "right";
       octx.font = "10px " + FONT;
       let statList = adef.stats;
-      if (key === "dash" || key === "rampage" || key === "shockwave") {
+      if (key === "dash" || key === "rampage" || key === "shockwave" || key === "turret") {
         statList = [
           keyLabel(bindings.ability) + " TO USE",
           adef.stats[1],
@@ -5596,7 +5746,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  ·  1-8 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  1-9 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -5996,6 +6146,21 @@
           octx.fillRect(px - w / 2, sy, w * sfrac, 3);
         }
       }
+    }
+
+    if (turret && turret.ability) {
+      const tp = projectTo(turret.x, 1.6, turret.z);
+      const tw = 46;
+      const frac = clamp(turret.hp / turret.maxHp, 0, 1);
+      octx.fillStyle = "rgba(6,10,15,0.82)";
+      octx.fillRect(tp.x - tw / 2 - 1, tp.y - 3, tw + 2, 6);
+      octx.fillStyle = "#9fe8a8";
+      octx.fillRect(tp.x - tw / 2, tp.y - 2, tw * frac, 4);
+      octx.textAlign = "center";
+      octx.fillStyle = "#bfe9ff";
+      octx.font = "9px " + FONT;
+      octx.fillText("TURRET", tp.x, tp.y - 8);
+      octx.textAlign = "left";
     }
 
     for (let i = 0; i < particles.length; i++) {
