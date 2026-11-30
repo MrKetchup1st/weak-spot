@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r74";
+  const BUILD = "20261127r75";
 
   const C = {
     text: "#e8f3ff",
@@ -690,8 +690,35 @@
     return t;
   }
 
+  function makeShieldedWeakTexture() {
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 64;
+    const g = c.getContext("2d");
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 31);
+    grad.addColorStop(0, "#ffffff");
+    grad.addColorStop(0.22, "#d6f6ff");
+    grad.addColorStop(0.45, "#4fc3ff");
+    grad.addColorStop(0.62, "#2b8cff");
+    grad.addColorStop(0.8, "rgba(80,170,255,0.5)");
+    grad.addColorStop(1, "rgba(80,170,255,0)");
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(32, 32, 31, 0, TAU);
+    g.fill();
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+
   const weakMat = new THREE.SpriteMaterial({
     map: makeWeakTexture(),
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const weakMatShielded = new THREE.SpriteMaterial({
+    map: makeShieldedWeakTexture(),
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -2739,7 +2766,9 @@
     sh.scale.setScalar(r * 1.15);
     g.add(sh);
 
-    const weak = new THREE.Sprite(weakMat);
+    const weak = new THREE.Sprite(
+      type === "elitelead" ? weakMatShielded : weakMat
+    );
     weak.scale.setScalar(weakR * 4.2);
     g.add(weak);
 
@@ -2994,6 +3023,7 @@
       e.speed = 4;
       e.resist = { bullet: 0.5 };
       e.body.material = ELITE_LEAD_BROKEN_MAT;
+      if (e.weakMesh) e.weakMesh.material = weakMat;
       if (e.armorRing) e.armorRing.visible = false;
       burst(e.x, 1, e.z, "#ffb27a", 3, 10, 16);
       burst(e.x, 1, e.z, "#d8e4ee", 2, 7, 8);
@@ -6793,7 +6823,9 @@
     sh.position.y = 0.015;
     sh.scale.setScalar(r * 1.15);
     g.add(sh);
-    const weak = new THREE.Sprite(weakMat);
+    const weak = new THREE.Sprite(
+      type === "elitelead" ? weakMatShielded : weakMat
+    );
     weak.scale.setScalar(weakR * 4.2);
     g.add(weak);
     let shieldMesh = null;
@@ -6929,6 +6961,10 @@
       if (e.type === "elitelead") {
         e.body.material =
           e.shieldHp > 0 ? ENEMY_MAT.elitelead : ELITE_LEAD_BROKEN_MAT;
+        if (e.weakMesh) {
+          e.weakMesh.material =
+            e.shieldHp > 0 ? weakMatShielded : weakMat;
+        }
         if (e.armorRing) e.armorRing.visible = e.shieldHp > 0;
       }
       e.stT = row[13] || 0;
