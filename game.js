@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r64";
+  const BUILD = "20261127r65";
 
   const C = {
     text: "#e8f3ff",
@@ -245,10 +245,16 @@
       ],
       coolBonus: 1,
     },
+    secondwind: {
+      name: "SECOND WIND",
+      blurb: "Survive one hit, then nuke the map",
+      stats: ["2 HP", "ON FIRST HIT", "CLEARS ENEMIES + BULLETS"],
+      coolBonus: 1,
+    },
   };
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame"];
-  const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave"];
+  const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind"];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
   const ONLINE_BTN = { x: W - 190, y: 62, w: 172, h: 38 };
@@ -898,6 +904,7 @@
     weakSpd: 1.7,
     pvpHp: PVP_HP,
     pvpKills: 0,
+    secondWindHp: 1,
     alive: false,
     stun: 0,
   };
@@ -951,6 +958,7 @@
   let swordArcT = 0;
   let gunRecoil = 0;
   let shotHold = 0;
+  let screenFlash = 0;
 
   let best = 0;
   try {
@@ -1328,6 +1336,10 @@
       } else if (e.code === "Digit7") {
         selectedAbility = "shockwave";
         ensureAbilityVisible(6);
+        tone("cool");
+      } else if (e.code === "Digit8") {
+        selectedAbility = "secondwind";
+        ensureAbilityVisible(7);
         tone("cool");
       }
     }
@@ -2031,6 +2043,8 @@
     player.overheated = false;
     player.alive = true;
     player.stun = 0;
+    player.secondWindHp = selectedAbility === "secondwind" ? 2 : 1;
+    screenFlash = 0;
 
     playerGroup.visible = true;
     playerRing.visible = true;
@@ -2750,7 +2764,7 @@
     shockwaves.length = 0;
   }
 
-  function spawnShockwave(x, z, radius, color) {
+  function spawnShockwave(x, z, radius, color, dur) {
     const geo = new THREE.RingGeometry(0.5, 0.72, 28);
     const mat = new THREE.MeshBasicMaterial({
       color: color === undefined ? 0xffb24a : color,
@@ -2763,7 +2777,14 @@
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x, 0.05, z);
     scene.add(mesh);
-    shockwaves.push({ mesh: mesh, geo: geo, mat: mat, t: 0, dur: 0.35, radius: radius });
+    shockwaves.push({
+      mesh: mesh,
+      geo: geo,
+      mat: mat,
+      t: 0,
+      dur: dur || 0.35,
+      radius: radius,
+    });
   }
 
   function updateShockwaves(dt) {
@@ -3352,8 +3373,37 @@
     tone("body");
   }
 
+  function triggerSecondWind() {
+    player.invuln = Math.max(player.invuln, 1.0);
+    screenFlash = 1;
+    banner = { text: "SECOND WIND", timer: 1.4, color: "#bfe9ff" };
+    spawnShockwave(player.x, player.z, 30, 0xbfe9ff, 0.5);
+    spawnShockwave(player.x, player.z, 52, 0x7be6ff, 0.65);
+    spawnShockwave(player.x, player.z, 75, 0xffffff, 0.8);
+    burst(player.x, 0.7, player.z, "#eaffff", 8, 24, 40);
+    burst(player.x, 0.7, player.z, "#bfe9ff", 6, 18, 30);
+    tone("shockwave");
+    for (let i = 0; i < ebullets.length; i++) {
+      const b = ebullets[i];
+      if (b.dead) continue;
+      b.dead = true;
+      burst(b.x, BULLET_Y, b.z, "#bfe9ff", 2, 6, 3);
+    }
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      killEnemy(e);
+    }
+    markers.length = 0;
+  }
+
   function killPlayer() {
     if (state !== "playing") return;
+    if (selectedAbility === "secondwind" && player.secondWindHp > 1) {
+      player.secondWindHp = 1;
+      triggerSecondWind();
+      return;
+    }
     state = "dead";
     player.alive = false;
     playerGroup.visible = false;
@@ -4030,6 +4080,7 @@
     }
     if (hitscanBeamT > 0) hitscanBeamT -= dt;
     if (shockwaveCd > 0) shockwaveCd = Math.max(0, shockwaveCd - dt);
+    if (screenFlash > 0) screenFlash = Math.max(0, screenFlash - dt * 1.6);
     if (gunRecoil > 0) {
       gunRecoil *= Math.exp(-dt * 15);
       if (gunRecoil < 0.002) gunRecoil = 0;
@@ -4190,6 +4241,8 @@
     octx.fillText(
       mode === "pvp"
         ? "HP " + Math.max(0, player.pvpHp) + "/" + PVP_HP
+        : mode === "waves" && player.secondWindHp > 1
+        ? player.secondWindHp + " HP"
         : "1 HP",
       36,
       H - 30
@@ -4274,6 +4327,17 @@
       octx.fillStyle = "#6fd0ff";
       octx.font = "11px " + FONT;
       octx.fillText("WEAPON MODS ACTIVE", 18, H - 66);
+    }
+
+    if (selectedAbility === "secondwind" && mode === "waves") {
+      const ready = player.secondWindHp > 1;
+      octx.fillStyle = ready ? "#bfe9ff" : "#46566c";
+      octx.font = "11px " + FONT;
+      octx.fillText(
+        ready ? "SECOND WIND READY" : "SECOND WIND SPENT",
+        18,
+        H - 66
+      );
     }
 
     if (selectedAbility === "dash") {
@@ -4708,6 +4772,13 @@
         octx.lineTo(Math.cos(a) * 20, Math.sin(a) * 20);
         octx.stroke();
       }
+    } else if (key === "secondwind") {
+      octx.lineWidth = 2;
+      octx.beginPath();
+      octx.moveTo(0, 13);
+      octx.bezierCurveTo(-22, -1, -11, -18, 0, -7);
+      octx.bezierCurveTo(11, -18, 22, -1, 0, 13);
+      octx.stroke();
     } else {
       octx.beginPath();
       octx.arc(0, 0, 16, 0, TAU);
@@ -4808,7 +4879,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  ·  1-7 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  1-8 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -5241,6 +5312,12 @@
     drawWorldAnnotations();
 
     if (state === "playing" || state === "dead") drawHud();
+
+    if (screenFlash > 0) {
+      octx.fillStyle =
+        "rgba(205,240,255," + (screenFlash * 0.5).toFixed(3) + ")";
+      octx.fillRect(0, 0, W, H);
+    }
 
     if (banner) {
       const a = Math.min(1, banner.timer / 0.5);
