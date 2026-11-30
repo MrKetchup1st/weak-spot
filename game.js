@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r62";
+  const BUILD = "20261127r63";
 
   const C = {
     text: "#e8f3ff",
@@ -39,7 +39,7 @@
     warden: { r: 1.3, speed: 2.2, weakR: 0.42, orbit: 1.9, orbitSpd: 0.7, color: "#2fb6d9", score: 300, spin: 0.4, hp: 12, barY: 2.7 },
     shield: { r: 1.2, speed: 3.0, weakR: 0.38, orbit: 1.6, orbitSpd: 1.2, color: "#6f8fa8", score: 320, spin: 0, hp: 8, barY: 2.35, shieldHp: 30 },
     lead: { r: 1.15, speed: 3.4, weakR: 0.4, orbit: 1.7, orbitSpd: 1.4, color: "#a7b4bf", score: 260, spin: 0.7, hp: 9, barY: 2.15, resist: { bullet: 0 } },
-    armored: { r: 1.5, speed: 2.5, weakR: 0.46, orbit: 2.15, orbitSpd: 0.9, color: "#5f6d78", score: 360, spin: 0.3, hp: 16, barY: 2.5, resist: { bullet: 0.25, fire: 0.5 } },
+    armored: { r: 1.5, speed: 2.5, weakR: 0.46, orbit: 2.15, orbitSpd: 0.9, color: "#5f6d78", score: 360, spin: 0.3, hp: 16, barY: 2.5, shieldHp: 12, resist: { bullet: 0.25, fire: 0.5 } },
     necromancer: { r: 1.25, speed: 1.8, weakR: 0.44, orbit: 2.0, orbitSpd: 0.6, color: "#9a5cf0", score: 400, spin: 0, hp: 10, barY: 2.6 },
     gunner: { r: 1.0, speed: 2.9, weakR: 0.36, orbit: 1.5, orbitSpd: 1.3, color: "#c95d4c", score: 280, spin: 0, hp: 8, barY: 2.1 },
   };
@@ -59,7 +59,7 @@
     { type: "warden", role: "NONE", desc: "Swings a baton in a cone; hits stun you." },
     { type: "shield", role: "TANK", desc: "Front shield blocks bullets. Flank or pierce it." },
     { type: "lead", role: "TANK", desc: "Metal armour: immune to bullets. Weak spots still kill." },
-    { type: "armored", role: "TANK", desc: "Heavy plate: 75% less bullet, 50% less fire." },
+    { type: "armored", role: "TANK", desc: "Shield tank; when broken: faster, 25% bullet resist." },
     { type: "necromancer", role: "SUMMONER", desc: "Channels 1s, then summons 2 minions. Max 1 per wave." },
     { type: "gunner", role: "MARKSMAN", desc: "Sweeping 5-shot bursts. Its bullets stun." },
   ];
@@ -599,6 +599,14 @@
     opacity: 0.55,
     side: THREE.DoubleSide,
     depthWrite: false,
+  });
+  const ARMOR_SHELL_GEO = new THREE.BoxGeometry(2.1, 2.1, 2.1);
+  const ARMOR_SHELL_MAT = new THREE.MeshBasicMaterial({
+    color: 0x9fd8ff,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
 
   const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7 };
@@ -2168,6 +2176,13 @@
       ring.scale.setScalar(r * 1.35);
       g.add(ring);
     }
+    let armorShell = null;
+    if (type === "armored") {
+      armorShell = new THREE.Mesh(ARMOR_SHELL_GEO, ARMOR_SHELL_MAT);
+      armorShell.position.y = BODY_Y.armored * sizeScale;
+      armorShell.scale.setScalar(sizeScale);
+      g.add(armorShell);
+    }
 
     scene.add(g);
 
@@ -2175,7 +2190,9 @@
       mode === "coop" ? 1 + 0.22 * (coopPlayerTotal() - 1) : 1;
     const hp = Math.max(1, Math.round(t.hp * hpMul));
     const shieldHp =
-      type === "shield" ? Math.round((t.shieldHp || 0) * hpMul) : 0;
+      type === "shield" || type === "armored"
+        ? Math.round((t.shieldHp || 0) * hpMul)
+        : 0;
     const e = {
       netId: mode === "coop" ? nextEnemyId++ : 0,
       type,
@@ -2189,6 +2206,9 @@
       shieldHp: shieldHp,
       shieldMax: shieldHp,
       shieldMesh: shieldMesh,
+      armorShell: armorShell,
+      armorBroken: false,
+      resist: t.resist ? Object.assign({}, t.resist) : null,
       barY: barY,
       sniperHits: 0,
       weakR: weakR,
@@ -2349,10 +2369,41 @@
   }
 
   function damageTypeMul(e, type) {
-    const t = TYPES[e.type];
-    if (!t || !t.resist || !type) return 1;
-    const m = t.resist[type];
+    const res = e.resist || (TYPES[e.type] && TYPES[e.type].resist);
+    if (!res || !type) return 1;
+    const m = res[type];
     return m === undefined ? 1 : m;
+  }
+
+  function breakArmored(e) {
+    if (e.armorBroken) return;
+    e.armorBroken = true;
+    e.speed *= 1.5;
+    e.resist = { bullet: 0.75 };
+    if (e.armorShell) e.armorShell.visible = false;
+    burst(e.x, 1, e.z, "#9fd8ff", 3, 10, 16);
+    burst(e.x, 1, e.z, "#dfe9f2", 2, 7, 8);
+    tone("shield");
+  }
+
+  function damageEnemyBody(e, dmg, type) {
+    const d = dmg * damageTypeMul(e, type);
+    if (e.type === "armored" && e.shieldHp > 0) {
+      e.shieldHp = Math.max(0, e.shieldHp - d);
+      if (e.shieldHp <= 0) breakArmored(e);
+      return -2;
+    }
+    e.hp -= d;
+    if (e.hp <= 0) {
+      killEnemy(e);
+      return -1;
+    }
+    return d;
+  }
+
+  function leadSparks(x, z) {
+    burst(x, BULLET_Y, z, "#fff2c0", 3, 9, 5);
+    burst(x, BULLET_Y, z, "#ffd23c", 2, 6, 3);
   }
 
   function damageShield(e, dmg, type) {
@@ -2458,8 +2509,7 @@
       if (coopClient) {
         sendCoopEnemyHit(e, false, damage, null, false, false, "shockwave");
       } else {
-        e.hp -= damage * damageTypeMul(e, "shockwave");
-        if (e.hp <= 0) killEnemy(e);
+        damageEnemyBody(e, damage, "shockwave");
       }
       burst(e.x, BULLET_Y, e.z, "#bfe9ff", 2, 7, 5);
     }
@@ -2536,7 +2586,9 @@
         if ((dx * ax + dz * az) / d < cosHalf) continue;
         if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
         const shield =
-          e.shieldHp > 0 && shieldFacesPoint(e, player.x, player.z);
+          e.type === "shield" &&
+          e.shieldHp > 0 &&
+          shieldFacesPoint(e, player.x, player.z);
         sendCoopEnemyHit(e, false, dmg, null, false, shield, "laser");
         burst(
           e.x,
@@ -2560,16 +2612,20 @@
       if (d > range + e.r) continue;
       if ((dx * ax + dz * az) / d < cosHalf) continue;
       if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
-      if (e.shieldHp > 0 && shieldFacesPoint(e, player.x, player.z)) {
+      if (
+        e.type === "shield" &&
+        e.shieldHp > 0 &&
+        shieldFacesPoint(e, player.x, player.z)
+      ) {
         damageShield(e, dmg, "laser");
         burst(e.x, BULLET_Y, e.z, "#a9e8ff", 2, 7, 5);
       } else {
-        e.hp -= dmg * damageTypeMul(e, "laser");
-        if (e.hp <= 0) {
-          killEnemy(e);
-        } else {
+        const applied = damageEnemyBody(e, dmg, "laser");
+        if (applied > 0) {
           burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 7, 5);
           tone("body");
+        } else if (applied === -2) {
+          burst(e.x, BULLET_Y, e.z, "#9fd8ff", 2, 7, 5);
         }
       }
     }
@@ -2764,9 +2820,12 @@
         sendCoopEnemyHit(e, false, damage, null, false, false, "fire");
         burst(e.x, BULLET_Y, e.z, "#ffb24a", 2, 6, 3);
       } else {
-        e.hp -= damage * damageTypeMul(e, "fire");
-        if (e.hp <= 0) killEnemy(e);
-        else burst(e.x, BULLET_Y, e.z, "#ffb24a", 2, 6, 3);
+        const applied = damageEnemyBody(e, damage, "fire");
+        if (applied > 0) {
+          burst(e.x, BULLET_Y, e.z, "#ffb24a", 2, 6, 3);
+        } else if (applied === -2) {
+          burst(e.x, BULLET_Y, e.z, "#9fd8ff", 2, 6, 3);
+        }
       }
     }
   }
@@ -2877,17 +2936,6 @@
       const e = enemies[i];
       if (e.dead) continue;
       if (segWallHit(player.x, player.z, e.x, e.z, 0.05)) continue;
-      if (
-        !pierceShield &&
-        e.type === "shield" &&
-        e.shieldHp > 0 &&
-        shieldBlocksBullet(e, player.x, player.z, maxX, maxZ)
-      ) {
-        const c = shieldCenter(e);
-        const t = (c.x - player.x) * ax + (c.z - player.z) * az;
-        list.push({ e: e, t: t, shield: true, client: client });
-        continue;
-      }
       const dx = e.x - player.x;
       const dz = e.z - player.z;
       const bodyT = dx * ax + dz * az;
@@ -2900,12 +2948,33 @@
       const weakP = Math.abs(wdx * az - wdz * ax);
       const weak = weakT > 0 && weakP <= e.weakR + 0.08;
       const body = bodyT > 0 && bodyP <= e.r;
-      if (!weak && !body) continue;
+      if (weak) {
+        list.push({
+          e: e,
+          t: weakT,
+          weak: true,
+          body: body,
+          client: client,
+        });
+        continue;
+      }
+      if (
+        !pierceShield &&
+        e.type === "shield" &&
+        e.shieldHp > 0 &&
+        shieldBlocksBullet(e, player.x, player.z, maxX, maxZ)
+      ) {
+        const c = shieldCenter(e);
+        const t = (c.x - player.x) * ax + (c.z - player.z) * az;
+        list.push({ e: e, t: t, shield: true, client: client });
+        continue;
+      }
+      if (!body) continue;
       list.push({
         e: e,
-        t: Math.min(weak ? weakT : Infinity, body ? bodyT : Infinity),
-        weak: weak,
-        body: body,
+        t: bodyT,
+        weak: false,
+        body: true,
         client: client,
       });
     }
@@ -2986,15 +3055,16 @@
       } else if (c.body) {
         if (c.client) {
           sendCoopEnemyHit(e, false, w.damage, null, false, false, "laser");
+          burst(e.x, BULLET_Y, e.z, "#ffb0b0", 2, 6, 4);
         } else {
-          e.hp -= w.damage * damageTypeMul(e, "laser");
-          if (e.hp <= 0) killEnemy(e);
-          else {
+          const applied = damageEnemyBody(e, w.damage, "laser");
+          if (applied > 0) {
             burst(e.x, BULLET_Y, e.z, "#ffb0b0", 2, 6, 4);
             tone("body");
+          } else if (applied === -2) {
+            burst(e.x, BULLET_Y, e.z, "#9fd8ff", 2, 6, 4);
           }
         }
-        burst(e.x, BULLET_Y, e.z, "#ffb0b0", 2, 6, 4);
       } else {
         continue;
       }
@@ -3034,19 +3104,21 @@
         continue;
       }
       if (segDist2(x1, z1, x2, z2, e.x, e.z) < e.r * e.r) {
-        e.hp -= activeWeapon.damage * damageTypeMul(e, "laser");
-        if (e.hp <= 0) {
-          killEnemy(e);
-        } else if (LOW_HP_TYPES.has(e.type)) {
-          killEnemy(e);
-        } else {
-          e.sniperHits = (e.sniperHits || 0) + 1;
-          if (e.sniperHits >= 2) {
+        const applied = damageEnemyBody(e, activeWeapon.damage, "laser");
+        if (applied > 0) {
+          if (LOW_HP_TYPES.has(e.type)) {
             killEnemy(e);
           } else {
-            burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
-            tone("body");
+            e.sniperHits = (e.sniperHits || 0) + 1;
+            if (e.sniperHits >= 2) {
+              killEnemy(e);
+            } else {
+              burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
+              tone("body");
+            }
           }
+        } else if (applied === -2) {
+          burst(e.x, BULLET_Y, e.z, "#9fd8ff", 2, 6, 3);
         }
       }
     }
@@ -3142,10 +3214,11 @@
       } else if (shield) {
         damageShield(e, dmg, "fire");
       } else {
-        e.hp -= dmg * damageTypeMul(e, "fire");
-        if (slowDur) e.slowT = Math.max(e.slowT || 0, slowDur);
-        applyBurn(e, burnDur);
-        if (e.hp <= 0) killEnemy(e);
+        const applied = damageEnemyBody(e, dmg, "fire");
+        if (applied > 0) {
+          if (slowDur) e.slowT = Math.max(e.slowT || 0, slowDur);
+          applyBurn(e, burnDur);
+        }
       }
       burst(
         e.x,
@@ -3348,12 +3421,9 @@
       e.burnTickT -= dt;
       if (e.burnTickT <= 0) {
         e.burnTickT += BURN_TICK;
-        e.hp -= BURN_DAMAGE * damageTypeMul(e, "fire");
+        const burned = damageEnemyBody(e, BURN_DAMAGE, "fire");
         burst(e.x, BULLET_Y, e.z, "#ff8a3a", 1, 3, 1);
-        if (e.hp <= 0) {
-          killEnemy(e);
-          return;
-        }
+        if (burned === -1) return;
       }
     }
 
@@ -3835,9 +3905,12 @@
             if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < rr * rr) {
               b.hitEnemies.push(e);
               b.railHits++;
-              e.hp -= b.damage * damageTypeMul(e, "bullet");
-              if (e.hp <= 0) killEnemy(e);
-              else bodyHit(b);
+              const applied = damageEnemyBody(e, b.damage, "bullet");
+              if (e.type === "lead") leadSparks(b.x, b.z);
+              if (applied >= 0) bodyHit(b);
+              else if (applied === -2) {
+                burst(e.x, BULLET_Y, e.z, "#9fd8ff", 2, 6, 4);
+              }
               if (b.railHits >= 2) {
                 b.dead = true;
                 break;
@@ -3851,6 +3924,15 @@
         for (let k = 0; k < enemies.length; k++) {
           const e = enemies[k];
           if (e.dead) continue;
+          const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+          const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+          const rr = e.weakR + b.r;
+          if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
+            killEnemy(e);
+            b.dead = true;
+            hit = true;
+            break;
+          }
           if (
             e.type === "shield" &&
             !b.sniper &&
@@ -3859,15 +3941,6 @@
           ) {
             b.dead = true;
             damageShield(e, b.damage, "bullet");
-            hit = true;
-            break;
-          }
-          const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
-          const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
-          const rr = e.weakR + b.r;
-          if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
-            killEnemy(e);
-            b.dead = true;
             hit = true;
             break;
           }
@@ -3880,30 +3953,35 @@
           const rr = e.r + b.r;
           if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < rr * rr) {
             b.dead = true;
-            e.hp -= b.damage * damageTypeMul(e, "bullet");
-            if (e.hp <= 0) {
-              killEnemy(e);
-            } else if (b.sniper) {
-              if (LOW_HP_TYPES.has(e.type)) {
-                killEnemy(e);
-              } else {
-                e.sniperHits = (e.sniperHits || 0) + 1;
-                if (e.sniperHits >= 2) {
+            const applied = damageEnemyBody(e, b.damage, "bullet");
+            if (e.type === "lead") leadSparks(b.x, b.z);
+            if (applied > 0) {
+              if (b.sniper) {
+                if (LOW_HP_TYPES.has(e.type)) {
+                  killEnemy(e);
+                } else {
+                  e.sniperHits = (e.sniperHits || 0) + 1;
+                  if (e.sniperHits >= 2) {
+                    killEnemy(e);
+                  } else {
+                    bodyHit(b);
+                  }
+                }
+              } else if (b.blast) {
+                const hitCount = (b.blast.hits.get(e) || 0) + 1;
+                b.blast.hits.set(e, hitCount);
+                if (hitCount >= b.blast.total) {
                   killEnemy(e);
                 } else {
                   bodyHit(b);
                 }
-              }
-            } else if (b.blast) {
-              const hitCount = (b.blast.hits.get(e) || 0) + 1;
-              b.blast.hits.set(e, hitCount);
-              if (hitCount >= b.blast.total) {
-                killEnemy(e);
               } else {
                 bodyHit(b);
               }
-            } else {
+            } else if (applied === 0) {
               bodyHit(b);
+            } else if (applied === -2) {
+              burst(e.x, BULLET_Y, e.z, "#9fd8ff", 2, 6, 4);
             }
             break;
           }
@@ -5121,7 +5199,11 @@
         octx.fillRect(px - w / 2 - 1, py - hgt / 2 - 1, w + 2, hgt + 2);
         octx.fillStyle = frac > 0.5 ? "#6ee7a0" : frac > 0.25 ? "#ffd95e" : "#ff6b7d";
         octx.fillRect(px - w / 2, py - hgt / 2, w * frac, hgt);
-        if (e.type === "shield" && e.shieldHp > 0 && e.shieldMax > 0) {
+        if (
+          (e.type === "shield" || e.type === "armored") &&
+          e.shieldHp > 0 &&
+          e.shieldMax > 0
+        ) {
           const sfrac = clamp(e.shieldHp / e.shieldMax, 0, 1);
           const sy = py - hgt - 5;
           octx.fillStyle = "rgba(6,10,15,0.82)";
@@ -5960,6 +6042,13 @@
       ring.scale.setScalar(r * 1.35);
       g.add(ring);
     }
+    let armorShell = null;
+    if (type === "armored") {
+      armorShell = new THREE.Mesh(ARMOR_SHELL_GEO, ARMOR_SHELL_MAT);
+      armorShell.position.y = BODY_Y.armored * sizeScale;
+      armorShell.scale.setScalar(sizeScale);
+      g.add(armorShell);
+    }
     scene.add(g);
     const e = {
       netId: id,
@@ -5971,9 +6060,12 @@
       score: t.score,
       hp: 1,
       maxHp: 1,
-      shieldHp: type === "shield" ? t.shieldHp : 0,
-      shieldMax: type === "shield" ? t.shieldHp : 0,
+      shieldHp:
+        type === "shield" || type === "armored" ? t.shieldHp : 0,
+      shieldMax:
+        type === "shield" || type === "armored" ? t.shieldHp : 0,
       shieldMesh: shieldMesh,
+      armorShell: armorShell,
       barY: barY,
       weakR: weakR,
       orbit: orbit,
@@ -6044,6 +6136,7 @@
       e.dvz = row[10];
       e.shieldHp = row[11] || 0;
       e.shieldMax = row[12] || 0;
+      if (e.armorShell) e.armorShell.visible = e.shieldHp > 0;
       e.stT = row[13] || 0;
       e.mesh.position.set(e.x, 0, e.z);
       e.weakMesh.position.set(
@@ -6113,38 +6206,41 @@
       killEnemy(e);
       return;
     }
-    if (msg.slow) e.slowT = Math.max(e.slowT || 0, msg.slow);
-    if (msg.burn) applyBurn(e, msg.burn);
-    e.hp -= (msg.dmg || 1) * damageTypeMul(e, type);
-    if (e.hp <= 0) {
-      killEnemy(e);
-      return;
-    }
-    if (msg.sniper) {
-      if (LOW_HP_TYPES.has(e.type)) {
-        killEnemy(e);
-      } else {
-        e.sniperHits = (e.sniperHits || 0) + 1;
-        if (e.sniperHits >= 2) killEnemy(e);
-        else {
-          burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
-          tone("body");
+    const applied = damageEnemyBody(e, msg.dmg || 1, type);
+    if (type === "bullet" && e.type === "lead") leadSparks(e.x, e.z);
+    if (applied > 0) {
+      if (msg.slow) e.slowT = Math.max(e.slowT || 0, msg.slow);
+      if (msg.burn) applyBurn(e, msg.burn);
+      if (msg.sniper) {
+        if (LOW_HP_TYPES.has(e.type)) {
+          killEnemy(e);
+        } else {
+          e.sniperHits = (e.sniperHits || 0) + 1;
+          if (e.sniperHits >= 2) killEnemy(e);
+          else {
+            burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
+            tone("body");
+          }
         }
+        return;
       }
-      return;
-    }
-    if (msg.bt > 1) {
-      if (e.blastV !== msg.v) {
-        e.blastV = msg.v;
-        e.blastHits = 0;
+      if (msg.bt > 1) {
+        if (e.blastV !== msg.v) {
+          e.blastV = msg.v;
+          e.blastHits = 0;
+        }
+        e.blastHits = (e.blastHits || 0) + 1;
+        if (e.blastHits >= msg.bt) killEnemy(e);
+        else burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
+        return;
       }
-      e.blastHits = (e.blastHits || 0) + 1;
-      if (e.blastHits >= msg.bt) killEnemy(e);
-      else burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
-      return;
+      burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
+      tone("body");
+    } else if (applied === 0) {
+      burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
+    } else if (applied === -2) {
+      burst(e.x, BULLET_Y, e.z, "#9fd8ff", 2, 6, 3);
     }
-    burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
-    tone("body");
   }
 
   function coopClientHitEnemies() {
@@ -6157,17 +6253,6 @@
         if (e.dead) continue;
         if (b.rail && b.hitEnemies && b.hitEnemies.indexOf(e.netId) !== -1) {
           continue;
-        }
-        if (
-          !b.sniper &&
-          !b.rail &&
-          shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
-        ) {
-          sendCoopEnemyHit(e, false, b.damage, b, false, true, "bullet");
-          burst(b.x, BULLET_Y, b.z, "#a9e8ff", 2, 6, 4);
-          b.dead = true;
-          hit = true;
-          break;
         }
         const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
         const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
@@ -6189,9 +6274,21 @@
           hit = true;
           break;
         }
+        if (
+          !b.sniper &&
+          !b.rail &&
+          shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
+        ) {
+          sendCoopEnemyHit(e, false, b.damage, b, false, true, "bullet");
+          burst(b.x, BULLET_Y, b.z, "#a9e8ff", 2, 6, 4);
+          b.dead = true;
+          hit = true;
+          break;
+        }
         const br = e.r + b.r;
         if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < br * br) {
           sendCoopEnemyHit(e, false, b.damage, b, false, false, "bullet");
+          if (e.type === "lead") leadSparks(b.x, b.z);
           burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
           if (b.rail) {
             b.hitEnemies.push(e.netId);
@@ -6511,9 +6608,12 @@
           if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < rr * rr) {
             b.hitEnemies.push(e);
             b.railHits++;
-            e.hp -= b.damage * damageTypeMul(e, "bullet");
-            if (e.hp <= 0) killEnemy(e);
-            else bodyHit(b);
+            const applied = damageEnemyBody(e, b.damage, "bullet");
+            if (e.type === "lead") leadSparks(b.x, b.z);
+            if (applied >= 0) bodyHit(b);
+            else if (applied === -2) {
+              burst(e.x, BULLET_Y, e.z, "#9fd8ff", 2, 6, 4);
+            }
             if (b.railHits >= 2) {
               b.dead = true;
               break;
@@ -6527,6 +6627,15 @@
       for (let k = 0; k < enemies.length; k++) {
         const e = enemies[k];
         if (e.dead) continue;
+        const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+        const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+        const rr = e.weakR + b.r;
+        if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
+          killEnemy(e);
+          b.dead = true;
+          hit = true;
+          break;
+        }
         if (
           e.type === "shield" &&
           !b.sniper &&
@@ -6535,15 +6644,6 @@
         ) {
           b.dead = true;
           damageShield(e, b.damage, "bullet");
-          hit = true;
-          break;
-        }
-        const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
-        const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
-        const rr = e.weakR + b.r;
-        if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
-          killEnemy(e);
-          b.dead = true;
           hit = true;
           break;
         }
@@ -6556,30 +6656,35 @@
         const rr = e.r + b.r;
         if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < rr * rr) {
           b.dead = true;
-          e.hp -= b.damage * damageTypeMul(e, "bullet");
-          if (e.hp <= 0) {
-            killEnemy(e);
-          } else if (b.sniper) {
-            if (LOW_HP_TYPES.has(e.type)) {
-              killEnemy(e);
-            } else {
-              e.sniperHits = (e.sniperHits || 0) + 1;
-              if (e.sniperHits >= 2) {
+          const applied = damageEnemyBody(e, b.damage, "bullet");
+          if (e.type === "lead") leadSparks(b.x, b.z);
+          if (applied > 0) {
+            if (b.sniper) {
+              if (LOW_HP_TYPES.has(e.type)) {
+                killEnemy(e);
+              } else {
+                e.sniperHits = (e.sniperHits || 0) + 1;
+                if (e.sniperHits >= 2) {
+                  killEnemy(e);
+                } else {
+                  bodyHit(b);
+                }
+              }
+            } else if (b.blast) {
+              const hitCount = (b.blast.hits.get(e) || 0) + 1;
+              b.blast.hits.set(e, hitCount);
+              if (hitCount >= b.blast.total) {
                 killEnemy(e);
               } else {
                 bodyHit(b);
               }
-            }
-          } else if (b.blast) {
-            const hitCount = (b.blast.hits.get(e) || 0) + 1;
-            b.blast.hits.set(e, hitCount);
-            if (hitCount >= b.blast.total) {
-              killEnemy(e);
             } else {
               bodyHit(b);
             }
-          } else {
+          } else if (applied === 0) {
             bodyHit(b);
+          } else if (applied === -2) {
+            burst(e.x, BULLET_Y, e.z, "#9fd8ff", 2, 6, 4);
           }
           break;
         }
