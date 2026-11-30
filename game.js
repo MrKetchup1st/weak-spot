@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r66";
+  const BUILD = "20261127r67";
 
   const C = {
     text: "#e8f3ff",
@@ -259,11 +259,26 @@
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame"];
   const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind"];
+
+  const CARD_DEFS = {
+    firerate: { name: "QUICK HANDS", desc: "+10% fire rate", color: "#ffd23c" },
+    damage: { name: "HEAVY ROUNDS", desc: "+15% damage", color: "#ff6b7d" },
+    speed: { name: "LIGHT FEET", desc: "+10% move speed (max 2)", color: "#7be6ff" },
+    ability: { name: "GIFT", desc: "Gain a random ability", color: "#c08bff" },
+    pierce: { name: "PIERCE", desc: "Ignore all resistances", color: "#ffb24a" },
+    weapon: { name: "ARSENAL", desc: "Weapon slot (1-0 swap)", color: "#6fd0ff" },
+    shield: { name: "WARD", desc: "+1 shield HP; 1s i-frames", color: "#8fe6ff" },
+    turret: { name: "TURRET", desc: "Rifle turret (max 1)", color: "#9fe8a8" },
+  };
+  const CARD_IDS = Object.keys(CARD_DEFS);
+  const CARD_ABILITIES = ["cooldown", "dash", "rampage", "mods", "magazine", "shockwave"];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
   const ONLINE_BTN = { x: W - 190, y: 62, w: 172, h: 38 };
   const CONTROLS_BTN = { x: 18, y: 18, w: 172, h: 38 };
   const ENEMY_INDEX_BTN = { x: 18, y: 62, w: 172, h: 38 };
+  const CARDS_BTN = { x: W / 2 - 200, y: 526, w: 190, h: 38 };
+  const SANDBOX_BTN = { x: W / 2 + 10, y: 526, w: 190, h: 38 };
   const CONTROLS_ROW_X = 300;
   const CONTROLS_ROW_W = 400;
   const CONTROLS_ROW_H = 34;
@@ -639,6 +654,11 @@
     side: THREE.DoubleSide,
   });
 
+  const TURRET_BASE_GEO = new THREE.CylinderGeometry(0.45, 0.55, 0.4, 8);
+  const TURRET_BASE_MAT = new THREE.MeshLambertMaterial({ color: 0x9fb6c9 });
+  const TURRET_BARREL_GEO = new THREE.BoxGeometry(0.18, 0.18, 0.9);
+  const TURRET_BARREL_MAT = new THREE.MeshLambertMaterial({ color: 0xdfefff });
+
   const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85 };
 
   const shadowGeo = new THREE.CircleGeometry(1, 14);
@@ -929,6 +949,7 @@
     pvpHp: PVP_HP,
     pvpKills: 0,
     secondWindHp: 1,
+    cardHp: 1,
     alive: false,
     stun: 0,
   };
@@ -983,6 +1004,21 @@
   let gunRecoil = 0;
   let shotHold = 0;
   let screenFlash = 0;
+  let runMode = "waves";
+  let cardsActive = false;
+  let sandboxMode = false;
+  let cardFireRateMul = 1;
+  let cardDamageMul = 1;
+  let cardSpeedMul = 1;
+  let cardSpeedCards = 0;
+  let cardIgnoreResist = false;
+  let cardWeapons = [];
+  let cardWeaponIndex = 0;
+  let cardChoice = null;
+  let turret = null;
+  let sandboxGod = false;
+  let sandboxEnemyIdx = 0;
+  let sandboxCardIdx = 0;
 
   let best = 0;
   try {
@@ -1368,14 +1404,77 @@
       }
     }
 
+    if (state === "playing" && cardChoice) {
+      if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") {
+        chooseCard(parseInt(e.code.slice(5), 10) - 1);
+        return;
+      }
+    }
+    if (state === "playing" && cardsActive && e.code.indexOf("Digit") === 0) {
+      const n = parseInt(e.code.slice(5), 10);
+      const slot = n === 0 ? 9 : n - 1;
+      if (switchWeaponSlot(slot)) return;
+    }
+    if (state === "playing" && sandboxMode) {
+      const list = sandboxEnemyList();
+      if (e.code === "BracketLeft") {
+        sandboxEnemyIdx =
+          (sandboxEnemyIdx - 1 + list.length) % list.length;
+        tone("cool");
+        return;
+      }
+      if (e.code === "BracketRight") {
+        sandboxEnemyIdx = (sandboxEnemyIdx + 1) % list.length;
+        tone("cool");
+        return;
+      }
+      if (e.code === "Comma") {
+        sandboxCardIdx =
+          (sandboxCardIdx - 1 + CARD_IDS.length) % CARD_IDS.length;
+        tone("cool");
+        return;
+      }
+      if (e.code === "Period") {
+        sandboxCardIdx = (sandboxCardIdx + 1) % CARD_IDS.length;
+        tone("cool");
+        return;
+      }
+      if (e.code === "KeyG") {
+        applyCard(CARD_IDS[sandboxCardIdx % CARD_IDS.length]);
+        return;
+      }
+      if (e.code === "Enter") {
+        sandboxSpawn();
+        return;
+      }
+      if (e.code === "KeyX") {
+        sandboxClear();
+        tone("cool");
+        return;
+      }
+      if (e.code === "KeyI") {
+        sandboxGod = !sandboxGod;
+        tone("cool");
+        return;
+      }
+    }
+
     if (e.code === bindings.ability && state === "playing") tryAbility();
 
-    if (e.code === "Space") {
-      if (state === "title" || state === "dead") startGame();
-    } else if (e.code === "Enter") {
-      if (state === "title" || state === "dead") startGame();
+    if (e.code === "Space" || e.code === "Enter") {
+      if (state === "title") {
+        runMode = "waves";
+        startGame();
+      } else if (state === "dead") {
+        startGame();
+      }
     } else if (e.code === "KeyR") {
-      if ((state === "playing" && mode === "waves") || state === "dead") startGame();
+      if (
+        (state === "playing" && mode !== "pvp" && mode !== "coop") ||
+        state === "dead"
+      ) {
+        startGame();
+      }
     } else if (e.code === "KeyG") {
       if (state === "title") {
         state = "garage";
@@ -1464,7 +1563,22 @@
         tone("cool");
         return;
       }
+      if (pointInRect(p.x, p.y, CARDS_BTN)) {
+        runMode = "cards";
+        startGame();
+        mouseDown = false;
+        tone("cool");
+        return;
+      }
+      if (pointInRect(p.x, p.y, SANDBOX_BTN)) {
+        runMode = "sandbox";
+        startGame();
+        mouseDown = false;
+        tone("cool");
+        return;
+      }
       if (pointInRect(p.x, p.y, START_RECT)) {
+        runMode = "waves";
         startGame();
         mouseDown = true;
       }
@@ -1532,6 +1646,17 @@
     if (state === "playing") {
       refreshRect();
       if ((mode === "pvp" || mode === "coop") && !player.alive) return;
+      if (cardChoice) {
+        const p = mouseScreen();
+        const rects = cardRects();
+        for (let i = 0; i < rects.length; i++) {
+          if (pointInRect(p.x, p.y, rects[i])) {
+            chooseCard(i);
+            mouseDown = false;
+            return;
+          }
+        }
+      }
       mouseDown = true;
       updateAim();
       fireOnce();
@@ -1917,6 +2042,10 @@
     state = "title";
     paused = false;
     mouseDown = false;
+    cardsActive = false;
+    sandboxMode = false;
+    cardChoice = null;
+    clearTurret();
     closeOnlineSession();
     rampageTime = 0;
     rampageCd = 0;
@@ -2023,9 +2152,36 @@
     return base;
   }
 
+  function rebuildWeapon() {
+    activeWeapon = Object.assign({}, buildActiveWeapon());
+    if (cardsActive && cardFireRateMul !== 1 && activeWeapon.fireRate) {
+      activeWeapon.fireRate *= cardFireRateMul;
+    }
+  }
+
   function startGame() {
     state = "playing";
-    mode = "waves";
+    mode =
+      runMode === "cards" || runMode === "sandbox" ? runMode : "waves";
+    cardsActive = runMode === "cards" || runMode === "sandbox";
+    sandboxMode = runMode === "sandbox";
+    cardChoice = null;
+    clearTurret();
+    cardFireRateMul = 1;
+    cardDamageMul = 1;
+    cardSpeedMul = 1;
+    cardSpeedCards = 0;
+    cardIgnoreResist = false;
+    player.cardHp = 1;
+    if (cardsActive) {
+      selectedAbility = "none";
+      cardWeapons = [selectedWeapon];
+      cardWeaponIndex = 0;
+      sandboxGod = false;
+      sandboxEnemyIdx = 0;
+      sandboxCardIdx = 0;
+    }
+
     paused = false;
     mouseDown = false;
     navPlayerCell = -1;
@@ -2059,6 +2215,8 @@
     player.aimX = 0;
     player.aimZ = -1;
     player.yaw = Math.PI;
+    player.speed =
+      15.5 * PLAYER_SPEED_SCALE * (cardsActive ? cardSpeedMul : 1);
     player.cool = 0;
     player.dashTime = 0;
     player.dashCool = 0;
@@ -2067,14 +2225,297 @@
     player.overheated = false;
     player.alive = true;
     player.stun = 0;
-    player.secondWindHp = selectedAbility === "secondwind" ? 2 : 1;
+    player.secondWindHp =
+      !cardsActive && selectedAbility === "secondwind" ? 2 : 1;
+    player.cardHp = 1;
     screenFlash = 0;
 
     playerGroup.visible = true;
     playerRing.visible = true;
     aimPoint.set(0, 0, -5);
 
-    startWave(1);
+    if (!sandboxMode) startWave(1);
+  }
+
+  function cardAvailable(id) {
+    if (id === "speed" && cardSpeedCards >= 2) return false;
+    if (id === "pierce" && (wave < 9 || cardIgnoreResist)) return false;
+    if (id === "turret" && turret) return false;
+    if (id === "weapon" && cardWeapons.length >= 10) return false;
+    return true;
+  }
+
+  function rollCards(n) {
+    const pool = CARD_IDS.filter(cardAvailable);
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = (Math.random() * (i + 1)) | 0;
+      const tmp = pool[i];
+      pool[i] = pool[j];
+      pool[j] = tmp;
+    }
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      if (pool.length) out.push(pool.shift());
+      else out.push(Math.random() < 0.5 ? "firerate" : "damage");
+    }
+    return out;
+  }
+
+  function applyCard(id) {
+    if (id === "firerate") {
+      cardFireRateMul *= 0.9;
+      rebuildWeapon();
+    } else if (id === "damage") {
+      cardDamageMul *= 1.15;
+    } else if (id === "speed") {
+      if (cardSpeedCards < 2) {
+        cardSpeedCards++;
+        cardSpeedMul *= 1.1;
+        player.speed = 15.5 * PLAYER_SPEED_SCALE * cardSpeedMul;
+      }
+    } else if (id === "ability") {
+      selectedAbility =
+        CARD_ABILITIES[(Math.random() * CARD_ABILITIES.length) | 0];
+      rebuildWeapon();
+    } else if (id === "pierce") {
+      cardIgnoreResist = true;
+    } else if (id === "weapon") {
+      if (cardWeapons.length < 10) {
+        const key = WEAPON_ORDER[(Math.random() * WEAPON_ORDER.length) | 0];
+        cardWeapons.push(key);
+        cardWeaponIndex = cardWeapons.length - 1;
+        selectedWeapon = key;
+        rebuildWeapon();
+      }
+    } else if (id === "shield") {
+      if (player.cardHp < 2) player.cardHp = 2;
+    } else if (id === "turret") {
+      spawnTurret();
+    }
+    const def = CARD_DEFS[id];
+    if (def) {
+      banner = { text: def.name, timer: 1.4, color: def.color };
+    }
+    tone("cool");
+  }
+
+  function chooseCard(i) {
+    if (!cardChoice) return;
+    const id = cardChoice.options[i];
+    if (!id) return;
+    applyCard(id);
+    cardChoice = null;
+    intermission = 1.4;
+  }
+
+  function switchWeaponSlot(i) {
+    if (!cardsActive || i < 0 || i >= cardWeapons.length) return false;
+    cardWeaponIndex = i;
+    selectedWeapon = cardWeapons[i];
+    rebuildWeapon();
+    tone("cool");
+    return true;
+  }
+
+  function spawnTurret() {
+    if (turret) return;
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(TURRET_BASE_GEO, TURRET_BASE_MAT);
+    base.position.y = 0.2;
+    g.add(base);
+    const barrel = new THREE.Mesh(TURRET_BARREL_GEO, TURRET_BARREL_MAT);
+    barrel.position.set(0, 0.35, 0.35);
+    g.add(barrel);
+    g.position.set(player.x, 0, player.z);
+    scene.add(g);
+    turret = { x: player.x, z: player.z, mesh: g, fireT: 0.3 };
+    burst(player.x, 0.6, player.z, "#9fe8a8", 2, 6, 8);
+  }
+
+  function clearTurret() {
+    if (!turret) return;
+    scene.remove(turret.mesh);
+    turret = null;
+  }
+
+  function updateTurret(dt) {
+    if (!turret) return;
+    turret.fireT -= dt;
+    if (turret.fireT > 0) return;
+    let best = null;
+    let bestD = Infinity;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const dx = e.x - turret.x;
+      const dz = e.z - turret.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 30 * 30) continue;
+      if (segWallHit(turret.x, turret.z, e.x, e.z, 0.2)) continue;
+      if (d2 < bestD) {
+        bestD = d2;
+        best = e;
+      }
+    }
+    if (!best) return;
+    const dx = best.x - turret.x;
+    const dz = best.z - turret.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const ux = dx / d;
+    const uz = dz / d;
+    const ox = turret.x + ux * 0.55;
+    const oz = turret.z + uz * 0.55;
+    const m = pPool.take();
+    if (!m) return;
+    m.visible = true;
+    m.position.set(ox, BULLET_Y, oz);
+    pbullets.push({
+      x: ox,
+      z: oz,
+      px: ox,
+      pz: oz,
+      vx: ux * WEAPONS.rifle.speed,
+      vz: uz * WEAPONS.rifle.speed,
+      r: WEAPONS.rifle.bulletR,
+      damage: WEAPONS.rifle.damage,
+      life: 1.4,
+      sniper: false,
+      rail: false,
+      railHits: 0,
+      hitEnemies: null,
+      blast: null,
+      volley: 0,
+      blastTotal: 0,
+      mesh: m,
+      dead: false,
+    });
+    turret.mesh.rotation.y = Math.atan2(dx, dz);
+    turret.fireT = 0.16 / (cardsActive ? cardFireRateMul : 1);
+    tone("shoot");
+  }
+
+  function sandboxEnemyList() {
+    return ENEMY_INDEX.map((x) => x.type);
+  }
+
+  function sandboxSpawn() {
+    const list = sandboxEnemyList();
+    const type = list[sandboxEnemyIdx % list.length];
+    let x = clamp(aimPoint.x, -HALF_W + 2, HALF_W - 2);
+    let z = clamp(aimPoint.z, -HALF_D + 2, HALF_D - 2);
+    if (circleWallHit(x, z, 1.0)) {
+      x = clamp(player.x + 2, -HALF_W + 2, HALF_W - 2);
+      z = clamp(player.z, -HALF_D + 2, HALF_D - 2);
+    }
+    spawnEnemy(type, x, z);
+    tone("cool");
+  }
+
+  function sandboxClear() {
+    for (let i = 0; i < enemies.length; i++) scene.remove(enemies[i].mesh);
+    enemies.length = 0;
+    markers.length = 0;
+    for (let i = 0; i < ebullets.length; i++) ePool.give(ebullets[i].mesh);
+    ebullets.length = 0;
+  }
+
+  function cardRects() {
+    const cw = 220;
+    const ch = 150;
+    const gap = 20;
+    const total = 3 * cw + 2 * gap;
+    const x0 = W / 2 - total / 2;
+    const y0 = H / 2 - 55;
+    const out = [];
+    for (let i = 0; i < 3; i++) {
+      out.push({ x: x0 + i * (cw + gap), y: y0, w: cw, h: ch });
+    }
+    return out;
+  }
+
+  function drawCardChoice() {
+    octx.fillStyle = "rgba(6,9,14,0.45)";
+    octx.fillRect(0, 0, W, H);
+    octx.textAlign = "center";
+    octx.fillStyle = C.text;
+    octx.font = "bold 26px " + FONT;
+    octx.fillText("CHOOSE A CARD", W / 2, H / 2 - 92);
+    octx.fillStyle = C.dim;
+    octx.font = "12px " + FONT;
+    octx.fillText("CLICK OR PRESS 1-3", W / 2, H / 2 - 70);
+    const rects = cardRects();
+    for (let i = 0; i < rects.length; i++) {
+      const id = cardChoice.options[i];
+      const def = CARD_DEFS[id];
+      const r = rects[i];
+      if (!def) continue;
+      octx.fillStyle = "rgba(10,16,24,0.94)";
+      octx.fillRect(r.x, r.y, r.w, r.h);
+      octx.strokeStyle = def.color;
+      octx.lineWidth = 2;
+      octx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+      octx.fillStyle = def.color;
+      octx.font = "bold 18px " + FONT;
+      octx.fillText(def.name, r.x + r.w / 2, r.y + 44);
+      octx.fillStyle = "#9fb0c6";
+      octx.font = "11px " + FONT;
+      octx.fillText(def.desc, r.x + r.w / 2, r.y + 76);
+      octx.fillStyle = def.color;
+      octx.font = "bold 12px " + FONT;
+      octx.fillText("PRESS " + (i + 1), r.x + r.w / 2, r.y + r.h - 18);
+    }
+    octx.textAlign = "left";
+  }
+
+  function drawSandbox() {
+    const enemies = sandboxEnemyList();
+    const type = enemies[sandboxEnemyIdx % enemies.length];
+    const cardId = CARD_IDS[sandboxCardIdx % CARD_IDS.length];
+    const x = W - 390;
+    const y = H - 230;
+    const w = 372;
+    const h = 196;
+    octx.fillStyle = "rgba(6,10,16,0.8)";
+    octx.fillRect(x, y, w, h);
+    octx.strokeStyle = "#6fd0ff";
+    octx.lineWidth = 1.5;
+    octx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    octx.textAlign = "left";
+    octx.fillStyle = C.text;
+    octx.font = "bold 14px " + FONT;
+    octx.fillText("SANDBOX", x + 14, y + 22);
+    octx.fillStyle = "#9fb0c6";
+    octx.font = "11px " + FONT;
+    octx.fillText(
+      "ENEMY [ ] " + type.toUpperCase() + "   ENTER SPAWN",
+      x + 14,
+      y + 48
+    );
+    octx.fillText(
+      "CARD  , . " + CARD_DEFS[cardId].name + "   G GIVE",
+      x + 14,
+      y + 70
+    );
+    octx.fillText("X CLEAR ENEMIES", x + 14, y + 92);
+    octx.fillText(
+      "I GOD MODE: " + (sandboxGod ? "ON" : "OFF"),
+      x + 14,
+      y + 114
+    );
+    octx.fillText("1-0 SWITCH WEAPONS", x + 14, y + 136);
+    octx.fillStyle = "#4a5a6e";
+    octx.font = "10px " + FONT;
+    octx.fillText(
+      "DMG x" +
+        cardDamageMul.toFixed(2) +
+        "   RATE x" +
+        cardFireRateMul.toFixed(2) +
+        "   SPD x" +
+        cardSpeedMul.toFixed(2),
+      x + 14,
+      y + 160
+    );
+    octx.textAlign = "left";
   }
 
   function pickType(w) {
@@ -2433,6 +2874,7 @@
   }
 
   function damageTypeMul(e, type) {
+    if (cardsActive && cardIgnoreResist) return 1;
     const res = e.resist || (TYPES[e.type] && TYPES[e.type].resist);
     if (!res || !type) return 1;
     const m = res[type];
@@ -2473,12 +2915,12 @@
   }
 
   function damageEnemyBody(e, dmg, type) {
-    const d = dmg * damageTypeMul(e, type);
+    const d =
+      dmg * (cardsActive ? cardDamageMul : 1) * damageTypeMul(e, type);
     if (hasBodyShield(e) && e.shieldHp > 0) {
-      e.shieldHp = Math.max(
-        0,
-        e.shieldHp - d * (e.shieldDmgMul || 1)
-      );
+      const shieldMul =
+        cardsActive && cardIgnoreResist ? 1 : e.shieldDmgMul || 1;
+      e.shieldHp = Math.max(0, e.shieldHp - d * shieldMul);
       if (e.shieldHp <= 0) breakBodyShield(e);
       return -2;
     }
@@ -3483,6 +3925,14 @@
 
   function killPlayer() {
     if (state !== "playing") return;
+    if (sandboxMode && sandboxGod) return;
+    if (cardsActive && player.cardHp > 1) {
+      player.cardHp = 1;
+      player.invuln = Math.max(player.invuln, 1.0);
+      burst(player.x, 1, player.z, "#8fe6ff", 3, 9, 14);
+      tone("shield");
+      return;
+    }
     if (selectedAbility === "secondwind" && player.secondWindHp > 1) {
       player.secondWindHp = 1;
       triggerSecondWind();
@@ -3953,6 +4403,7 @@
       }
     }
     separate();
+    updateTurret(dt);
 
     if (player.invuln <= 0) {
       for (let i = 0; i < enemies.length; i++) {
@@ -4128,13 +4579,27 @@
     compact(enemies);
 
     if (state === "playing") {
-      if (intermission > 0) {
+      if (sandboxMode) {
+        // sandbox: no wave progression
+      } else if (cardChoice) {
+        // wait for the player to pick a card
+      } else if (intermission > 0) {
         intermission -= dt;
         if (intermission <= 0) startWave(wave + 1);
       } else if (enemies.length === 0 && markers.length === 0) {
-        intermission = 2.0;
-        banner = { text: "WAVE CLEAR", timer: 1.6, color: C.gold };
-        tone("wave");
+        if (cardsActive && wave >= 3) {
+          cardChoice = { options: rollCards(3) };
+          banner = {
+            text: "WAVE CLEAR  ·  CHOOSE A CARD",
+            timer: 2.2,
+            color: C.gold,
+          };
+          tone("wave");
+        } else {
+          intermission = 2.0;
+          banner = { text: "WAVE CLEAR", timer: 1.6, color: C.gold };
+          tone("wave");
+        }
       }
     }
   }
@@ -4325,12 +4790,33 @@
     octx.fillText(
       mode === "pvp"
         ? "HP " + Math.max(0, player.pvpHp) + "/" + PVP_HP
+        : cardsActive && player.cardHp > 1
+        ? "2 HP"
         : mode === "waves" && player.secondWindHp > 1
         ? player.secondWindHp + " HP"
         : "1 HP",
       36,
       H - 30
     );
+
+    if (cardsActive) {
+      octx.fillStyle = "#4a5a6e";
+      octx.font = "10px " + FONT;
+      octx.fillText(
+        "DMG x" +
+          cardDamageMul.toFixed(2) +
+          "  RATE x" +
+          cardFireRateMul.toFixed(2) +
+          "  SPD x" +
+          cardSpeedMul.toFixed(2) +
+          "  SLOT " +
+          (cardWeaponIndex + 1) +
+          "/" +
+          cardWeapons.length,
+        18,
+        H - 112
+      );
+    }
 
     const hbX = 18;
     const hbY = H - 94;
@@ -4678,6 +5164,26 @@
     octx.fillStyle = "#bfe9ff";
     octx.font = "bold 15px " + FONT;
     octx.fillText("ONLINE PLAY", ob.x + ob.w / 2, ob.y + 25);
+
+    const cb2 = CARDS_BTN;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(cb2.x, cb2.y, cb2.w, cb2.h);
+    octx.strokeStyle = "#c08bff";
+    octx.lineWidth = 2;
+    octx.strokeRect(cb2.x + 0.5, cb2.y + 0.5, cb2.w - 1, cb2.h - 1);
+    octx.fillStyle = "#d9b8ff";
+    octx.font = "bold 15px " + FONT;
+    octx.fillText("CARDS MODE", cb2.x + cb2.w / 2, cb2.y + 25);
+
+    const sb2 = SANDBOX_BTN;
+    octx.fillStyle = "rgba(30,80,120,0.30)";
+    octx.fillRect(sb2.x, sb2.y, sb2.w, sb2.h);
+    octx.strokeStyle = "#6fd0ff";
+    octx.lineWidth = 1.5;
+    octx.strokeRect(sb2.x + 0.5, sb2.y + 0.5, sb2.w - 1, sb2.h - 1);
+    octx.fillStyle = "#bfe9ff";
+    octx.font = "bold 15px " + FONT;
+    octx.fillText("SANDBOX", sb2.x + sb2.w / 2, sb2.y + 25);
 
     octx.textAlign = "left";
   }
@@ -5438,6 +5944,9 @@
       drawCoopRespawn();
     }
 
+    if (state === "playing" && cardChoice) drawCardChoice();
+    if (state === "playing" && sandboxMode) drawSandbox();
+
     if (state === "title") drawTitle();
     else if (state === "garage") drawGarage();
     else if (state === "abilities") drawAbilities();
@@ -5769,6 +6278,10 @@
   }
 
   function startPvpLocal() {
+    cardsActive = false;
+    sandboxMode = false;
+    cardChoice = null;
+    clearTurret();
     clearCombatForPvp();
     const spawn = PVP_SPAWNS[(Math.random() * PVP_SPAWNS.length) | 0];
     player.x = spawn[0];
@@ -7042,6 +7555,10 @@
   }
 
   function startCoopLocal(data) {
+    cardsActive = false;
+    sandboxMode = false;
+    cardChoice = null;
+    clearTurret();
     clearCombatForPvp();
     const spawn = PVP_SPAWNS[(Math.random() * PVP_SPAWNS.length) | 0];
     player.x = spawn[0];
