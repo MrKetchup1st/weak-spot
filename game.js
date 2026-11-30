@@ -1916,11 +1916,11 @@
       return Object.assign({}, base, {
         semi: true,
         spread: 0.03,
-        fireRate: 1.5,
+        fireRate: 2.5,
         heat: 0.05,
-        damage: 0.9,
+        damage: 1.1,
         burst: 5,
-        burstDelay: 0.08,
+        burstDelay: 0.07,
       });
     }
     if (selectedWeapon === "shotgun") {
