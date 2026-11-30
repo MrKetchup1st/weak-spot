@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r73";
+  const BUILD = "20261127r74";
 
   const C = {
     text: "#e8f3ff",
@@ -43,7 +43,7 @@
     necromancer: { r: 1.25, speed: 1.8, weakR: 0.44, orbit: 2.0, orbitSpd: 0.6, color: "#9a5cf0", score: 400, spin: 0, hp: 10, barY: 2.6 },
     gunner: { r: 1.0, speed: 2.9, weakR: 0.36, orbit: 1.5, orbitSpd: 1.3, color: "#c95d4c", score: 280, spin: 0, hp: 8, barY: 2.1 },
     rusher: { r: 0.9, speed: 10, weakR: 0.34, orbit: 1.4, orbitSpd: 3.0, color: "#ffd23c", score: 240, spin: 1.5, hp: 4, barY: 1.9, shieldHp: 0.1 },
-    elitelead: { r: 1.35, speed: 2, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#d8e4ee", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20 },
+    elitelead: { r: 1.35, speed: 0.5, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#d8e4ee", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20 },
   };
 
   const LOW_HP_TYPES = new Set(
