@@ -1917,10 +1917,10 @@
         semi: true,
         spread: 0.03,
         fireRate: 0.7,
-        heat: 0.007,
-        damage: 0.4,
+        heat: 0.04,
+        damage: 0.5,
         burst: 5,
-        burstDelay: 0.03,
+        burstDelay: 0.08,
       });
     }
     if (selectedWeapon === "shotgun") {
