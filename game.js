@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r65";
+  const BUILD = "20261127r66";
 
   const C = {
     text: "#e8f3ff",
@@ -42,6 +42,8 @@
     armored: { r: 1.5, speed: 2.5, weakR: 0.46, orbit: 2.15, orbitSpd: 0.9, color: "#5f6d78", score: 360, spin: 0.3, hp: 16, barY: 2.5, shieldHp: 12, resist: { bullet: 0.25, fire: 0.5 } },
     necromancer: { r: 1.25, speed: 1.8, weakR: 0.44, orbit: 2.0, orbitSpd: 0.6, color: "#9a5cf0", score: 400, spin: 0, hp: 10, barY: 2.6 },
     gunner: { r: 1.0, speed: 2.9, weakR: 0.36, orbit: 1.5, orbitSpd: 1.3, color: "#c95d4c", score: 280, spin: 0, hp: 8, barY: 2.1 },
+    rusher: { r: 0.9, speed: 10, weakR: 0.34, orbit: 1.4, orbitSpd: 3.0, color: "#ffd23c", score: 240, spin: 1.5, hp: 4, barY: 1.9, shieldHp: 0.1 },
+    elitelead: { r: 1.35, speed: 2, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#d8e4ee", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20 },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -62,6 +64,8 @@
     { type: "armored", role: "TANK", desc: "Shield tank; when broken: faster, 25% bullet resist." },
     { type: "necromancer", role: "SUMMONER", desc: "Channels 1s, then summons 2 minions. Max 1 per wave." },
     { type: "gunner", role: "MARKSMAN", desc: "Sweeping 5-shot bursts. Its bullets stun." },
+    { type: "rusher", role: "RUSHER", desc: "One-shot shield. Very fast until it pops, then slows." },
+    { type: "elitelead", role: "ELITE", desc: "20 shield, 90% resist. Core is protected until broken." },
   ];
 
   const HEAT_COOL = 0.5;
@@ -562,6 +566,9 @@
   runnerGeo.scale(1, 0.7, 1);
 
   const leadGeo = new THREE.CylinderGeometry(1.05, 1.05, 1.2, 8);
+  const rusherGeo = new THREE.OctahedronGeometry(0.95, 0);
+  rusherGeo.scale(1, 0.8, 1);
+  const eliteLeadGeo = new THREE.CylinderGeometry(1.25, 1.25, 1.5, 8);
 
   const ENEMY_GEO = {
     grunt: new THREE.BoxGeometry(1.7, 1.5, 1.7),
@@ -575,6 +582,8 @@
     armored: new THREE.BoxGeometry(1.8, 1.8, 1.8),
     necromancer: new THREE.ConeGeometry(1.05, 2.2, 6),
     gunner: new THREE.BoxGeometry(1.5, 1.3, 1.5),
+    rusher: rusherGeo,
+    elitelead: eliteLeadGeo,
   };
 
   const ENEMY_MAT = {
@@ -589,7 +598,13 @@
     armored: new THREE.MeshLambertMaterial({ color: 0x5f6d78, emissive: 0x0f151a }),
     necromancer: new THREE.MeshLambertMaterial({ color: 0x9a5cf0, emissive: 0x1b0b33 }),
     gunner: new THREE.MeshLambertMaterial({ color: 0xc95d4c, emissive: 0x2a0d09 }),
+    rusher: new THREE.MeshLambertMaterial({ color: 0xffd23c, emissive: 0x3a2a00 }),
+    elitelead: new THREE.MeshLambertMaterial({ color: 0xd8e4ee, emissive: 0x2a3340 }),
   };
+  const ELITE_LEAD_BROKEN_MAT = new THREE.MeshLambertMaterial({
+    color: 0x8a4b33,
+    emissive: 0x2a0d09,
+  });
 
   const WARDEN_BATON_GEO = new THREE.BoxGeometry(0.16, 0.16, 2.0);
   const WARDEN_BATON_MAT = new THREE.MeshLambertMaterial({ color: 0xe0c46a });
@@ -614,8 +629,17 @@
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
+  const BUBBLE_GEO = new THREE.SphereGeometry(1.0, 14, 10);
+  const BUBBLE_MAT = new THREE.MeshBasicMaterial({
+    color: 0x9fd8ff,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
 
-  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7 };
+  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85 };
 
   const shadowGeo = new THREE.CircleGeometry(1, 14);
   const shadowMat = new THREE.MeshBasicMaterial({
@@ -2069,6 +2093,8 @@
     if (w >= 5) pool.push("necromancer");
     if (w >= 6) pool.push("gunner");
     if (w >= 9) pool.push("gunner");
+    if (w >= 5) pool.push("rusher");
+    if (w >= 8) pool.push("elitelead");
     return pool[(Math.random() * pool.length) | 0];
   }
 
@@ -2122,16 +2148,23 @@
 
     let necroUsed = false;
     let gunnerCount = 0;
+    let rusherCount = 0;
+    let eliteUsed = false;
     for (let i = 0; i < n; i++) {
       const p = edgePos();
       let type = pickType(w);
+      if (w >= 5 && rusherCount < 2) type = "rusher";
       if (type === "necromancer") {
         if (necroUsed) type = "grunt";
         else necroUsed = true;
       } else if (type === "gunner") {
         if (gunnerCount >= 3) type = "grunt";
         else gunnerCount++;
+      } else if (type === "elitelead") {
+        if (eliteUsed) type = "grunt";
+        else eliteUsed = true;
       }
+      if (type === "rusher") rusherCount++;
       markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
     }
 
@@ -2147,7 +2180,10 @@
   function spawnEnemy(type, x, z) {
     const t = TYPES[type];
     const sizeScale = type === "runner" ? 1 : ENEMY_SCALE;
-    const speedScale = type === "runner" ? 1 : ENEMY_SPEED_SCALE;
+    const speedScale =
+      type === "runner" || type === "rusher" || type === "elitelead"
+        ? 1
+        : ENEMY_SPEED_SCALE;
     const r = t.r * sizeScale;
     const weakR = t.weakR * sizeScale;
     const orbit = t.orbit * sizeScale;
@@ -2183,12 +2219,13 @@
       shieldMesh.position.y = 0.95;
       g.add(shieldMesh);
     }
-    if (type === "lead" || type === "armored") {
-      const ring = new THREE.Mesh(ARMOR_RING_GEO, ARMOR_RING_MAT);
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.03;
-      ring.scale.setScalar(r * 1.35);
-      g.add(ring);
+    let armorRing = null;
+    if (type === "lead" || type === "armored" || type === "elitelead") {
+      armorRing = new THREE.Mesh(ARMOR_RING_GEO, ARMOR_RING_MAT);
+      armorRing.rotation.x = -Math.PI / 2;
+      armorRing.position.y = 0.03;
+      armorRing.scale.setScalar(r * 1.35);
+      g.add(armorRing);
     }
     let armorShell = null;
     if (type === "armored") {
@@ -2197,16 +2234,23 @@
       armorShell.scale.setScalar(sizeScale);
       g.add(armorShell);
     }
+    let shieldBubble = null;
+    if (type === "rusher" || type === "elitelead") {
+      shieldBubble = new THREE.Mesh(BUBBLE_GEO, BUBBLE_MAT);
+      shieldBubble.position.y = BODY_Y[type] * sizeScale;
+      shieldBubble.scale.setScalar(r * 1.2);
+      g.add(shieldBubble);
+    }
 
     scene.add(g);
 
     const hpMul =
       mode === "coop" ? 1 + 0.22 * (coopPlayerTotal() - 1) : 1;
     const hp = Math.max(1, Math.round(t.hp * hpMul));
-    const shieldHp =
-      type === "shield" || type === "armored"
-        ? Math.round((t.shieldHp || 0) * hpMul)
-        : 0;
+    let shieldHp = t.shieldHp || 0;
+    if (type === "shield" || type === "armored" || type === "elitelead") {
+      shieldHp = Math.round(shieldHp * hpMul);
+    }
     const e = {
       netId: mode === "coop" ? nextEnemyId++ : 0,
       type,
@@ -2221,7 +2265,10 @@
       shieldMax: shieldHp,
       shieldMesh: shieldMesh,
       armorShell: armorShell,
-      armorBroken: false,
+      armorRing: armorRing,
+      shieldBubble: shieldBubble,
+      bodyShieldBroken: false,
+      shieldDmgMul: type === "elitelead" ? 0.1 : 1,
       resist: t.resist ? Object.assign({}, t.resist) : null,
       barY: barY,
       sniperHits: 0,
@@ -2231,7 +2278,10 @@
       speedScale: speedScale,
       weakAngle: Math.random() * TAU,
       weakSpd: t.orbitSpd * (Math.random() < 0.5 ? -1 : 1),
-      speed: t.speed * speedScale * rand(0.92, 1.08),
+      speed:
+        t.speed *
+        speedScale *
+        (type === "rusher" || type === "elitelead" ? 1 : rand(0.92, 1.08)),
       t: Math.random() * 3,
       st: "idle",
       stT: 0,
@@ -2389,22 +2439,47 @@
     return m === undefined ? 1 : m;
   }
 
-  function breakArmored(e) {
-    if (e.armorBroken) return;
-    e.armorBroken = true;
-    e.speed *= 1.5;
-    e.resist = { bullet: 0.75 };
+  function hasBodyShield(e) {
+    return (
+      e.type === "armored" ||
+      e.type === "rusher" ||
+      e.type === "elitelead"
+    );
+  }
+
+  function breakBodyShield(e) {
+    if (e.bodyShieldBroken) return;
+    e.bodyShieldBroken = true;
     if (e.armorShell) e.armorShell.visible = false;
-    burst(e.x, 1, e.z, "#9fd8ff", 3, 10, 16);
-    burst(e.x, 1, e.z, "#dfe9f2", 2, 7, 8);
+    if (e.shieldBubble) e.shieldBubble.visible = false;
+    if (e.type === "armored") {
+      e.speed *= 1.5;
+      e.resist = { bullet: 0.75 };
+      burst(e.x, 1, e.z, "#9fd8ff", 3, 10, 16);
+      burst(e.x, 1, e.z, "#dfe9f2", 2, 7, 8);
+    } else if (e.type === "rusher") {
+      e.speed = 6;
+      burst(e.x, 1, e.z, "#ffe873", 3, 9, 12);
+      burst(e.x, 1, e.z, "#ffd23c", 2, 7, 8);
+    } else if (e.type === "elitelead") {
+      e.speed = 4;
+      e.resist = { bullet: 0.5 };
+      e.body.material = ELITE_LEAD_BROKEN_MAT;
+      if (e.armorRing) e.armorRing.visible = false;
+      burst(e.x, 1, e.z, "#ffb27a", 3, 10, 16);
+      burst(e.x, 1, e.z, "#d8e4ee", 2, 7, 8);
+    }
     tone("shield");
   }
 
   function damageEnemyBody(e, dmg, type) {
     const d = dmg * damageTypeMul(e, type);
-    if (e.type === "armored" && e.shieldHp > 0) {
-      e.shieldHp = Math.max(0, e.shieldHp - d);
-      if (e.shieldHp <= 0) breakArmored(e);
+    if (hasBodyShield(e) && e.shieldHp > 0) {
+      e.shieldHp = Math.max(
+        0,
+        e.shieldHp - d * (e.shieldDmgMul || 1)
+      );
+      if (e.shieldHp <= 0) breakBodyShield(e);
       return -2;
     }
     e.hp -= d;
@@ -2413,6 +2488,15 @@
       return -1;
     }
     return d;
+  }
+
+  function weakSpotHit(e, dmg, type) {
+    if (e.type === "elitelead" && e.shieldHp > 0) {
+      damageEnemyBody(e, dmg, type);
+      return false;
+    }
+    killEnemy(e);
+    return true;
   }
 
   function leadSparks(x, z) {
@@ -3066,9 +3150,9 @@
       if (weak) {
         weakUsed = true;
         if (c.client) {
-          sendCoopEnemyHit(e, true, 0, null, false, false, "laser");
+          sendCoopEnemyHit(e, true, w.damage, null, false, false, "laser");
         } else {
-          killEnemy(e);
+          weakSpotHit(e, w.damage, "laser");
         }
         const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
         const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
@@ -3121,7 +3205,7 @@
       const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
       const wr = e.weakR + 0.08;
       if (segDist2(x1, z1, x2, z2, wx, wz) < wr * wr) {
-        killEnemy(e);
+        weakSpotHit(e, activeWeapon.damage, "laser");
         continue;
       }
       if (segDist2(x1, z1, x2, z2, e.x, e.z) < e.r * e.r) {
@@ -3944,7 +4028,7 @@
             if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < wr * wr) {
               b.hitEnemies.push(e);
               b.railHits++;
-              killEnemy(e);
+              weakSpotHit(e, b.damage, "bullet");
               if (b.railHits >= 2) {
                 b.dead = true;
                 break;
@@ -3989,7 +4073,7 @@
           const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
           const rr = e.weakR + b.r;
           if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
-            killEnemy(e);
+            weakSpotHit(e, b.damage, "bullet");
             b.dead = true;
             hit = true;
             break;
@@ -4902,7 +4986,7 @@
     octx.strokeStyle = "rgba(232,243,255,0.45)";
     octx.lineWidth = 2;
     octx.beginPath();
-    if (type === "runner") {
+    if (type === "runner" || type === "rusher") {
       octx.moveTo(0, -16);
       octx.lineTo(14, 0);
       octx.lineTo(0, 16);
@@ -4917,7 +5001,7 @@
         if (i === 0) octx.moveTo(px, py);
         else octx.lineTo(px, py);
       }
-    } else if (type === "brute" || type === "lead") {
+    } else if (type === "brute" || type === "lead" || type === "elitelead") {
       for (let i = 0; i < 8; i++) {
         const a = -Math.PI / 2 + (i * TAU) / 8;
         const px = Math.cos(a) * 17;
@@ -4939,7 +5023,7 @@
       octx.fillStyle = "rgba(169,212,232,0.85)";
       octx.fillRect(-21, -11, 5, 22);
     }
-    if (type === "lead" || type === "armored") {
+    if (type === "lead" || type === "armored" || type === "elitelead") {
       octx.strokeStyle = "rgba(255,255,255,0.55)";
       octx.beginPath();
       octx.arc(0, 0, 20, 0, TAU);
@@ -5270,11 +5354,7 @@
         octx.fillRect(px - w / 2 - 1, py - hgt / 2 - 1, w + 2, hgt + 2);
         octx.fillStyle = frac > 0.5 ? "#6ee7a0" : frac > 0.25 ? "#ffd95e" : "#ff6b7d";
         octx.fillRect(px - w / 2, py - hgt / 2, w * frac, hgt);
-        if (
-          (e.type === "shield" || e.type === "armored") &&
-          e.shieldHp > 0 &&
-          e.shieldMax > 0
-        ) {
+        if (e.shieldHp > 0 && e.shieldMax > 0) {
           const sfrac = clamp(e.shieldHp / e.shieldMax, 0, 1);
           const sy = py - hgt - 5;
           octx.fillStyle = "rgba(6,10,15,0.82)";
@@ -6112,12 +6192,13 @@
       shieldMesh.position.y = 0.95;
       g.add(shieldMesh);
     }
-    if (type === "lead" || type === "armored") {
-      const ring = new THREE.Mesh(ARMOR_RING_GEO, ARMOR_RING_MAT);
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.03;
-      ring.scale.setScalar(r * 1.35);
-      g.add(ring);
+    let armorRing = null;
+    if (type === "lead" || type === "armored" || type === "elitelead") {
+      armorRing = new THREE.Mesh(ARMOR_RING_GEO, ARMOR_RING_MAT);
+      armorRing.rotation.x = -Math.PI / 2;
+      armorRing.position.y = 0.03;
+      armorRing.scale.setScalar(r * 1.35);
+      g.add(armorRing);
     }
     let armorShell = null;
     if (type === "armored") {
@@ -6125,6 +6206,13 @@
       armorShell.position.y = BODY_Y.armored * sizeScale;
       armorShell.scale.setScalar(sizeScale);
       g.add(armorShell);
+    }
+    let shieldBubble = null;
+    if (type === "rusher" || type === "elitelead") {
+      shieldBubble = new THREE.Mesh(BUBBLE_GEO, BUBBLE_MAT);
+      shieldBubble.position.y = BODY_Y[type] * sizeScale;
+      shieldBubble.scale.setScalar(r * 1.2);
+      g.add(shieldBubble);
     }
     scene.add(g);
     const e = {
@@ -6138,11 +6226,23 @@
       hp: 1,
       maxHp: 1,
       shieldHp:
-        type === "shield" || type === "armored" ? t.shieldHp : 0,
+        type === "shield" ||
+        type === "armored" ||
+        type === "rusher" ||
+        type === "elitelead"
+          ? t.shieldHp
+          : 0,
       shieldMax:
-        type === "shield" || type === "armored" ? t.shieldHp : 0,
+        type === "shield" ||
+        type === "armored" ||
+        type === "rusher" ||
+        type === "elitelead"
+          ? t.shieldHp
+          : 0,
       shieldMesh: shieldMesh,
       armorShell: armorShell,
+      armorRing: armorRing,
+      shieldBubble: shieldBubble,
       barY: barY,
       weakR: weakR,
       orbit: orbit,
@@ -6214,6 +6314,12 @@
       e.shieldHp = row[11] || 0;
       e.shieldMax = row[12] || 0;
       if (e.armorShell) e.armorShell.visible = e.shieldHp > 0;
+      if (e.shieldBubble) e.shieldBubble.visible = e.shieldHp > 0;
+      if (e.type === "elitelead") {
+        e.body.material =
+          e.shieldHp > 0 ? ENEMY_MAT.elitelead : ELITE_LEAD_BROKEN_MAT;
+        if (e.armorRing) e.armorRing.visible = e.shieldHp > 0;
+      }
       e.stT = row[13] || 0;
       e.mesh.position.set(e.x, 0, e.z);
       e.weakMesh.position.set(
@@ -6280,7 +6386,11 @@
       return;
     }
     if (msg.weak) {
-      killEnemy(e);
+      if (e.type === "elitelead" && e.shieldHp > 0) {
+        damageEnemyBody(e, msg.dmg || 1, type);
+      } else {
+        killEnemy(e);
+      }
       return;
     }
     const applied = damageEnemyBody(e, msg.dmg || 1, type);
@@ -6346,7 +6456,7 @@
         const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
         const wr = e.weakR + b.r;
         if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < wr * wr) {
-          sendCoopEnemyHit(e, true, 0, b, false, false, "bullet");
+          sendCoopEnemyHit(e, true, b.damage, b, false, false, "bullet");
           burst(wx, BULLET_Y, wz, "#ffe873", 2, 7, 4);
           if (b.rail) {
             b.hitEnemies.push(e.netId);
@@ -6394,7 +6504,7 @@
       const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
       const wr = e.weakR + 0.08;
       if (segDist2(x1, z1, x2, z2, wx, wz) < wr * wr) {
-        sendCoopEnemyHit(e, true, 0, null, true, false, "laser");
+        sendCoopEnemyHit(e, true, activeWeapon.damage, null, true, false, "laser");
       } else if (segDist2(x1, z1, x2, z2, e.x, e.z) < e.r * e.r) {
         sendCoopEnemyHit(e, false, activeWeapon.damage, null, true, false, "laser");
       }
@@ -6674,7 +6784,7 @@
           if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < wr * wr) {
             b.hitEnemies.push(e);
             b.railHits++;
-            killEnemy(e);
+            weakSpotHit(e, b.damage, "bullet");
             if (b.railHits >= 2) {
               b.dead = true;
               break;
@@ -6719,7 +6829,7 @@
         const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
         const rr = e.weakR + b.r;
         if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
-          killEnemy(e);
+          weakSpotHit(e, b.damage, "bullet");
           b.dead = true;
           hit = true;
           break;
