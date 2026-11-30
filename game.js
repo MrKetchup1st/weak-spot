@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r67";
+  const BUILD = "20261127r68";
 
   const C = {
     text: "#e8f3ff",
@@ -1417,24 +1417,24 @@
     }
     if (state === "playing" && sandboxMode) {
       const list = sandboxEnemyList();
-      if (e.code === "BracketLeft") {
+      if (e.code === "BracketLeft" || e.code === "KeyZ") {
         sandboxEnemyIdx =
           (sandboxEnemyIdx - 1 + list.length) % list.length;
         tone("cool");
         return;
       }
-      if (e.code === "BracketRight") {
+      if (e.code === "BracketRight" || e.code === "KeyC") {
         sandboxEnemyIdx = (sandboxEnemyIdx + 1) % list.length;
         tone("cool");
         return;
       }
-      if (e.code === "Comma") {
+      if (e.code === "Comma" || e.code === "KeyJ") {
         sandboxCardIdx =
           (sandboxCardIdx - 1 + CARD_IDS.length) % CARD_IDS.length;
         tone("cool");
         return;
       }
-      if (e.code === "Period") {
+      if (e.code === "Period" || e.code === "KeyK") {
         sandboxCardIdx = (sandboxCardIdx + 1) % CARD_IDS.length;
         tone("cool");
         return;
@@ -2487,12 +2487,12 @@
     octx.fillStyle = "#9fb0c6";
     octx.font = "11px " + FONT;
     octx.fillText(
-      "ENEMY [ ] " + type.toUpperCase() + "   ENTER SPAWN",
+      "ENEMY Z/C " + type.toUpperCase() + "   ENTER SPAWN",
       x + 14,
       y + 48
     );
     octx.fillText(
-      "CARD  , . " + CARD_DEFS[cardId].name + "   G GIVE",
+      "CARD  J/K " + CARD_DEFS[cardId].name + "   G GIVE",
       x + 14,
       y + 70
     );
@@ -2655,9 +2655,10 @@
     g.add(weak);
 
     let shieldMesh = null;
-    if (type === "shield") {
+    if (type === "shield" || type === "rusher") {
       shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
-      shieldMesh.position.y = 0.95;
+      shieldMesh.position.y = type === "rusher" ? 0.55 : 0.95;
+      if (type === "rusher") shieldMesh.scale.setScalar(0.6);
       g.add(shieldMesh);
     }
     let armorRing = null;
@@ -2676,7 +2677,7 @@
       g.add(armorShell);
     }
     let shieldBubble = null;
-    if (type === "rusher" || type === "elitelead") {
+    if (type === "elitelead") {
       shieldBubble = new THREE.Mesh(BUBBLE_GEO, BUBBLE_MAT);
       shieldBubble.position.y = BODY_Y[type] * sizeScale;
       shieldBubble.scale.setScalar(r * 1.2);
@@ -2848,11 +2849,16 @@
   }
 
   function shieldBlocksBullet(e, x1, z1, x2, z2) {
-    if (e.type !== "shield" || e.shieldHp <= 0) return false;
+    if (
+      (e.type !== "shield" && e.type !== "rusher") ||
+      e.shieldHp <= 0
+    ) {
+      return false;
+    }
     const c = shieldCenter(e);
     const side = (x1 - c.x) * c.fx + (z1 - c.z) * c.fz;
     if (side < -0.05) return false;
-    const hw = 1.8;
+    const hw = e.type === "rusher" ? 1.0 : 1.8;
     const px = c.fz * hw;
     const pz = -c.fx * hw;
     return segSegIntersect(
@@ -2882,11 +2888,7 @@
   }
 
   function hasBodyShield(e) {
-    return (
-      e.type === "armored" ||
-      e.type === "rusher" ||
-      e.type === "elitelead"
-    );
+    return e.type === "armored" || e.type === "elitelead";
   }
 
   function breakBodyShield(e) {
@@ -2899,10 +2901,6 @@
       e.resist = { bullet: 0.75 };
       burst(e.x, 1, e.z, "#9fd8ff", 3, 10, 16);
       burst(e.x, 1, e.z, "#dfe9f2", 2, 7, 8);
-    } else if (e.type === "rusher") {
-      e.speed = 6;
-      burst(e.x, 1, e.z, "#ffe873", 3, 9, 12);
-      burst(e.x, 1, e.z, "#ffd23c", 2, 7, 8);
     } else if (e.type === "elitelead") {
       e.speed = 4;
       e.resist = { bullet: 0.5 };
@@ -2954,6 +2952,10 @@
     burst(c.x, 1.05, c.z, "#a9e8ff", 2, 6, 4);
     if (e.shieldHp <= 0) {
       e.shieldHp = 0;
+      if (e.type === "rusher") {
+        e.speed = 6;
+        burst(e.x, 1, e.z, "#ffe873", 3, 9, 12);
+      }
       poseShield(e);
       burst(c.x, 1.05, c.z, "#8fe6ff", 3, 9, 9);
       tone("shield");
@@ -3126,7 +3128,7 @@
         if ((dx * ax + dz * az) / d < cosHalf) continue;
         if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
         const shield =
-          e.type === "shield" &&
+          (e.type === "shield" || e.type === "rusher") &&
           e.shieldHp > 0 &&
           shieldFacesPoint(e, player.x, player.z);
         sendCoopEnemyHit(e, false, dmg, null, false, shield, "laser");
@@ -3153,7 +3155,7 @@
       if ((dx * ax + dz * az) / d < cosHalf) continue;
       if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
       if (
-        e.type === "shield" &&
+        (e.type === "shield" || e.type === "rusher") &&
         e.shieldHp > 0 &&
         shieldFacesPoint(e, player.x, player.z)
       ) {
@@ -3497,7 +3499,7 @@
       const body = bodyT > 0 && bodyP <= e.r;
       if (
         !pierceShield &&
-        e.type === "shield" &&
+        (e.type === "shield" || e.type === "rusher") &&
         e.shieldHp > 0 &&
         shieldBlocksBullet(e, player.x, player.z, maxX, maxZ)
       ) {
@@ -3743,7 +3745,7 @@
       const slowDur = w.slow ? w.slowDur || 1 : 0;
       const burnDur = w.burnDur || 0;
       const shield =
-        e.type === "shield" &&
+        (e.type === "shield" || e.type === "rusher") &&
         e.shieldHp > 0 &&
         shieldFacesPoint(e, player.x, player.z);
       if (coopClient) {
@@ -4017,13 +4019,15 @@
       e.type === "brute" ||
       e.type === "shield" ||
       e.type === "lead" ||
-      e.type === "armored"
+      e.type === "armored" ||
+      e.type === "rusher" ||
+      e.type === "elitelead"
     ) {
       const steer = navDir(e, tx, tz, targetId);
       const sx = steer ? steer.x : nx;
       const sz = steer ? steer.z : nz;
       moveCircle(e, sx * spd * dt, sz * spd * dt, e.r);
-      if (e.type === "shield") {
+      if (e.type === "shield" || e.type === "rusher") {
         const cur = Math.atan2(e.faceX || 0, e.faceZ || 1);
         const want = Math.atan2(nx, nz);
         let diff = want - cur;
@@ -4231,6 +4235,7 @@
     e.mesh.position.set(e.x, 0, e.z);
     if (
       e.type === "shield" ||
+      e.type === "rusher" ||
       e.type === "warden" ||
       e.type === "necromancer" ||
       e.type === "gunner"
@@ -4238,7 +4243,7 @@
       const fx = typeof e.faceX === "number" ? e.faceX : 0;
       const fz = typeof e.faceZ === "number" ? e.faceZ : 1;
       e.body.rotation.y = Math.atan2(fx, fz);
-      if (e.type === "shield") poseShield(e);
+      if (e.type === "shield" || e.type === "rusher") poseShield(e);
       if (e.type === "warden") animateWarden(e);
     } else if (e.type === "charger") {
       e.body.rotation.y = Math.atan2(e.faceX, e.faceZ);
@@ -4510,7 +4515,7 @@
           const e = enemies[k];
           if (e.dead) continue;
           if (
-            e.type === "shield" &&
+            (e.type === "shield" || e.type === "rusher") &&
             !b.sniper &&
             !b.rail &&
             shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
@@ -6700,9 +6705,10 @@
     weak.scale.setScalar(weakR * 4.2);
     g.add(weak);
     let shieldMesh = null;
-    if (type === "shield") {
+    if (type === "shield" || type === "rusher") {
       shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
-      shieldMesh.position.y = 0.95;
+      shieldMesh.position.y = type === "rusher" ? 0.55 : 0.95;
+      if (type === "rusher") shieldMesh.scale.setScalar(0.6);
       g.add(shieldMesh);
     }
     let armorRing = null;
@@ -6721,7 +6727,7 @@
       g.add(armorShell);
     }
     let shieldBubble = null;
-    if (type === "rusher" || type === "elitelead") {
+    if (type === "elitelead") {
       shieldBubble = new THREE.Mesh(BUBBLE_GEO, BUBBLE_MAT);
       shieldBubble.position.y = BODY_Y[type] * sizeScale;
       shieldBubble.scale.setScalar(r * 1.2);
@@ -7328,7 +7334,7 @@
         const e = enemies[k];
         if (e.dead) continue;
         if (
-          e.type === "shield" &&
+          (e.type === "shield" || e.type === "rusher") &&
           !b.sniper &&
           !b.rail &&
           shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
