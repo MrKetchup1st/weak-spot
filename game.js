@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r71";
+  const BUILD = "20261127r72";
 
   const C = {
     text: "#e8f3ff",
@@ -2411,9 +2411,10 @@
     if (!best) return;
     const dx = best.x - turret.x;
     const dz = best.z - turret.z;
-    const d = Math.hypot(dx, dz) || 1;
-    const ux = dx / d;
-    const uz = dz / d;
+    const a =
+      Math.atan2(dz, dx) + (Math.random() - 0.5) * 0.16;
+    const ux = Math.cos(a);
+    const uz = Math.sin(a);
     const ox = turret.x + ux * 0.55;
     const oz = turret.z + uz * 0.55;
     const m = pPool.take();
@@ -2441,7 +2442,7 @@
       dead: false,
     });
     turret.mesh.rotation.y = Math.atan2(dx, dz);
-    turret.fireT = 0.16 / (cardsActive ? cardFireRateMul : 1);
+    turret.fireT = 0.2 / (cardsActive ? cardFireRateMul : 1);
     tone("shoot");
   }
 
