@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r63";
+  const BUILD = "20261127r64";
 
   const C = {
     text: "#e8f3ff",
@@ -587,7 +587,7 @@
 
   const WARDEN_BATON_GEO = new THREE.BoxGeometry(0.16, 0.16, 2.0);
   const WARDEN_BATON_MAT = new THREE.MeshLambertMaterial({ color: 0xe0c46a });
-  const SHIELD_GEO = new THREE.BoxGeometry(2.6, 1.7, 0.22);
+  const SHIELD_GEO = new THREE.BoxGeometry(3.6, 1.9, 0.22);
   const SHIELD_MAT = new THREE.MeshLambertMaterial({
     color: 0xa9d4e8,
     emissive: 0x16384a,
@@ -2347,7 +2347,7 @@
     const c = shieldCenter(e);
     const side = (x1 - c.x) * c.fx + (z1 - c.z) * c.fz;
     if (side < -0.05) return false;
-    const hw = 1.3;
+    const hw = 1.8;
     const px = c.fz * hw;
     const pz = -c.fx * hw;
     return segSegIntersect(
@@ -2948,16 +2948,6 @@
       const weakP = Math.abs(wdx * az - wdz * ax);
       const weak = weakT > 0 && weakP <= e.weakR + 0.08;
       const body = bodyT > 0 && bodyP <= e.r;
-      if (weak) {
-        list.push({
-          e: e,
-          t: weakT,
-          weak: true,
-          body: body,
-          client: client,
-        });
-        continue;
-      }
       if (
         !pierceShield &&
         e.type === "shield" &&
@@ -2967,6 +2957,16 @@
         const c = shieldCenter(e);
         const t = (c.x - player.x) * ax + (c.z - player.z) * az;
         list.push({ e: e, t: t, shield: true, client: client });
+        continue;
+      }
+      if (weak) {
+        list.push({
+          e: e,
+          t: weakT,
+          weak: true,
+          body: body,
+          client: client,
+        });
         continue;
       }
       if (!body) continue;
@@ -3924,15 +3924,6 @@
         for (let k = 0; k < enemies.length; k++) {
           const e = enemies[k];
           if (e.dead) continue;
-          const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
-          const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
-          const rr = e.weakR + b.r;
-          if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
-            killEnemy(e);
-            b.dead = true;
-            hit = true;
-            break;
-          }
           if (
             e.type === "shield" &&
             !b.sniper &&
@@ -3941,6 +3932,15 @@
           ) {
             b.dead = true;
             damageShield(e, b.damage, "bullet");
+            hit = true;
+            break;
+          }
+          const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+          const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+          const rr = e.weakR + b.r;
+          if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
+            killEnemy(e);
+            b.dead = true;
             hit = true;
             break;
           }
@@ -6254,6 +6254,17 @@
         if (b.rail && b.hitEnemies && b.hitEnemies.indexOf(e.netId) !== -1) {
           continue;
         }
+        if (
+          !b.sniper &&
+          !b.rail &&
+          shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
+        ) {
+          sendCoopEnemyHit(e, false, b.damage, b, false, true, "bullet");
+          burst(b.x, BULLET_Y, b.z, "#a9e8ff", 2, 6, 4);
+          b.dead = true;
+          hit = true;
+          break;
+        }
         const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
         const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
         const wr = e.weakR + b.r;
@@ -6270,17 +6281,6 @@
             }
             continue;
           }
-          b.dead = true;
-          hit = true;
-          break;
-        }
-        if (
-          !b.sniper &&
-          !b.rail &&
-          shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
-        ) {
-          sendCoopEnemyHit(e, false, b.damage, b, false, true, "bullet");
-          burst(b.x, BULLET_Y, b.z, "#a9e8ff", 2, 6, 4);
           b.dead = true;
           hit = true;
           break;
@@ -6627,15 +6627,6 @@
       for (let k = 0; k < enemies.length; k++) {
         const e = enemies[k];
         if (e.dead) continue;
-        const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
-        const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
-        const rr = e.weakR + b.r;
-        if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
-          killEnemy(e);
-          b.dead = true;
-          hit = true;
-          break;
-        }
         if (
           e.type === "shield" &&
           !b.sniper &&
@@ -6644,6 +6635,15 @@
         ) {
           b.dead = true;
           damageShield(e, b.damage, "bullet");
+          hit = true;
+          break;
+        }
+        const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
+        const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
+        const rr = e.weakR + b.r;
+        if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
+          killEnemy(e);
+          b.dead = true;
           hit = true;
           break;
         }
