@@ -1917,7 +1917,7 @@
         semi: true,
         spread: 0.03,
         fireRate: 0.7,
-        heat: 0.07,
+        heat: 0.007,
         damage: 0.4,
         burst: 5,
         burstDelay: 0.03,
