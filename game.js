@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r76";
+  const BUILD = "20261127r77";
 
   const C = {
     text: "#e8f3ff",
@@ -269,7 +269,7 @@
   };
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame"];
-  const ABILITY_ORDER = ["none", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "turret"];
+  const ABILITY_ORDER = ["none", "cooldown", "turret", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind"];
 
   const CARD_DEFS = {
     firerate: { name: "QUICK HANDS", desc: "+10% fire rate", color: "#ffd23c" },
@@ -1425,31 +1425,31 @@
         ensureAbilityVisible(1);
         tone("cool");
       } else if (e.code === "Digit3") {
-        selectedAbility = "dash";
+        selectedAbility = "turret";
         ensureAbilityVisible(2);
         tone("cool");
       } else if (e.code === "Digit4") {
-        selectedAbility = "rampage";
+        selectedAbility = "dash";
         ensureAbilityVisible(3);
         tone("cool");
       } else if (e.code === "Digit5") {
-        selectedAbility = "mods";
+        selectedAbility = "rampage";
         ensureAbilityVisible(4);
         tone("cool");
       } else if (e.code === "Digit6") {
-        selectedAbility = "magazine";
+        selectedAbility = "mods";
         ensureAbilityVisible(5);
         tone("cool");
       } else if (e.code === "Digit7") {
-        selectedAbility = "shockwave";
+        selectedAbility = "magazine";
         ensureAbilityVisible(6);
         tone("cool");
       } else if (e.code === "Digit8") {
-        selectedAbility = "secondwind";
+        selectedAbility = "shockwave";
         ensureAbilityVisible(7);
         tone("cool");
       } else if (e.code === "Digit9") {
-        selectedAbility = "turret";
+        selectedAbility = "secondwind";
         ensureAbilityVisible(8);
         tone("cool");
       }
