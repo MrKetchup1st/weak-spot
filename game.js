@@ -37,9 +37,9 @@
     brute: { r: 1.8, speed: 2.7, weakR: 0.52, orbit: 2.47, orbitSpd: 1.0, color: "#3fae9a", score: 220, spin: 0.35, hp: 24, barY: 2.6 },
     charger: { r: 0.9, speed: 3.6, weakR: 0.33, orbit: 1.38, orbitSpd: 2.5, color: "#b44fd9", score: 160, spin: 0, hp: 5, barY: 1.75 },
     warden: { r: 1.3, speed: 2.2, weakR: 0.42, orbit: 1.9, orbitSpd: 0.7, color: "#2fb6d9", score: 300, spin: 0.4, hp: 12, barY: 2.7 },
-    shield: { r: 1.2, speed: 3.0, weakR: 0.38, orbit: 1.6, orbitSpd: 1.2, color: "#6f8fa8", score: 320, spin: 0, hp: 8, barY: 2.35, shieldHp: 24 },
-    lead: { r: 1.15, speed: 3.4, weakR: 0.4, orbit: 1.7, orbitSpd: 1.4, color: "#a7b4bf", score: 260, spin: 0.7, hp: 9, barY: 2.15, resist: { bullet: 0.5 } },
-    armored: { r: 1.5, speed: 2.5, weakR: 0.46, orbit: 2.15, orbitSpd: 0.9, color: "#5f6d78", score: 360, spin: 0.3, hp: 16, barY: 2.5, resist: { bullet: 0.75, fire: 0.5 } },
+    shield: { r: 1.2, speed: 3.0, weakR: 0.38, orbit: 1.6, orbitSpd: 1.2, color: "#6f8fa8", score: 320, spin: 0, hp: 8, barY: 2.35, shieldHp: 30 },
+    lead: { r: 1.15, speed: 3.4, weakR: 0.4, orbit: 1.7, orbitSpd: 1.4, color: "#a7b4bf", score: 260, spin: 0.7, hp: 9, barY: 2.15, resist: { bullet: 0 } },
+    armored: { r: 1.5, speed: 2.5, weakR: 0.46, orbit: 2.15, orbitSpd: 0.9, color: "#5f6d78", score: 360, spin: 0.3, hp: 16, barY: 2.5, resist: { bullet: 0.25, fire: 0.5 } },
     necromancer: { r: 1.25, speed: 1.8, weakR: 0.44, orbit: 2.0, orbitSpd: 0.6, color: "#9a5cf0", score: 400, spin: 0, hp: 10, barY: 2.6 },
     gunner: { r: 1.0, speed: 2.9, weakR: 0.36, orbit: 1.5, orbitSpd: 1.3, color: "#c95d4c", score: 280, spin: 0, hp: 8, barY: 2.1 },
   };
@@ -65,22 +65,22 @@
   ];
 
   const HEAT_COOL = 0.5;
-  const OVERHEAT_COOL = 0.4;
+  const OVERHEAT_COOL = 0.3;
   const OVERHEAT_RESET = 0.35;
   const RAMPAGE_DURATION = 6;
   const RAMPAGE_COOLDOWN = 18;
   const RAMPAGE_HEAT_GAIN = 0.25;
   const RAMPAGE_HEAT_DRAIN = 2;
-  const BURN_DAMAGE = 0.2;
-  const BURN_TICK = 0.2;
+  const BURN_DAMAGE = 0.1;
+  const BURN_TICK = 0.1;
 
   const WEAPONS = {
     rifle: {
       name: "RIFLE",
-      blurb: "Bullet · fast · wide spread",
+      blurb: "Bullet · fast · small spread",
       stats: ["BULLET · DMG 1", "AUTO", "WIDE SPREAD"],
       sfx: "shoot",
-      fireRate: 0.16,
+      fireRate: 0.15,
       heat: 0.075,
       pellets: 1,
       spread: 0.12,
@@ -92,12 +92,12 @@
     shotgun: {
       name: "SHOTGUN",
       blurb: "Bullet · full-hit one-shot",
-      stats: ["BULLET · DMG 0.65 x6", "SEMI-AUTO", "FULL-HIT KILL"],
+      stats: ["BULLET · DMG 0.6 x6", "SEMI-AUTO", "FULL-HIT KILL"],
       semi: true,
       sfx: "shotgun",
       fireRate: 0.75,
       heat: 0.34,
-      pellets: 6,
+      pellets: 7,
       spread: 0.62,
       speed: 36,
       damage: 0.65,
@@ -1916,26 +1916,26 @@
       return Object.assign({}, base, {
         semi: true,
         spread: 0.03,
-        fireRate: 0.55,
-        heat: 0.12,
-        damage: 0.7,
-        burst: 3,
-        burstDelay: 0.06,
+        fireRate: 0.7,
+        heat: 0.15,
+        damage: 0.4,
+        burst: 5,
+        burstDelay: 0.1,
       });
     }
     if (selectedWeapon === "shotgun") {
       return Object.assign({}, base, {
         semi: false,
-        pellets: 4,
-        fireRate: 0.28,
-        heat: 0.14,
+        pellets: 3,
+        fireRate: 0.5,
+        heat: 0.2,
         noFullBlast: true,
       });
     }
     if (selectedWeapon === "sniper") {
       return Object.assign({}, base, {
         hitscan: true,
-        fireRate: 1.8,
+        fireRate: 1.5,
         heat: 0.4,
         spread: 0,
       });
@@ -1961,9 +1961,9 @@
     if (selectedWeapon === "grenade") {
       return Object.assign({}, base, {
         burst: 2,
-        burstDelay: 0.75,
+        burstDelay: 0.7,
         fireRate: 2.4,
-        grenadeRadius: 4.8,
+        grenadeRadius: 6.7,
       });
     }
     if (selectedWeapon === "flame") {
