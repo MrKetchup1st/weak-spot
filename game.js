@@ -1920,7 +1920,7 @@
         heat: 0.07,
         damage: 0.4,
         burst: 5,
-        burstDelay: 0.05,
+        burstDelay: 0.03,
       });
     }
     if (selectedWeapon === "shotgun") {
