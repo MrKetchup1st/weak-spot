@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r82";
+  const BUILD = "20261127r83";
 
   const C = {
     text: "#e8f3ff",
@@ -1106,6 +1106,12 @@
     graphicsLevel = 1;
   }
   graphicsLevel = Math.max(1, Math.min(3, graphicsLevel));
+  let soundOn = true;
+  try {
+    soundOn = localStorage.getItem("weakspot3d_sound") !== "0";
+  } catch (err) {
+    soundOn = true;
+  }
   let weaponKills = Object.create(null);
   try {
     const savedWeapons = JSON.parse(
@@ -1164,6 +1170,10 @@
       localStorage.setItem(
         "weakspot3d_weapon_kills",
         JSON.stringify(weaponKills)
+      );
+      localStorage.setItem(
+        "weakspot3d_sound",
+        soundOn ? "1" : "0"
       );
     } catch (err) {
       /* ignore */
@@ -1226,7 +1236,7 @@
   };
 
   function tone(name) {
-    if (!actx) return;
+    if (!soundOn || !actx) return;
     const s = SFX[name];
     if (!s) return;
     const now = actx.currentTime;
@@ -1830,6 +1840,12 @@
           tone("cool");
           return;
         }
+      }
+      if (pointInRect(p.x, p.y, settingsSoundRect())) {
+        soundOn = !soundOn;
+        persistBest();
+        tone("cool");
+        return;
       }
       if (pointInRect(p.x, p.y, GARAGE_BACK_RECT)) {
         state = "title";
@@ -5746,6 +5762,10 @@
     return out;
   }
 
+  function settingsSoundRect() {
+    return { x: W / 2 - 100, y: 476, w: 200, h: 28 };
+  }
+
   function drawSettings() {
     octx.fillStyle = "rgba(6,9,14,0.92)";
     octx.fillRect(0, 0, W, H);
@@ -5814,13 +5834,19 @@
       usedKey && WEAPONS[usedKey]
         ? WEAPONS[usedKey].name + " (" + weaponKills[usedKey] + ")"
         : "NONE";
-    octx.fillText("MOST USED WEAPON " + usedText, W / 2, 438);
+    octx.fillText("MOST USED WEAPON: " + usedText, W / 2, 438);
     octx.fillStyle = "#4a5a6e";
     octx.font = "11px " + FONT;
     octx.fillText(
       "GRAPHICS 2 AT 2000 KILLS   ·   GRAPHICS 3 AT 5000 KILLS",
       W / 2,
       464
+    );
+
+    drawMiniButton(
+      settingsSoundRect(),
+      "SOUND: " + (soundOn ? "ON" : "OFF"),
+      soundOn ? "#9fe8a8" : "#ff8a8a"
     );
 
     const bb = GARAGE_BACK_RECT;
