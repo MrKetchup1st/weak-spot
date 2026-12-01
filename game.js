@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r128";
+  const BUILD = "20261127r129";
 
   const C = {
     text: "#e8f3ff",
@@ -2801,7 +2801,6 @@
         cooldownBar: true,
         heat: 0,
         fireRate: 1.3,
-        spread: (5 * Math.PI) / 180,
         stun: 0.5,
       });
     }
@@ -4238,7 +4237,7 @@
   function performStaffMod(w) {
     const range = 120;
     const base = Math.atan2(player.aimZ, player.aimX);
-    const cone = (5 * Math.PI) / 180;
+    const cone = w.spread || (20 * Math.PI) / 180;
     const pvp = mode === "pvp";
     const coopClient = mode === "coop" && onlineRole === "client";
     const stun = w.stun || 0.5;
@@ -8256,8 +8255,14 @@
         const s1 = projectTo(sb.x1, BULLET_Y, sb.z1);
         const s2 = projectTo(sb.x2, BULLET_Y, sb.z2);
         const k = Math.max(0, sb.t / sb.max);
-        octx.strokeStyle = "rgba(168,85,247," + (0.9 * k).toFixed(3) + ")";
-        octx.lineWidth = 3;
+        octx.strokeStyle = "rgba(168,85,247," + (0.5 * k).toFixed(3) + ")";
+        octx.lineWidth = 7;
+        octx.beginPath();
+        octx.moveTo(s1.x, s1.y);
+        octx.lineTo(s2.x, s2.y);
+        octx.stroke();
+        octx.strokeStyle = "rgba(216,180,254," + (0.95 * k).toFixed(3) + ")";
+        octx.lineWidth = 2;
         octx.beginPath();
         octx.moveTo(s1.x, s1.y);
         octx.lineTo(s2.x, s2.y);
