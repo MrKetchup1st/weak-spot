@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r97";
+  const BUILD = "20261127r98";
 
   const C = {
     text: "#e8f3ff",
@@ -5900,7 +5900,7 @@
           (cardWeaponIndex + 1) +
           "/" +
           cardWeapons.length,
-        18,
+        54,
         H - 112
       );
     }
@@ -5909,6 +5909,20 @@
     const hbY = H - 94;
     const hbW = 150;
     const hbH = 8;
+    const statusX = cardsActive ? 54 : 18;
+    const labelX = hbX + (cardsActive ? 36 : 0);
+    if (cardsActive) {
+      octx.save();
+      octx.translate(hbX + 16, hbY - 26);
+      octx.scale(0.5, 0.5);
+      drawAbilityIcon(selectedAbility, 0, 0, true);
+      octx.restore();
+      octx.save();
+      octx.translate(hbX + 16, hbY + 24);
+      octx.scale(0.5, 0.5);
+      drawWeaponIcon(selectedWeapon, 0, 0, true);
+      octx.restore();
+    }
     octx.font = "11px " + FONT;
     if (activeWeapon.cooldownBar) {
       const coolMax = activeWeapon.fireRate * (rampageTime > 0 ? 0.5 : 1);
@@ -5917,7 +5931,7 @@
       octx.fillStyle = isReady ? "#7be6a5" : C.dim;
       octx.fillText(
         activeWeapon.name + (isReady ? " READY" : " COOLDOWN"),
-        hbX,
+        labelX,
         hbY - 6
       );
       octx.fillStyle = "#151d29";
@@ -5932,11 +5946,11 @@
       if (player.overheated) {
         octx.globalAlpha = 0.55 + 0.45 * Math.sin(time * 18);
         octx.fillStyle = C.alert;
-        octx.fillText("OVERHEATED", hbX, hbY - 6);
+        octx.fillText("OVERHEATED", labelX, hbY - 6);
         octx.globalAlpha = 1;
       } else {
         octx.fillStyle = C.dim;
-        octx.fillText(activeWeapon.name + " HEAT", hbX, hbY - 6);
+        octx.fillText(activeWeapon.name + " HEAT", labelX, hbY - 6);
       }
       octx.fillStyle = "#151d29";
       octx.fillRect(hbX, hbY, hbW, hbH);
@@ -5962,7 +5976,7 @@
       }
       octx.fillStyle = col;
       octx.font = "11px " + FONT;
-      octx.fillText(label, 18, H - 66);
+      octx.fillText(label, statusX, H - 66);
     }
 
     if (selectedAbility === "shockwave") {
@@ -5977,7 +5991,7 @@
       }
       octx.fillStyle = col;
       octx.font = "11px " + FONT;
-      octx.fillText(label, 18, H - 66);
+      octx.fillText(label, statusX, H - 66);
     }
 
     if (
@@ -6010,13 +6024,13 @@
       }
       octx.fillStyle = col;
       octx.font = "11px " + FONT;
-      octx.fillText(label, 18, H - 66);
+      octx.fillText(label, statusX, H - 66);
     }
 
     if (selectedAbility === "mods") {
       octx.fillStyle = "#6fd0ff";
       octx.font = "11px " + FONT;
-      octx.fillText("WEAPON MODS ACTIVE", 18, H - 66);
+      octx.fillText("WEAPON MODS ACTIVE", statusX, H - 66);
     }
 
     if (selectedAbility === "secondwind" && mode === "waves") {
@@ -6025,7 +6039,7 @@
       octx.font = "11px " + FONT;
       octx.fillText(
         ready ? "SECOND WIND READY" : "SECOND WIND SPENT",
-        18,
+        statusX,
         H - 66
       );
     }
@@ -6033,13 +6047,13 @@
     if (selectedAbility === "dash") {
       octx.fillStyle = player.dashCool > 0 ? "#46566c" : "#6fd0ff";
       octx.font = "12px " + FONT;
-      octx.fillText(player.dashCool > 0 ? "DASH RECHARGING" : "DASH [" + keyLabel(bindings.ability) + "]", 18, H - 52);
+      octx.fillText(player.dashCool > 0 ? "DASH RECHARGING" : "DASH [" + keyLabel(bindings.ability) + "]", statusX, H - 52);
     } else {
       octx.fillStyle = "#46566c";
       octx.font = "12px " + FONT;
       octx.fillText(
         selectedAbility === "none" ? "NO ABILITY EQUIPPED" : "DASH: NOT EQUIPPED",
-        18,
+        statusX,
         H - 52
       );
     }
