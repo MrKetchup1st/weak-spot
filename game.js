@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r116";
+  const BUILD = "20261127r117";
 
   const C = {
     text: "#e8f3ff",
@@ -57,6 +57,7 @@
   );
 
   const ENEMY_INDEX_CATS = ["NONE", "SWARM", "TANK", "SUPPORT", "ELITE"];
+  const SWARM_TYPES = { runner: 1, charger: 1, rusher: 1 };
   const ENEMY_INDEX = [
     { type: "grunt", role: "NONE", desc: "Steady chaser with no special tricks." },
     { type: "spitter", role: "NONE", desc: "Keeps its distance and spits projectiles." },
@@ -286,7 +287,7 @@
     airstrike: {
       name: "AIRSTRIKE",
       blurb: "Bomb the cursor · 7 bombs",
-      stats: ["ABILITY", "7 BOMBS · DMG 3", "R 4.8 · 10s CD"],
+      stats: ["ABILITY", "7 BOMBS · DMG 1.5", "R 4.8 · 10s CD"],
       coolBonus: 1,
     },
   };
@@ -2494,10 +2495,8 @@
 
   function findAnyTankCover(e) {
     const tanks = {
-      brute: 1,
       shield: 1,
       lead: 1,
-      armored: 1,
       bulwark: 1,
     };
     let best = null;
@@ -4486,7 +4485,7 @@
         z: clamp(cz + Math.sin(ang) * rad, -HALF_D + 1, HALF_D - 1),
         fuse: rand(0.6, 0.9),
         radius: radius,
-        damage: 3,
+        damage: 1.5,
         hostile: false,
         dead: false,
       });
@@ -5222,6 +5221,9 @@
         if (e.bulwarkHiding) {
           cover = findAnyTankCover(e);
         }
+      } else if (SWARM_TYPES[e.type]) {
+        e.coverHide = false;
+        e.coverTarget = null;
       } else {
         let c = null;
         if (e.coverHide && e.coverTarget && !e.coverTarget.dead) {
