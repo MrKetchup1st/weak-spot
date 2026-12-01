@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r85";
+  const BUILD = "20261127r86";
 
   const C = {
     text: "#e8f3ff",
@@ -45,6 +45,7 @@
     rusher: { r: 0.9, speed: 10, weakR: 0.34, orbit: 1.4, orbitSpd: 3.0, color: "#ffd23c", score: 240, spin: 1.5, hp: 4, barY: 1.9, shieldHp: 0.1 },
     elitelead: { r: 1.35, speed: 1, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#d8e4ee", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20 },
     ravager: { r: 1.0, speed: 13, weakR: 0.36, orbit: 1.5, orbitSpd: 2.6, color: "#ff8a3a", score: 420, spin: 0, hp: 8, barY: 2.0, shieldHp: 2 },
+    healer: { r: 1.15, speed: 4, weakR: 0.4, orbit: 1.7, orbitSpd: 1.2, color: "#6ee7a0", score: 300, spin: 0, hp: 10, barY: 2.2 },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -68,6 +69,7 @@
     { type: "rusher", role: "RUSHER", desc: "One-shot shield. Very fast until it pops, then slows." },
     { type: "elitelead", role: "ELITE", desc: "20 shield, 90% resist. Core is protected until broken." },
     { type: "ravager", role: "ELITE", desc: "Elite rusher: 2 HP shield. Breaks into a stunned, slower form." },
+    { type: "healer", role: "SUPPORT", desc: "Heals nearby damaged enemies. Flees from you. Max 1 per wave." },
   ];
 
   const HEAT_COOL = 0.5;
@@ -207,6 +209,8 @@
   const TURRET_COOLDOWN = 30;
   const TURRET_IFRAME = 0.5;
   const TURRET_HIT_DAMAGE = 10;
+  const HEAL_RADIUS = 8;
+  const HEAL_INTERVAL = 2;
 
   const ABILITIES = {
     none: {
@@ -631,6 +635,7 @@
     rusher: rusherGeo,
     elitelead: eliteLeadGeo,
     ravager: ravagerGeo,
+    healer: new THREE.IcosahedronGeometry(1.0, 0),
   };
 
   const ENEMY_MAT = {
@@ -648,6 +653,7 @@
     rusher: new THREE.MeshLambertMaterial({ color: 0xffd23c, emissive: 0x3a2a00 }),
     elitelead: new THREE.MeshLambertMaterial({ color: 0xd8e4ee, emissive: 0x2a3340 }),
     ravager: new THREE.MeshLambertMaterial({ color: 0xff8a3a, emissive: 0x3a1400 }),
+    healer: new THREE.MeshLambertMaterial({ color: 0x6ee7a0, emissive: 0x0c2a18 }),
   };
   const ELITE_LEAD_BROKEN_MAT = new THREE.MeshLambertMaterial({
     color: 0x8a4b33,
@@ -692,7 +698,7 @@
   const TURRET_BARREL_GEO = new THREE.BoxGeometry(0.18, 0.18, 0.9);
   const TURRET_BARREL_MAT = new THREE.MeshLambertMaterial({ color: 0xdfefff });
 
-  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75 };
+  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75, healer: 0.8 };
 
   const shadowGeo = new THREE.CircleGeometry(1, 14);
   const shadowMat = new THREE.MeshBasicMaterial({
@@ -2960,6 +2966,7 @@
     if (w >= 9) pool.push("gunner");
     if (w >= 5) pool.push("rusher");
     if (w >= 8) pool.push("elitelead");
+    if (w >= 6) pool.push("healer");
     return pool[(Math.random() * pool.length) | 0];
   }
 
@@ -3019,6 +3026,7 @@
     let gunnerCount = 0;
     let rusherCount = 0;
     let eliteUsed = false;
+    let healerUsed = false;
     for (let i = 0; i < n; i++) {
       const p = edgePos();
       let type = pickType(w);
@@ -3032,6 +3040,9 @@
       } else if (type === "elitelead") {
         if (eliteUsed) type = "grunt";
         else eliteUsed = true;
+      } else if (type === "healer") {
+        if (healerUsed) type = "grunt";
+        else healerUsed = true;
       }
       if (type === "rusher") rusherCount++;
       markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
@@ -3062,7 +3073,8 @@
       type === "runner" ||
       type === "rusher" ||
       type === "elitelead" ||
-      type === "ravager"
+      type === "ravager" ||
+      type === "healer"
         ? 1
         : ENEMY_SPEED_SCALE;
     const r = t.r * sizeScale;
@@ -3177,7 +3189,8 @@
         speedScale *
         (type === "rusher" ||
         type === "elitelead" ||
-        type === "ravager"
+        type === "ravager" ||
+        type === "healer"
           ? 1
           : rand(0.92, 1.08)),
       t: Math.random() * 3,
@@ -3192,6 +3205,7 @@
       burnT: 0,
       burnTickT: 0,
       stunT: 0,
+      healT: type === "healer" ? rand(1.0, 2.0) : 0,
       fireT:
         type === "spitter"
           ? rand(0.7, 1.6)
@@ -4580,6 +4594,57 @@
         if (e.fireT <= 0) {
           e.st = "wind";
           e.stT = 0.6;
+        }
+      }
+    } else if (e.type === "healer") {
+      e.faceX = nx;
+      e.faceZ = nz;
+      e.healT -= dt;
+      if (e.healT <= 0) {
+        e.healT = HEAL_INTERVAL;
+        let healed = false;
+        for (let k = 0; k < enemies.length; k++) {
+          const ally = enemies[k];
+          if (ally.dead || ally.hp >= ally.maxHp) continue;
+          const hx = ally.x - e.x;
+          const hz = ally.z - e.z;
+          if (hx * hx + hz * hz > HEAL_RADIUS * HEAL_RADIUS) continue;
+          ally.hp = Math.min(ally.maxHp, ally.hp + 1);
+          burst(ally.x, BULLET_Y, ally.z, "#6ee7a0", 2, 6, 5);
+          healed = true;
+        }
+        if (healed) tone("cool");
+      }
+      if (d < 10) {
+        moveCircle(e, -nx * spd * dt, -nz * spd * dt, e.r);
+      } else {
+        let target = null;
+        let bestD = Infinity;
+        for (let k = 0; k < enemies.length; k++) {
+          const ally = enemies[k];
+          if (ally === e || ally.dead) continue;
+          if (ally.hp >= ally.maxHp) continue;
+          const ax = ally.x - e.x;
+          const az = ally.z - e.z;
+          const d2 = ax * ax + az * az;
+          if (d2 < 25 || d2 > 625) continue;
+          if (d2 < bestD) {
+            bestD = d2;
+            target = ally;
+          }
+        }
+        if (target) {
+          const mx = target.x - e.x;
+          const mz = target.z - e.z;
+          const md = Math.hypot(mx, mz) || 1;
+          moveCircle(
+            e,
+            (mx / md) * spd * dt,
+            (mz / md) * spd * dt,
+            e.r
+          );
+        } else if (d > 16) {
+          moveCircle(e, nx * spd * dt, nz * spd * dt, e.r);
         }
       }
     } else if (e.type === "warden") {
@@ -6268,6 +6333,19 @@
       octx.moveTo(0, -19);
       octx.lineTo(14, 15);
       octx.lineTo(-14, 15);
+    } else if (type === "healer") {
+      octx.moveTo(-5, -16);
+      octx.lineTo(5, -16);
+      octx.lineTo(5, -5);
+      octx.lineTo(16, -5);
+      octx.lineTo(16, 5);
+      octx.lineTo(5, 5);
+      octx.lineTo(5, 16);
+      octx.lineTo(-5, 16);
+      octx.lineTo(-5, 5);
+      octx.lineTo(-16, 5);
+      octx.lineTo(-16, -5);
+      octx.lineTo(-5, -5);
     } else {
       octx.rect(-14, -14, 28, 28);
     }
