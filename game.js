@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r98";
+  const BUILD = "20261127r99";
 
   const C = {
     text: "#e8f3ff",
@@ -59,7 +59,7 @@
   const ENEMY_INDEX = [
     { type: "grunt", role: "NONE", desc: "Steady chaser with no special tricks." },
     { type: "spitter", role: "NONE", desc: "Keeps its distance and spits projectiles." },
-    { type: "warden", role: "NONE", desc: "Swings a baton in a cone; hits stun you." },
+    { type: "warden", role: "SUPPORT", desc: "Baton cone; off-cooldown hits are lethal." },
     { type: "gunner", role: "NONE", desc: "Sweeping 5-shot bursts. Its bullets stun." },
     { type: "runner", role: "SWARM", desc: "Very fast and fragile; rushes straight in." },
     { type: "charger", role: "SWARM", desc: "Winds up, then charges across the arena." },
@@ -5462,6 +5462,7 @@
           wardenHits(e, player.x, player.z, player.r)
         ) {
           stunLocalPlayer();
+          killPlayer();
         } else if (
           turret &&
           turret.ability &&
@@ -8608,12 +8609,8 @@
         const t = targets[k];
         if (!t.alive || t.inv > 0) continue;
         if (!wardenHits(e, t.x, t.z, t.r)) continue;
-        if (t.id === onlineMyId) {
-          stunLocalPlayer();
-        } else {
-          broadcastNet({ t: "stun", id: t.id, dur: WARDEN_STUN });
-          burst(t.x, 1, t.z, "#ffd95e", 2, 6, 6);
-        }
+        burst(t.x, 1, t.z, "#ffd95e", 2, 6, 6);
+        coopDown(t.id);
       }
     }
     separate();
