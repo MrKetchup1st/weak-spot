@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r122";
+  const BUILD = "20261127r123";
 
   const C = {
     text: "#e8f3ff",
@@ -4511,6 +4511,39 @@
       resolveWall(m, m.r);
       m.mesh.position.set(m.x, 0, m.z);
       m.mesh.rotation.y = Math.atan2(m.faceX || 0, m.faceZ || 1);
+    }
+    separateMinions();
+  }
+
+  function separateMinions() {
+    for (let i = 0; i < minions.length; i++) {
+      const a = minions[i];
+      if (a.dead) continue;
+      for (let j = i + 1; j < minions.length; j++) {
+        const b = minions[j];
+        if (b.dead) continue;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const rr = a.r + b.r;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 0.0001 && d2 < rr * rr) {
+          const d = Math.sqrt(d2);
+          const push = (rr - d) * 0.5;
+          const ux = dx / d;
+          const uz = dz / d;
+          a.x -= ux * push;
+          a.z -= uz * push;
+          b.x += ux * push;
+          b.z += uz * push;
+        }
+      }
+    }
+    for (let i = 0; i < minions.length; i++) {
+      const m = minions[i];
+      m.x = clamp(m.x, -HALF_W + m.r, HALF_W - m.r);
+      m.z = clamp(m.z, -HALF_D + m.r, HALF_D - m.r);
+      resolveWall(m, m.r);
+      m.mesh.position.set(m.x, 0, m.z);
     }
   }
 
