@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r100";
+  const BUILD = "20261127r101";
 
   const C = {
     text: "#e8f3ff",
@@ -2504,7 +2504,7 @@
     return { x: mx / md, z: mz / md };
   }
 
-  function ravagerFormationMove(e, tx, tz) {
+  function ravagerFormationMove(e, tx, tz, dt) {
     let hasRusher = false;
     for (let i = 0; i < enemies.length; i++) {
       const a = enemies[i];
@@ -2513,13 +2513,20 @@
         break;
       }
     }
-    if (!hasRusher) return null;
+    if (!hasRusher) {
+      e.formationT = 0;
+      return null;
+    }
+    e.formationT = (e.formationT || 0) + dt;
     const R = 20;
     const dx = e.x - tx;
     const dz = e.z - tz;
     const d = Math.hypot(dx, dz) || 1;
     const ax = dx / d;
     const az = dz / d;
+    if (e.formationT >= 1.5) {
+      return { x: -ax, z: -az };
+    }
     if (d < R - 1) return { x: ax, z: az };
     if (d > R + 2) return { x: -ax, z: -az };
     const dir = e.strafe || 1;
@@ -3504,6 +3511,7 @@
       burnT: 0,
       burnTickT: 0,
       stunT: 0,
+      formationT: 0,
       healT: type === "healer" ? rand(1.0, 2.0) : 0,
       fireT:
         type === "spitter"
@@ -4927,7 +4935,7 @@
       if (e.type === "rusher") {
         formation = rusherFormationMove(e, tx, tz);
       } else if (e.type === "ravager") {
-        formation = ravagerFormationMove(e, tx, tz);
+        formation = ravagerFormationMove(e, tx, tz, dt);
       }
       let cover = null;
       if (formation) {
@@ -4977,9 +4985,6 @@
       if (e.stunT > 0) {
         e.stunT = Math.max(0, e.stunT - dt);
         if (e.type === "ravager" && e.stunT <= 0) {
-          e.shieldHp = 2;
-          e.shieldMax = 2;
-          e.speed = 13;
           e.shieldIdleT = 0;
           e.shieldRegenT = 0.5;
           poseShield(e);
