@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r110";
+  const BUILD = "20261127r111";
 
   const C = {
     text: "#e8f3ff",
@@ -4344,7 +4344,7 @@
     const range = WEAPONS.sword.range;
     for (let i = 0; i < 5; i++) {
       const ang = Math.random() * TAU;
-      const rad = Math.sqrt(Math.random()) * range;
+      const rad = Math.pow(Math.random(), 1.5) * range;
       bombs.push({
         x: clamp(cx + Math.cos(ang) * rad, -HALF_W + 1, HALF_W - 1),
         z: clamp(cz + Math.sin(ang) * rad, -HALF_D + 1, HALF_D - 1),
