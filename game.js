@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r121";
+  const BUILD = "20261127r122";
 
   const C = {
     text: "#e8f3ff",
@@ -4378,6 +4378,35 @@
     }
   }
 
+  function nearestMinionTo(x, z) {
+    let best = null;
+    let bd = Infinity;
+    for (let i = 0; i < minions.length; i++) {
+      const m = minions[i];
+      if (m.dead) continue;
+      const dx = m.x - x;
+      const dz = m.z - z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bd) {
+        bd = d2;
+        best = m;
+      }
+    }
+    return best;
+  }
+
+  function minionOverlap(x, z, r) {
+    for (let i = 0; i < minions.length; i++) {
+      const m = minions[i];
+      if (m.dead) continue;
+      const dx = m.x - x;
+      const dz = m.z - z;
+      const rr = m.r + r;
+      if (dx * dx + dz * dz < rr * rr) return m;
+    }
+    return null;
+  }
+
   function skeletonSwing(m) {
     const ax = m.faceX;
     const az = m.faceZ;
@@ -6172,9 +6201,14 @@
 
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
+      if (e.minionAtkCd > 0) e.minionAtkCd = Math.max(0, e.minionAtkCd - dt);
       let tx = player.x;
       let tz = player.z;
-      if (turret && turret.ability) {
+      const tm = nearestMinionTo(e.x, e.z);
+      if (tm) {
+        tx = tm.x;
+        tz = tm.z;
+      } else if (turret && turret.ability) {
         const dtx = turret.x - e.x;
         const dtz = turret.z - e.z;
         const dpx = player.x - e.x;
@@ -6190,7 +6224,11 @@
       updateEnemy(e, dt, tx, tz);
       if (e.swingNow) {
         e.swingNow = false;
-        if (
+        const sm = nearestMinionTo(e.x, e.z);
+        if (sm && wardenHits(e, sm.x, sm.z, sm.r)) {
+          damageMinion(sm, 25);
+          burst(sm.x, 1, sm.z, "#ffd95e", 2, 6, 6);
+        } else if (
           state === "playing" &&
           player.alive &&
           player.invuln <= 0 &&
@@ -6225,17 +6263,25 @@
       }
     }
 
-    if (player.invuln <= 0) {
-      for (let i = 0; i < enemies.length; i++) {
-        const e = enemies[i];
-        if (e.dead) continue;
-        const dx = e.x - player.x;
-        const dz = e.z - player.z;
-        const rr = e.r + player.r;
-        if (dx * dx + dz * dz < rr * rr) {
-          killPlayer();
-          break;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const m = minionOverlap(e.x, e.z, e.r);
+      if (m) {
+        if (!(e.minionAtkCd > 0)) {
+          damageMinion(m, Math.max(5, e.hp));
+          e.minionAtkCd = 0.6;
+          burst(m.x, 1, m.z, "#e8e2d0", 2, 6, 4);
         }
+        continue;
+      }
+      if (player.invuln > 0) continue;
+      const dx = e.x - player.x;
+      const dz = e.z - player.z;
+      const rr = e.r + player.r;
+      if (dx * dx + dz * dz < rr * rr) {
+        killPlayer();
+        break;
       }
     }
 
@@ -6269,6 +6315,13 @@
           damageTurret(TURRET_HIT_DAMAGE);
           continue;
         }
+      }
+      const bm = minionOverlap(b.x, b.z, b.r);
+      if (bm) {
+        b.dead = true;
+        damageMinion(bm, 10);
+        burst(bm.x, 1, bm.z, "#e8e2d0", 2, 6, 4);
+        continue;
       }
       if (player.invuln <= 0) {
         const dx = b.x - player.x;
@@ -9511,14 +9564,23 @@
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.dead) continue;
+      if (e.minionAtkCd > 0) e.minionAtkCd = Math.max(0, e.minionAtkCd - dt);
       const t = nearestCoopTarget(e, targets);
-      updateEnemy(e, dt, t.x, t.z, t.id);
+      const tm = nearestMinionTo(e.x, e.z);
+      if (tm) updateEnemy(e, dt, tm.x, tm.z, t.id);
+      else updateEnemy(e, dt, t.x, t.z, t.id);
     }
     updateMinions(dt, true);
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (!e.swingNow) continue;
       e.swingNow = false;
+      const sm = nearestMinionTo(e.x, e.z);
+      if (sm && wardenHits(e, sm.x, sm.z, sm.r)) {
+        damageMinion(sm, 25);
+        burst(sm.x, 1, sm.z, "#ffd95e", 2, 6, 6);
+        continue;
+      }
       for (let k = 0; k < targets.length; k++) {
         const t = targets[k];
         if (!t.alive || t.inv > 0) continue;
@@ -9532,6 +9594,15 @@
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.dead) continue;
+      const m = minionOverlap(e.x, e.z, e.r);
+      if (m) {
+        if (!(e.minionAtkCd > 0)) {
+          damageMinion(m, Math.max(5, e.hp));
+          e.minionAtkCd = 0.6;
+          burst(m.x, 1, m.z, "#e8e2d0", 2, 6, 4);
+        }
+        continue;
+      }
       for (let k = 0; k < targets.length; k++) {
         const t = targets[k];
         if (!t.alive || t.inv > 0) continue;
@@ -9566,6 +9637,13 @@
       if (segWallHit(bx, bz, b.x, b.z, b.r)) {
         b.dead = true;
         wallHit(b);
+        continue;
+      }
+      const bm = minionOverlap(b.x, b.z, b.r);
+      if (bm) {
+        b.dead = true;
+        damageMinion(bm, 10);
+        burst(bm.x, 1, bm.z, "#e8e2d0", 2, 6, 4);
         continue;
       }
       for (let k = 0; k < targets.length; k++) {
