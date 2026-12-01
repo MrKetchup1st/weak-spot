@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r92";
+  const BUILD = "20261127r93";
 
   const C = {
     text: "#e8f3ff",
@@ -4851,7 +4851,7 @@
         if (b && b.shieldHp > b.shieldMax * 0.25) cover = b;
       } else if (e.type === "bulwark") {
         if (e.shieldHp <= e.shieldMax * 0.25) {
-          cover = findFriendlyCover(e, "shield");
+          cover = findAnyTankCover(e);
         }
       } else {
         const c = findAnyTankCover(e);
@@ -4872,6 +4872,8 @@
           sz = cz / cd;
         }
       }
+      let moveSpd = spd;
+      if (cover && e.type === "bulwark") moveSpd = spd * 0.5;
       if (e.stunT > 0) {
         e.stunT = Math.max(0, e.stunT - dt);
         if (e.type === "ravager" && e.stunT <= 0) {
@@ -4894,7 +4896,7 @@
           tone("shield");
         }
       } else {
-        moveCircle(e, sx * spd * dt, sz * spd * dt, e.r);
+        moveCircle(e, sx * moveSpd * dt, sz * moveSpd * dt, e.r);
       }
       if (e.type === "rusher" || e.type === "ravager") {
         e.faceX = nx;
