@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r123";
+  const BUILD = "20261127r124";
 
   const C = {
     text: "#e8f3ff",
@@ -4332,8 +4332,71 @@
     return g;
   }
 
+  function makeSwingFx(range, cone) {
+    const group = new THREE.Group();
+    const half = cone / 2;
+    const segs = 22;
+    const verts = [0, 0, 0];
+    for (let i = 0; i <= segs; i++) {
+      const a = -half + (cone * i) / segs;
+      verts.push(Math.sin(a) * range, 0, Math.cos(a) * range);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+    const idx = [];
+    for (let i = 0; i < segs; i++) idx.push(0, i + 1, i + 2);
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const fillMat = new THREE.MeshBasicMaterial({
+      color: 0x9fe8ff,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const fill = new THREE.Mesh(geo, fillMat);
+
+    const slashSpan = Math.PI * 0.42;
+    const sInner = range * 0.5;
+    const sOuter = range * 0.94;
+    const sSegs = 22;
+    const sVerts = [];
+    const sIdx = [];
+    for (let i = 0; i <= sSegs; i++) {
+      const a = -slashSpan / 2 + (slashSpan * i) / sSegs;
+      const s = Math.sin(a);
+      const c = Math.cos(a);
+      sVerts.push(s * sInner, 0, c * sInner);
+      sVerts.push(s * sOuter, 0, c * sOuter);
+    }
+    for (let i = 0; i < sSegs; i++) {
+      const b = i * 2;
+      sIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    }
+    const sGeo = new THREE.BufferGeometry();
+    sGeo.setAttribute("position", new THREE.Float32BufferAttribute(sVerts, 3));
+    sGeo.setIndex(sIdx);
+    const slashMat = new THREE.MeshBasicMaterial({
+      color: 0xdff8ff,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+    const slash = new THREE.Mesh(sGeo, slashMat);
+    group.add(fill);
+    group.add(slash);
+    group.visible = false;
+    group.position.y = 0.04;
+    scene.add(group);
+    return { group: group, fillMat: fillMat, slashMat: slashMat };
+  }
+
   function spawnSkeleton(giant, x, z) {
     const r = giant ? 1.25 : 0.72;
+    const range = WEAPONS.sword.range * 0.75;
+    const cone = WEAPONS.sword.cone;
     const mesh = makeSkeletonMesh(giant);
     mesh.position.set(x, 0, z);
     scene.add(mesh);
@@ -4346,11 +4409,13 @@
       giant: !!giant,
       speed: giant ? 5.5 : 7.5,
       damage: WEAPONS.sword.damage * 0.3,
-      range: WEAPONS.sword.range * 0.75,
-      cone: WEAPONS.sword.cone,
+      range: range,
+      cone: cone,
       atkCd: 0,
       faceX: 0,
       faceZ: 1,
+      fx: giant ? null : makeSwingFx(range, cone),
+      fxT: 0,
       dead: false,
       mesh: mesh,
     });
@@ -4360,11 +4425,13 @@
     const idx = minions.indexOf(m);
     if (idx >= 0) minions.splice(idx, 1);
     scene.remove(m.mesh);
+    if (m.fx) scene.remove(m.fx.group);
   }
 
   function clearMinions() {
     for (let i = minions.length - 1; i >= 0; i--) {
       scene.remove(minions[i].mesh);
+      if (minions[i].fx) scene.remove(minions[i].fx.group);
     }
     minions.length = 0;
   }
@@ -4423,6 +4490,14 @@
       damageEnemyBody(e, m.damage, "laser");
       burst(e.x, BULLET_Y, e.z, "#d9c2ff", 2, 6, 3);
     }
+    if (m.fx) {
+      m.fxT = SWORD_FX_DURATION;
+      m.fx.group.visible = true;
+      m.fx.group.position.set(m.x, 0.04, m.z);
+      m.fx.group.rotation.y = Math.atan2(ax, az);
+      m.fx.fillMat.opacity = 0.22;
+      m.fx.slashMat.opacity = 0.95;
+    }
     burst(m.x, 1.1, m.z, "#e8e2d0", 2, 6, 4);
   }
 
@@ -4479,7 +4554,7 @@
           if (d <= m.r + best.r + 0.2) {
             if (canDamage && m.atkCd <= 0) {
               const ehp = Math.max(0, best.hp);
-              killEnemy(best);
+              damageEnemyBody(best, ehp, "melee");
               damageMinion(m, ehp);
               burst(best.x, 1, best.z, "#d9c2ff", 3, 9, 10);
               m.atkCd = 0.35;
@@ -4511,6 +4586,15 @@
       resolveWall(m, m.r);
       m.mesh.position.set(m.x, 0, m.z);
       m.mesh.rotation.y = Math.atan2(m.faceX || 0, m.faceZ || 1);
+      if (m.fx && m.fxT > 0) {
+        m.fxT = Math.max(0, m.fxT - dt);
+        const a = m.fxT / SWORD_FX_DURATION;
+        m.fx.group.visible = m.fxT > 0;
+        m.fx.group.position.set(m.x, 0.04, m.z);
+        m.fx.group.rotation.y = Math.atan2(m.faceX || 0, m.faceZ || 1);
+        m.fx.fillMat.opacity = 0.22 * a;
+        m.fx.slashMat.opacity = 0.95 * a;
+      }
     }
     separateMinions();
   }
@@ -4544,6 +4628,9 @@
       m.z = clamp(m.z, -HALF_D + m.r, HALF_D - m.r);
       resolveWall(m, m.r);
       m.mesh.position.set(m.x, 0, m.z);
+      if (m.fx && m.fx.group.visible) {
+        m.fx.group.position.set(m.x, 0.04, m.z);
+      }
     }
   }
 
