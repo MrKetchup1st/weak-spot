@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r106";
+  const BUILD = "20261127r107";
 
   const C = {
     text: "#e8f3ff",
@@ -47,6 +47,7 @@
     ravager: { r: 1.0, speed: 13, weakR: 0.36, orbit: 1.5, orbitSpd: 2.6, color: "#ff8a3a", score: 420, spin: 0, hp: 8, barY: 2.0, shieldHp: 2 },
     healer: { r: 1.15, speed: 4, weakR: 0.4, orbit: 1.7, orbitSpd: 1.2, color: "#6ee7a0", score: 300, spin: 0, hp: 10, barY: 2.2 },
     bulwark: { r: 1.6, speed: 2.0, weakR: 0.5, orbit: 2.3, orbitSpd: 0.6, color: "#7a8a9a", score: 550, spin: 0.2, hp: 20, barY: 2.9, shieldHp: 40 },
+    general: { r: 1.1, speed: 4, weakR: 0.38, orbit: 1.55, orbitSpd: 1.4, color: "#c24fd9", score: 600, spin: 0, hp: 14, barY: 2.4 },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -73,6 +74,7 @@
     { type: "healer", role: "SUPPORT", desc: "Heals nearby damaged enemies. Flees from you. Max 1 per wave." },
     { type: "elitelead", role: "ELITE", desc: "20 shield; 50% fire/laser resist. Core protected until broken." },
     { type: "ravager", role: "ELITE", desc: "Elite rusher: 2 HP shield. Breaks into a stunned, slower form." },
+    { type: "general", role: "ELITE", desc: "Elite gunner: double volleys or airstrikes. Keeps its distance." },
   ];
 
   const HEAT_COOL = 0.5;
@@ -641,6 +643,7 @@
     ravager: ravagerGeo,
     healer: new THREE.IcosahedronGeometry(1.0, 0),
     bulwark: new THREE.CylinderGeometry(1.4, 1.6, 1.8, 6),
+    general: new THREE.BoxGeometry(1.3, 1.8, 1.1),
   };
 
   const ENEMY_MAT = {
@@ -660,6 +663,7 @@
     ravager: new THREE.MeshLambertMaterial({ color: 0xff8a3a, emissive: 0x3a1400 }),
     healer: new THREE.MeshLambertMaterial({ color: 0x6ee7a0, emissive: 0x0c2a18 }),
     bulwark: new THREE.MeshLambertMaterial({ color: 0x7a8a9a, emissive: 0x141c24 }),
+    general: new THREE.MeshLambertMaterial({ color: 0xc24fd9, emissive: 0x2a0d33 }),
   };
   const ELITE_LEAD_BROKEN_MAT = new THREE.MeshLambertMaterial({
     color: 0x8a4b33,
@@ -704,7 +708,7 @@
   const TURRET_BARREL_GEO = new THREE.BoxGeometry(0.18, 0.18, 0.9);
   const TURRET_BARREL_MAT = new THREE.MeshLambertMaterial({ color: 0xdfefff });
 
-  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75, healer: 0.8, bulwark: 0.9 };
+  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75, healer: 0.8, bulwark: 0.9, general: 0.9 };
 
   const shadowGeo = new THREE.CircleGeometry(1, 14);
   const shadowMat = new THREE.MeshBasicMaterial({
@@ -996,6 +1000,7 @@
   const ebullets = [];
   const grenades = [];
   const shockwaves = [];
+  const bombs = [];
   const markers = [];
   const particles = [];
 
@@ -1251,6 +1256,7 @@
     shockwave: [320, 0.42, "sawtooth", 0.08, -260],
     flame: [170, 0.09, "sawtooth", 0.012, 50],
     summon: [260, 0.5, "triangle", 0.05, 420],
+    airstrike: [180, 0.5, "sawtooth", 0.05, 300],
   };
 
   function tone(name) {
@@ -2641,6 +2647,7 @@
     clearGrenades();
     ebullets.length = 0;
     markers.length = 0;
+    bombs.length = 0;
     particles.length = 0;
     banner = null;
     intermission = 0;
@@ -2789,6 +2796,7 @@
     clearGrenades();
     ebullets.length = 0;
     markers.length = 0;
+    bombs.length = 0;
     particles.length = 0;
 
     player.x = 0;
@@ -3116,6 +3124,7 @@
     for (let i = 0; i < enemies.length; i++) scene.remove(enemies[i].mesh);
     enemies.length = 0;
     markers.length = 0;
+    bombs.length = 0;
     for (let i = 0; i < ebullets.length; i++) ePool.give(ebullets[i].mesh);
     ebullets.length = 0;
   }
@@ -3247,6 +3256,7 @@
     if (w >= 5) pool.push("necromancer");
     if (w >= 6) pool.push("gunner");
     if (w >= 9) pool.push("gunner");
+    if (w >= 9) pool.push("general");
     if (w >= 5) pool.push("rusher");
     if (w >= 6) pool.push("healer");
     return pool[(Math.random() * pool.length) | 0];
@@ -3308,6 +3318,7 @@
     let gunnerCount = 0;
     let rusherCount = 0;
     let healerUsed = false;
+    let generalUsed = false;
     for (let i = 0; i < n; i++) {
       const p = edgePos();
       let type = pickType(w);
@@ -3321,6 +3332,9 @@
       } else if (type === "healer") {
         if (healerUsed) type = "grunt";
         else healerUsed = true;
+      } else if (type === "general") {
+        if (generalUsed) type = "grunt";
+        else generalUsed = true;
       }
       if (type === "rusher") rusherCount++;
       markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
@@ -3366,7 +3380,8 @@
       type === "rusher" ||
       type === "elitelead" ||
       type === "ravager" ||
-      type === "healer"
+      type === "healer" ||
+      type === "general"
         ? 1
         : ENEMY_SPEED_SCALE;
     const r = t.r * sizeScale;
@@ -3501,7 +3516,8 @@
         (type === "rusher" ||
         type === "elitelead" ||
         type === "ravager" ||
-        type === "healer"
+        type === "healer" ||
+        type === "general"
           ? 1
           : rand(0.92, 1.08)),
       t: Math.random() * 3,
@@ -3517,6 +3533,8 @@
       burnTickT: 0,
       stunT: 0,
       formationT: 0,
+      airCd: 0,
+      volleysLeft: 0,
       healT: type === "healer" ? rand(1.0, 2.0) : 0,
       fireT:
         type === "spitter"
@@ -3527,6 +3545,8 @@
           ? rand(4.0, 6.0)
           : type === "gunner"
           ? rand(1.2, 2.2)
+          : type === "general"
+          ? rand(1.5, 2.5)
           : rand(1.1, 2.5),
       strafe: Math.random() < 0.5 ? 1 : -1,
       mesh: g,
@@ -4320,6 +4340,57 @@
     grenades.length = j;
   }
 
+  function callAirstrike(cx, cz) {
+    const range = WEAPONS.sword.range;
+    for (let i = 0; i < 5; i++) {
+      const ang = Math.random() * TAU;
+      const rad = Math.sqrt(Math.random()) * range;
+      bombs.push({
+        x: clamp(cx + Math.cos(ang) * rad, -HALF_W + 1, HALF_W - 1),
+        z: clamp(cz + Math.sin(ang) * rad, -HALF_D + 1, HALF_D - 1),
+        fuse: rand(0.7, 1.1),
+        radius: WEAPONS.grenade.grenadeRadius || 3.3,
+        dead: false,
+      });
+    }
+    tone("airstrike");
+  }
+
+  function explodeBomb(b) {
+    spawnShockwave(b.x, b.z, b.radius, 0xff6b3a, 0.5);
+    burst(b.x, BULLET_Y, b.z, "#ff8a3a", 4, 12, 14);
+    burst(b.x, BULLET_Y, b.z, "#ffe873", 3, 9, 8);
+    tone("explode");
+    if (state === "playing" && player.alive && player.invuln <= 0) {
+      const dx = b.x - player.x;
+      const dz = b.z - player.z;
+      const rr = b.radius + player.r;
+      if (dx * dx + dz * dz <= rr * rr) {
+        player.stun = Math.min(5, (player.stun || 0) + 0.2);
+        burst(player.x, 1, player.z, "#ffd95e", 2, 6, 6);
+        tone("hurt");
+      }
+    }
+  }
+
+  function updateBombs(dt) {
+    if (state !== "playing" || bombs.length === 0) return;
+    for (let i = 0; i < bombs.length; i++) {
+      const b = bombs[i];
+      if (b.dead) continue;
+      b.fuse -= dt;
+      if (b.fuse <= 0) {
+        explodeBomb(b);
+        b.dead = true;
+      }
+    }
+    let j = 0;
+    for (let i = 0; i < bombs.length; i++) {
+      if (!bombs[i].dead) bombs[j++] = bombs[i];
+    }
+    bombs.length = j;
+  }
+
   function laserCandidates(ax, az, range, usePvp, pierceShield) {
     const maxX = player.x + ax * range;
     const maxZ = player.z + az * range;
@@ -4808,6 +4879,7 @@
       killEnemy(e);
     }
     markers.length = 0;
+    bombs.length = 0;
   }
 
   function killPlayer() {
@@ -5234,6 +5306,76 @@
             e.burstAngle = Math.atan2(nz, nx);
             e.stT = 0;
           }
+        }
+      }
+    } else if (e.type === "general") {
+      e.faceX = nx;
+      e.faceZ = nz;
+      e.airCd = Math.max(0, (e.airCd || 0) - dt);
+      const los = !segWallHit(e.x, e.z, tx, tz, 0.2);
+      if (e.st === "burst") {
+        e.stT -= dt;
+        if (e.stT <= 0 && (e.burstShots || 0) < 5) {
+          const cone = (25 * Math.PI) / 180;
+          const half = cone / 2;
+          const a =
+            e.burstAngle + half - ((e.burstShots || 0) / 4) * cone;
+          fireEnemyBullet(
+            e,
+            Math.cos(a),
+            Math.sin(a),
+            WEAPONS.rifle.speed,
+            0.1
+          );
+          e.burstShots = (e.burstShots || 0) + 1;
+          e.stT = 0.075;
+          if (e.burstShots >= 5) {
+            e.volleysLeft = (e.volleysLeft || 1) - 1;
+            if (e.volleysLeft > 0) {
+              e.st = "volleyWait";
+              e.stT = 0.35;
+            } else {
+              e.st = "idle";
+              e.fireT = rand(2.2, 3.4);
+            }
+          }
+        }
+      } else if (e.st === "volleyWait") {
+        e.stT -= dt;
+        if (e.stT <= 0) {
+          e.st = "burst";
+          e.burstShots = 0;
+          e.burstAngle = Math.atan2(nz, nx);
+          e.stT = 0;
+        }
+      } else {
+        if (d < 18) {
+          const flee = navFleeDir(e, targetId);
+          if (flee) {
+            moveCircle(e, flee.x * spd * dt, flee.z * spd * dt, e.r);
+          } else {
+            moveCircle(e, -nx * spd * dt, -nz * spd * dt, e.r);
+          }
+        } else {
+          moveCircle(
+            e,
+            -nz * spd * 0.3 * e.strafe * dt,
+            nx * spd * 0.3 * e.strafe * dt,
+            e.r
+          );
+        }
+        if (los) {
+          e.fireT -= dt;
+          if (e.fireT <= 0) {
+            e.st = "burst";
+            e.burstShots = 0;
+            e.burstAngle = Math.atan2(nz, nx);
+            e.volleysLeft = 2;
+            e.stT = 0;
+          }
+        } else if (e.airCd <= 0) {
+          callAirstrike(tx, tz);
+          e.airCd = 6;
         }
       }
     } else if (e.type === "charger") {
@@ -5775,6 +5917,7 @@
     }
     updateGrenades(dt);
     updateShockwaves(dt);
+    updateBombs(dt);
     compact(particles);
   }
 
@@ -6860,7 +7003,8 @@
       type === "armored" ||
       type === "elitelead" ||
       type === "ravager" ||
-      type === "bulwark"
+      type === "bulwark" ||
+      type === "general"
     ) {
       octx.strokeStyle = "rgba(255,255,255,0.55)";
       octx.beginPath();
@@ -7197,6 +7341,23 @@
         octx.lineTo(px, py - 8);
         octx.moveTo(px, py + 8);
         octx.lineTo(px, py + 20);
+        octx.stroke();
+      }
+
+      for (let i = 0; i < bombs.length; i++) {
+        const b = bombs[i];
+        if (b.dead) continue;
+        const p = projectTo(b.x, 0.04, b.z);
+        const pulse = 0.5 + 0.5 * Math.sin(time * 16 + b.x * 0.3);
+        const r = 10 + 3 * pulse;
+        octx.strokeStyle =
+          "rgba(255,90,90," + (0.35 + 0.4 * pulse).toFixed(3) + ")";
+        octx.lineWidth = 2;
+        octx.beginPath();
+        octx.arc(p.x, p.y, r, 0, TAU);
+        octx.stroke();
+        octx.beginPath();
+        octx.arc(p.x, p.y, r * 0.5, 0, TAU);
         octx.stroke();
       }
 
@@ -7643,6 +7804,7 @@
     clearGrenades();
     ebullets.length = 0;
     markers.length = 0;
+    bombs.length = 0;
     particles.length = 0;
     banner = null;
     intermission = 0;
