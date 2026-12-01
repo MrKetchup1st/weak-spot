@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r102";
+  const BUILD = "20261127r103";
 
   const C = {
     text: "#e8f3ff",
@@ -2524,7 +2524,7 @@
     const d = Math.hypot(dx, dz) || 1;
     const ax = dx / d;
     const az = dz / d;
-    if (e.formationT >= 1.5) {
+    if (e.formationT >= 5.0) {
       return { x: -ax, z: -az };
     }
     if (d < R - 1) return { x: ax, z: az };
