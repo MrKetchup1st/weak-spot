@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r130";
+  const BUILD = "20261127r131";
 
   const C = {
     text: "#e8f3ff",
@@ -2798,7 +2798,7 @@
         staff: false,
         homing: false,
         staffMod: true,
-        heat: 0.9,
+        heatFrac: 0.4,
         fireRate: 1.3,
         stun: 0.5,
       });
@@ -5583,7 +5583,11 @@
       player.overheated = false;
     } else {
       const cap = heatCapacity();
-      player.heat += activeWeapon.heat * (ramp ? RAMPAGE_HEAT_GAIN : 1);
+      const heatGain =
+        activeWeapon.heatFrac != null
+          ? activeWeapon.heatFrac * cap
+          : activeWeapon.heat;
+      player.heat += heatGain * (ramp ? RAMPAGE_HEAT_GAIN : 1);
       if (player.heat >= cap) {
         player.heat = cap;
         player.overheated = true;
@@ -5592,7 +5596,12 @@
       }
     }
     if (!activeWeapon.melee && !activeWeapon.flame) {
-      const heatAdd = activeWeapon.heat || 0.08;
+      const heatAdd =
+        activeWeapon.heat != null
+          ? activeWeapon.heat
+          : activeWeapon.heatFrac != null
+          ? activeWeapon.heatFrac
+          : 0.08;
       const kick = 0.5 + heatAdd * 4.5;
       gunRecoil = Math.min(2.4, gunRecoil + kick);
     }
