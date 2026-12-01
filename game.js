@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r80";
+  const BUILD = "20261127r81";
 
   const C = {
     text: "#e8f3ff",
@@ -303,6 +303,7 @@
   const ONLINE_BTN = { x: W - 190, y: 62, w: 172, h: 38 };
   const CONTROLS_BTN = { x: 18, y: 18, w: 172, h: 38 };
   const ENEMY_INDEX_BTN = { x: 18, y: 62, w: 172, h: 38 };
+  const SETTINGS_BTN = { x: 18, y: 106, w: 172, h: 38 };
   const CARDS_BTN = { x: W / 2 - 200, y: 526, w: 190, h: 38 };
   const SANDBOX_BTN = { x: W / 2 + 10, y: 526, w: 190, h: 38 };
   const CONTROLS_ROW_X = 300;
@@ -1076,11 +1077,69 @@
   let sandboxCardIdx = 0;
 
   let best = 0;
+  let totalKills = 0;
+  let bestWave = 0;
+  let graphicsLevel = 1;
+  let particleCap = 240;
   try {
     best = parseInt(localStorage.getItem("weakspot3d_best_kills") || "0", 10) || 0;
   } catch (err) {
     best = 0;
   }
+  try {
+    totalKills =
+      parseInt(localStorage.getItem("weakspot3d_total_kills") || "0", 10) ||
+      0;
+  } catch (err) {
+    totalKills = 0;
+  }
+  try {
+    bestWave =
+      parseInt(localStorage.getItem("weakspot3d_best_wave") || "0", 10) || 0;
+  } catch (err) {
+    bestWave = 0;
+  }
+  try {
+    graphicsLevel =
+      parseInt(localStorage.getItem("weakspot3d_graphics") || "1", 10) || 1;
+  } catch (err) {
+    graphicsLevel = 1;
+  }
+  graphicsLevel = Math.max(1, Math.min(3, graphicsLevel));
+
+  function maxGraphicsLevel() {
+    if (totalKills >= 5000) return 3;
+    if (totalKills >= 2000) return 2;
+    return 1;
+  }
+
+  function applyGraphics() {
+    graphicsLevel = Math.max(
+      1,
+      Math.min(graphicsLevel, maxGraphicsLevel())
+    );
+    const dpr = window.devicePixelRatio || 1;
+    const ratio =
+      graphicsLevel >= 3
+        ? Math.min(dpr, 2)
+        : graphicsLevel >= 2
+        ? Math.min(dpr, 1.5)
+        : 1;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(W, H, false);
+    particleCap =
+      graphicsLevel >= 3 ? 480 : graphicsLevel >= 2 ? 340 : 240;
+    try {
+      localStorage.setItem(
+        "weakspot3d_graphics",
+        String(graphicsLevel)
+      );
+    } catch (err) {
+      /* ignore */
+    }
+  }
+  applyGraphics();
+
   try {
     const saved = JSON.parse(localStorage.getItem("weakspot3d_controls") || "null");
     if (saved && typeof saved === "object") {
@@ -1389,6 +1448,26 @@
       return;
     }
 
+    if (state === "settings") {
+      if (
+        e.code === "Digit1" ||
+        e.code === "Digit2" ||
+        e.code === "Digit3"
+      ) {
+        const level = parseInt(e.code.slice(5), 10);
+        if (level <= maxGraphicsLevel()) {
+          graphicsLevel = level;
+          applyGraphics();
+          persistBest();
+          tone("cool");
+        }
+      } else if (e.code === "Escape" || e.code === bindings.menu) {
+        state = "title";
+        mouseDown = false;
+      }
+      return;
+    }
+
     if (state === "garage") {
       if (e.code === "Digit1") {
         selectedWeapon = "rifle";
@@ -1635,6 +1714,12 @@
         tone("cool");
         return;
       }
+      if (pointInRect(p.x, p.y, SETTINGS_BTN)) {
+        state = "settings";
+        mouseDown = false;
+        tone("cool");
+        return;
+      }
       if (pointInRect(p.x, p.y, CARDS_BTN)) {
         runMode = "cards";
         startGame();
@@ -1691,6 +1776,30 @@
     if (state === "index") {
       refreshRect();
       const p = mouseScreen();
+      if (pointInRect(p.x, p.y, GARAGE_BACK_RECT)) {
+        state = "title";
+        mouseDown = false;
+        return;
+      }
+      return;
+    }
+    if (state === "settings") {
+      refreshRect();
+      const p = mouseScreen();
+      const rects = settingsLevelRects();
+      const max = maxGraphicsLevel();
+      for (let i = 0; i < rects.length; i++) {
+        if (
+          i + 1 <= max &&
+          pointInRect(p.x, p.y, rects[i])
+        ) {
+          graphicsLevel = i + 1;
+          applyGraphics();
+          persistBest();
+          tone("cool");
+          return;
+        }
+      }
       if (pointInRect(p.x, p.y, GARAGE_BACK_RECT)) {
         state = "title";
         mouseDown = false;
@@ -1809,6 +1918,18 @@
   function persistBest() {
     try {
       localStorage.setItem("weakspot3d_best_kills", String(best));
+      localStorage.setItem(
+        "weakspot3d_total_kills",
+        String(totalKills)
+      );
+      localStorage.setItem(
+        "weakspot3d_best_wave",
+        String(bestWave)
+      );
+      localStorage.setItem(
+        "weakspot3d_graphics",
+        String(graphicsLevel)
+      );
     } catch (err) {
       /* ignore */
     }
@@ -2205,7 +2326,7 @@
       return Object.assign({}, base, {
         semi: true,
         spread: 0.03,
-        fireRate: 1.5,
+        fireRate: 1.0,
         heat: 0.05,
         damage: 1.2,
         burst: 5,
@@ -2826,6 +2947,10 @@
   function startWave(w) {
     wave = w;
     intermission = 0;
+    if (!cardsActive) {
+      if (w > bestWave) bestWave = w;
+      persistBest();
+    }
 
     const coop = mode === "coop";
     const players = coop ? coopPlayerTotal() : 1;
@@ -3969,7 +4094,7 @@
     const cone = w.cone || Math.PI / 6;
     const rangeScale = (w.range || WEAPONS.flame.range) / WEAPONS.flame.range;
     for (let i = 0; i < 6; i++) {
-      if (particles.length >= 240) break;
+      if (particles.length >= particleCap) break;
       const a = base + (Math.random() - 0.5) * cone * 0.95;
       const s = rand(16, 28) * rangeScale;
       const life = rand(0.3, 0.6);
@@ -4132,7 +4257,7 @@
 
   function burst(x, y, z, color, sMin, sMax, count) {
     for (let i = 0; i < count; i++) {
-      if (particles.length >= 240) return;
+      if (particles.length >= particleCap) return;
       const a = Math.random() * TAU;
       const s = rand(sMin, sMax);
       const life = rand(0.35, 0.7);
@@ -4158,6 +4283,7 @@
     if (!cardsActive) {
       addScore(1);
       kills++;
+      totalKills++;
     }
     burst(e.x, 1, e.z, e.color, 3, 9, 9);
     burst(e.x, 1, e.z, "#ffe873", 2, 7, 4);
@@ -5107,6 +5233,7 @@
       octx.fillText("KILLS " + score, 19, 56);
       octx.textAlign = "right";
       octx.fillText("BEST " + best, W - 18, 34);
+      octx.fillText("HIGHEST WAVE " + bestWave, W - 18, 52);
       octx.textAlign = "left";
     }
     octx.fillStyle = C.alert;
@@ -5464,6 +5591,19 @@
     octx.font = "bold 64px " + FONT;
     octx.fillText("WEAK SPOT", W / 2, 172);
 
+    octx.fillStyle = C.dim;
+    octx.font = "13px " + FONT;
+    octx.fillText(
+      "TOTAL KILLS " +
+        totalKills +
+        "   ·   HIGHEST WAVE " +
+        bestWave +
+        "   ·   BEST KILLS " +
+        best,
+      W / 2,
+      205
+    );
+
     const cb = CONTROLS_BTN;
     octx.fillStyle = "rgba(30,80,120,0.30)";
     octx.fillRect(cb.x, cb.y, cb.w, cb.h);
@@ -5483,6 +5623,16 @@
     octx.fillStyle = "#bfe9ff";
     octx.font = "bold 15px " + FONT;
     octx.fillText("ENEMY INDEX", ib.x + ib.w / 2, ib.y + 25);
+
+    const stb = SETTINGS_BTN;
+    octx.fillStyle = "rgba(30,80,120,0.30)";
+    octx.fillRect(stb.x, stb.y, stb.w, stb.h);
+    octx.strokeStyle = "#6fd0ff";
+    octx.lineWidth = 1.5;
+    octx.strokeRect(stb.x + 0.5, stb.y + 0.5, stb.w - 1, stb.h - 1);
+    octx.fillStyle = "#bfe9ff";
+    octx.font = "bold 15px " + FONT;
+    octx.fillText("SETTINGS", stb.x + stb.w / 2, stb.y + 25);
 
     const sb = START_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -5544,6 +5694,107 @@
     octx.font = "bold 15px " + FONT;
     octx.fillText("SANDBOX", sb2.x + sb2.w / 2, sb2.y + 25);
 
+    octx.textAlign = "left";
+  }
+
+  function settingsLevelRects() {
+    const w = 200;
+    const h = 150;
+    const gap = 24;
+    const total = 3 * w + 2 * gap;
+    const x0 = W / 2 - total / 2;
+    const y = 230;
+    const out = [];
+    for (let i = 0; i < 3; i++) {
+      out.push({ x: x0 + i * (w + gap), y: y, w: w, h: h });
+    }
+    return out;
+  }
+
+  function drawSettings() {
+    octx.fillStyle = "rgba(6,9,14,0.92)";
+    octx.fillRect(0, 0, W, H);
+    octx.textAlign = "center";
+    octx.fillStyle = C.text;
+    octx.font = "bold 42px " + FONT;
+    octx.fillText("SETTINGS", W / 2, 118);
+    octx.fillStyle = C.dim;
+    octx.font = "13px " + FONT;
+    octx.fillText("GRAPHICS", W / 2, 165);
+
+    const max = maxGraphicsLevel();
+    const rects = settingsLevelRects();
+    const descs = ["LOW", "HIGH", "ULTRA"];
+    const unlockedAt = [0, 2000, 5000];
+    for (let i = 0; i < rects.length; i++) {
+      const level = i + 1;
+      const r = rects[i];
+      const unlocked = level <= max;
+      const selected = graphicsLevel === level;
+      octx.fillStyle = selected
+        ? "rgba(255,217,94,0.16)"
+        : "rgba(10,16,24,0.9)";
+      octx.fillRect(r.x, r.y, r.w, r.h);
+      octx.strokeStyle = selected
+        ? C.gold
+        : unlocked
+        ? "#6fd0ff"
+        : "#2a3a4c";
+      octx.lineWidth = selected ? 2.5 : 1.5;
+      octx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+
+      octx.fillStyle = unlocked ? C.text : "#5b6b80";
+      octx.font = "bold 20px " + FONT;
+      octx.fillText("GRAPHICS " + level, r.x + r.w / 2, r.y + 42);
+      octx.fillStyle = unlocked ? "#9fb0c6" : "#46566c";
+      octx.font = "12px " + FONT;
+      octx.fillText(descs[i], r.x + r.w / 2, r.y + 70);
+
+      octx.fillStyle = unlocked
+        ? selected
+          ? C.gold
+          : "#6fd0ff"
+        : "#7e8ea6";
+      octx.font = "bold 12px " + FONT;
+      if (!unlocked) {
+        octx.fillText(
+          unlockedAt[i] + " TOTAL KILLS",
+          r.x + r.w / 2,
+          r.y + r.h - 22
+        );
+      } else {
+        octx.fillText(
+          selected ? "ACTIVE" : "PRESS " + level,
+          r.x + r.w / 2,
+          r.y + r.h - 22
+        );
+      }
+    }
+
+    octx.fillStyle = "#9fb0c6";
+    octx.font = "13px " + FONT;
+    octx.fillText(
+      "TOTAL KILLS " + totalKills,
+      W / 2,
+      416
+    );
+    octx.fillStyle = "#4a5a6e";
+    octx.font = "11px " + FONT;
+    octx.fillText(
+      "GRAPHICS 2 AT 2000 KILLS   ·   GRAPHICS 3 AT 5000 KILLS",
+      W / 2,
+      440
+    );
+
+    const bb = GARAGE_BACK_RECT;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(bb.x, bb.y, bb.w, bb.h);
+    octx.strokeStyle = C.gold;
+    octx.lineWidth = 2;
+    octx.strokeRect(bb.x + 0.5, bb.y + 0.5, bb.w - 1, bb.h - 1);
+    octx.fillStyle = C.gold;
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("BACK", W / 2, bb.y + 25);
     octx.textAlign = "left";
   }
 
@@ -6051,6 +6302,7 @@
     octx.fillStyle = C.dim;
     octx.font = "16px " + FONT;
     octx.fillText("KILLS " + score + "        BEST " + best, W / 2, 318);
+    octx.fillText("HIGHEST WAVE " + bestWave, W / 2, 344);
 
     octx.fillStyle = C.gold;
     octx.font = "bold 18px " + FONT;
@@ -6358,6 +6610,7 @@
     else if (state === "online") drawOnline();
     else if (state === "controls") drawControls();
     else if (state === "index") drawEnemyIndex();
+    else if (state === "settings") drawSettings();
     else if (state === "dead") drawDead();
     else if (paused) drawPaused();
   }
