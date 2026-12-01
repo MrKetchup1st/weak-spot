@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r79";
+  const BUILD = "20261127r80";
 
   const C = {
     text: "#e8f3ff",
@@ -4155,8 +4155,10 @@
   function killEnemy(e) {
     if (e.dead) return;
     e.dead = true;
-    addScore(1);
-    kills++;
+    if (!cardsActive) {
+      addScore(1);
+      kills++;
+    }
     burst(e.x, 1, e.z, e.color, 3, 9, 9);
     burst(e.x, 1, e.z, "#ffe873", 2, 7, 4);
     if (e.type === "brute") {
