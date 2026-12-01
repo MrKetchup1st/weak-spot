@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r81";
+  const BUILD = "20261127r82";
 
   const C = {
     text: "#e8f3ff",
@@ -1106,6 +1106,33 @@
     graphicsLevel = 1;
   }
   graphicsLevel = Math.max(1, Math.min(3, graphicsLevel));
+  let weaponKills = Object.create(null);
+  try {
+    const savedWeapons = JSON.parse(
+      localStorage.getItem("weakspot3d_weapon_kills") || "null"
+    );
+    if (savedWeapons && typeof savedWeapons === "object") {
+      for (const k in WEAPONS) {
+        if (typeof savedWeapons[k] === "number" && savedWeapons[k] > 0) {
+          weaponKills[k] = savedWeapons[k];
+        }
+      }
+    }
+  } catch (err) {
+    weaponKills = Object.create(null);
+  }
+
+  function mostUsedWeapon() {
+    let bestKey = null;
+    let bestCount = 0;
+    for (const k in weaponKills) {
+      if (weaponKills[k] > bestCount) {
+        bestCount = weaponKills[k];
+        bestKey = k;
+      }
+    }
+    return bestKey;
+  }
 
   function maxGraphicsLevel() {
     if (totalKills >= 5000) return 3;
@@ -1133,6 +1160,10 @@
       localStorage.setItem(
         "weakspot3d_graphics",
         String(graphicsLevel)
+      );
+      localStorage.setItem(
+        "weakspot3d_weapon_kills",
+        JSON.stringify(weaponKills)
       );
     } catch (err) {
       /* ignore */
@@ -4284,6 +4315,10 @@
       addScore(1);
       kills++;
       totalKills++;
+      if (selectedWeapon) {
+        weaponKills[selectedWeapon] =
+          (weaponKills[selectedWeapon] || 0) + 1;
+      }
     }
     burst(e.x, 1, e.z, e.color, 3, 9, 9);
     burst(e.x, 1, e.z, "#ffe873", 2, 7, 4);
@@ -5773,17 +5808,19 @@
 
     octx.fillStyle = "#9fb0c6";
     octx.font = "13px " + FONT;
-    octx.fillText(
-      "TOTAL KILLS " + totalKills,
-      W / 2,
-      416
-    );
+    octx.fillText("TOTAL KILLS " + totalKills, W / 2, 414);
+    const usedKey = mostUsedWeapon();
+    const usedText =
+      usedKey && WEAPONS[usedKey]
+        ? WEAPONS[usedKey].name + " (" + weaponKills[usedKey] + ")"
+        : "NONE";
+    octx.fillText("MOST USED WEAPON " + usedText, W / 2, 438);
     octx.fillStyle = "#4a5a6e";
     octx.font = "11px " + FONT;
     octx.fillText(
       "GRAPHICS 2 AT 2000 KILLS   ·   GRAPHICS 3 AT 5000 KILLS",
       W / 2,
-      440
+      464
     );
 
     const bb = GARAGE_BACK_RECT;
