@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r99";
+  const BUILD = "20261127r100";
 
   const C = {
     text: "#e8f3ff",
@@ -358,7 +358,7 @@
   const NET_SNAP = 0.06;
   const WARDEN_RANGE = 4.8;
   const WARDEN_CONE = (90 * Math.PI) / 180;
-  const WARDEN_WINDUP = 0.5;
+  const WARDEN_WINDUP = 0.85;
   const WARDEN_STUN = 0.2;
   const SWORD_FX_DURATION = 0.1;
   const SHIELD_TURN_RATE = 1.5;
@@ -5118,7 +5118,7 @@
         e.stT -= dt;
         if (e.stT <= 0) {
           e.st = "idle";
-          e.fireT = rand(1.6, 2.4);
+          e.fireT = rand(2.8, 4.0);
         }
       } else {
         if (d > 1.8) {
