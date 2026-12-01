@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r109";
+  const BUILD = "20261127r110";
 
   const C = {
     text: "#e8f3ff",
@@ -3336,16 +3336,14 @@
     }
 
     const rusherMarkers = markers.filter((m) => m.type === "rusher");
-    if (rusherMarkers.length >= 3 && Math.random() < 0.05) {
+    if (rusherMarkers.length >= 3 && Math.random() < 0.25) {
       rusherMarkers[0].type = "ravager";
-      for (let k = 1; k < 3; k++) {
-        const idx = markers.indexOf(rusherMarkers[k]);
-        if (idx >= 0) markers.splice(idx, 1);
-      }
+      const idx = markers.indexOf(rusherMarkers[1]);
+      if (idx >= 0) markers.splice(idx, 1);
     }
 
     const leadMarkers = markers.filter((m) => m.type === "lead");
-    if (leadMarkers.length >= 3 && Math.random() < 0.3) {
+    if (leadMarkers.length >= 3 && Math.random() < 0.25) {
       leadMarkers[0].type = "elitelead";
       const idx = markers.indexOf(leadMarkers[1]);
       if (idx >= 0) markers.splice(idx, 1);
