@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r127";
+  const BUILD = "20261127r128";
 
   const C = {
     text: "#e8f3ff",
@@ -2801,7 +2801,7 @@
         cooldownBar: true,
         heat: 0,
         fireRate: 1.3,
-        spread: (20 * Math.PI) / 180,
+        spread: (5 * Math.PI) / 180,
         stun: 0.5,
       });
     }
@@ -4238,7 +4238,7 @@
   function performStaffMod(w) {
     const range = 120;
     const base = Math.atan2(player.aimZ, player.aimX);
-    const cone = (20 * Math.PI) / 180;
+    const cone = (5 * Math.PI) / 180;
     const pvp = mode === "pvp";
     const coopClient = mode === "coop" && onlineRole === "client";
     const stun = w.stun || 0.5;
@@ -4277,7 +4277,7 @@
             }
             if (!coopClient) applyEnemyStun(c.e, stun);
             const sc = shieldCenter(c.e);
-            burst(sc.x, 1.05, sc.z, "#c8b3ff", 2, 7, 5);
+            burst(sc.x, 1.05, sc.z, "#b06bff", 2, 7, 5);
           } else if (c.e && !c.e.dead) {
             if (coopClient) {
               sendCoopEnemyHit(
@@ -4297,7 +4297,7 @@
               else damageEnemyBody(c.e, w.damage, "laser");
               applyEnemyStun(c.e, stun);
             }
-            burst(c.e.x, BULLET_Y, c.e.z, "#d9c2ff", 2, 7, 5);
+            burst(c.e.x, BULLET_Y, c.e.z, "#b06bff", 2, 7, 5);
           }
           break;
         }
@@ -8256,7 +8256,7 @@
         const s1 = projectTo(sb.x1, BULLET_Y, sb.z1);
         const s2 = projectTo(sb.x2, BULLET_Y, sb.z2);
         const k = Math.max(0, sb.t / sb.max);
-        octx.strokeStyle = "rgba(200,150,255," + (0.9 * k).toFixed(3) + ")";
+        octx.strokeStyle = "rgba(168,85,247," + (0.9 * k).toFixed(3) + ")";
         octx.lineWidth = 3;
         octx.beginPath();
         octx.moveTo(s1.x, s1.y);
