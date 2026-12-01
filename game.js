@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r96";
+  const BUILD = "20261127r97";
 
   const C = {
     text: "#e8f3ff",
@@ -1783,7 +1783,7 @@
     keys.delete(e.code);
   });
 
-  window.addEventListener("pointerdown", (e) => {
+  function handlePointerDown(e) {
     unlockAudio();
     if (e.button !== 0) return;
     toMouse(e);
@@ -2010,12 +2010,43 @@
       updateAim();
       fireOnce();
     }
+  }
+
+  let lastPrimaryDown = -1;
+  window.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    lastPrimaryDown = performance.now();
+    e.preventDefault();
+    try {
+      if (view.setPointerCapture) view.setPointerCapture(e.pointerId);
+    } catch (err) {
+      /* ignore */
+    }
+    handlePointerDown(e);
+  });
+  window.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    if (performance.now() - lastPrimaryDown < 60) return;
+    lastPrimaryDown = performance.now();
+    e.preventDefault();
+    handlePointerDown(e);
   });
 
   window.addEventListener("pointermove", toMouse);
+  window.addEventListener("mousemove", toMouse);
 
-  window.addEventListener("pointerup", () => {
+  window.addEventListener("pointerup", (e) => {
     mouseDown = false;
+    try {
+      if (
+        view.hasPointerCapture &&
+        view.hasPointerCapture(e.pointerId)
+      ) {
+        view.releasePointerCapture(e.pointerId);
+      }
+    } catch (err) {
+      /* ignore */
+    }
   });
 
   window.addEventListener("mouseup", () => {
