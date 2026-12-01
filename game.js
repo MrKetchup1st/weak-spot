@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r84";
+  const BUILD = "20261127r85";
 
   const C = {
     text: "#e8f3ff",
@@ -44,6 +44,7 @@
     gunner: { r: 1.0, speed: 2.9, weakR: 0.36, orbit: 1.5, orbitSpd: 1.3, color: "#c95d4c", score: 280, spin: 0, hp: 8, barY: 2.1 },
     rusher: { r: 0.9, speed: 10, weakR: 0.34, orbit: 1.4, orbitSpd: 3.0, color: "#ffd23c", score: 240, spin: 1.5, hp: 4, barY: 1.9, shieldHp: 0.1 },
     elitelead: { r: 1.35, speed: 1, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#d8e4ee", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20 },
+    ravager: { r: 1.0, speed: 13, weakR: 0.36, orbit: 1.5, orbitSpd: 2.6, color: "#ff8a3a", score: 420, spin: 0, hp: 8, barY: 2.0, shieldHp: 2 },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -66,6 +67,7 @@
     { type: "gunner", role: "MARKSMAN", desc: "Sweeping 5-shot bursts. Its bullets stun." },
     { type: "rusher", role: "RUSHER", desc: "One-shot shield. Very fast until it pops, then slows." },
     { type: "elitelead", role: "ELITE", desc: "20 shield, 90% resist. Core is protected until broken." },
+    { type: "ravager", role: "ELITE", desc: "Elite rusher: 2 HP shield. Breaks into a stunned, slower form." },
   ];
 
   const HEAT_COOL = 0.5;
@@ -610,6 +612,8 @@
   const leadGeo = new THREE.CylinderGeometry(1.05, 1.05, 1.2, 8);
   const rusherGeo = new THREE.OctahedronGeometry(0.95, 0);
   rusherGeo.scale(1, 0.8, 1);
+  const ravagerGeo = new THREE.OctahedronGeometry(1.1, 0);
+  ravagerGeo.scale(1, 0.85, 1);
   const eliteLeadGeo = new THREE.CylinderGeometry(1.25, 1.25, 1.5, 8);
 
   const ENEMY_GEO = {
@@ -626,6 +630,7 @@
     gunner: new THREE.BoxGeometry(1.5, 1.3, 1.5),
     rusher: rusherGeo,
     elitelead: eliteLeadGeo,
+    ravager: ravagerGeo,
   };
 
   const ENEMY_MAT = {
@@ -642,6 +647,7 @@
     gunner: new THREE.MeshLambertMaterial({ color: 0xc95d4c, emissive: 0x2a0d09 }),
     rusher: new THREE.MeshLambertMaterial({ color: 0xffd23c, emissive: 0x3a2a00 }),
     elitelead: new THREE.MeshLambertMaterial({ color: 0xd8e4ee, emissive: 0x2a3340 }),
+    ravager: new THREE.MeshLambertMaterial({ color: 0xff8a3a, emissive: 0x3a1400 }),
   };
   const ELITE_LEAD_BROKEN_MAT = new THREE.MeshLambertMaterial({
     color: 0x8a4b33,
@@ -686,7 +692,7 @@
   const TURRET_BARREL_GEO = new THREE.BoxGeometry(0.18, 0.18, 0.9);
   const TURRET_BARREL_MAT = new THREE.MeshLambertMaterial({ color: 0xdfefff });
 
-  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85 };
+  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75 };
 
   const shadowGeo = new THREE.CircleGeometry(1, 14);
   const shadowMat = new THREE.MeshBasicMaterial({
@@ -3031,6 +3037,15 @@
       markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
     }
 
+    const rusherMarkers = markers.filter((m) => m.type === "rusher");
+    if (rusherMarkers.length >= 3 && Math.random() < 0.05) {
+      rusherMarkers[0].type = "ravager";
+      for (let k = 1; k < 3; k++) {
+        const idx = markers.indexOf(rusherMarkers[k]);
+        if (idx >= 0) markers.splice(idx, 1);
+      }
+    }
+
     banner = {
       text: "WAVE " + w + (coop && players > 1 ? "  ·  " + players + " PLAYERS" : ""),
       timer: 1.5,
@@ -3044,7 +3059,10 @@
     const t = TYPES[type];
     const sizeScale = type === "runner" ? 1 : ENEMY_SCALE;
     const speedScale =
-      type === "runner" || type === "rusher" || type === "elitelead"
+      type === "runner" ||
+      type === "rusher" ||
+      type === "elitelead" ||
+      type === "ravager"
         ? 1
         : ENEMY_SPEED_SCALE;
     const r = t.r * sizeScale;
@@ -3079,10 +3097,15 @@
     g.add(weak);
 
     let shieldMesh = null;
-    if (type === "shield" || type === "rusher") {
+    if (
+      type === "shield" ||
+      type === "rusher" ||
+      type === "ravager"
+    ) {
       shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
-      shieldMesh.position.y = type === "rusher" ? 0.55 : 0.95;
+      shieldMesh.position.y = type === "shield" ? 0.95 : 0.6;
       if (type === "rusher") shieldMesh.scale.setScalar(0.4);
+      if (type === "ravager") shieldMesh.scale.setScalar(0.55);
       g.add(shieldMesh);
     }
     let armorRing = null;
@@ -3114,7 +3137,12 @@
       mode === "coop" ? 1 + 0.22 * (coopPlayerTotal() - 1) : 1;
     const hp = Math.max(1, Math.round(t.hp * hpMul));
     let shieldHp = t.shieldHp || 0;
-    if (type === "shield" || type === "armored" || type === "elitelead") {
+    if (
+      type === "shield" ||
+      type === "armored" ||
+      type === "elitelead" ||
+      type === "ravager"
+    ) {
       shieldHp = Math.round(shieldHp * hpMul);
     }
     const e = {
@@ -3147,7 +3175,11 @@
       speed:
         t.speed *
         speedScale *
-        (type === "rusher" || type === "elitelead" ? 1 : rand(0.92, 1.08)),
+        (type === "rusher" ||
+        type === "elitelead" ||
+        type === "ravager"
+          ? 1
+          : rand(0.92, 1.08)),
       t: Math.random() * 3,
       st: "idle",
       stT: 0,
@@ -3159,6 +3191,7 @@
       slowT: 0,
       burnT: 0,
       burnTickT: 0,
+      stunT: 0,
       fireT:
         type === "spitter"
           ? rand(0.7, 1.6)
@@ -3396,6 +3429,10 @@
       if (e.type === "rusher") {
         e.speed = 6;
         burst(e.x, 1, e.z, "#ffe873", 3, 9, 12);
+      } else if (e.type === "ravager") {
+        e.speed = 10;
+        e.stunT = 1.0;
+        burst(e.x, 1, e.z, "#ffb27a", 3, 9, 14);
       }
       poseShield(e);
       burst(c.x, 1.05, c.z, "#8fe6ff", 3, 9, 9);
@@ -4487,13 +4524,18 @@
       e.type === "lead" ||
       e.type === "armored" ||
       e.type === "rusher" ||
-      e.type === "elitelead"
+      e.type === "elitelead" ||
+      e.type === "ravager"
     ) {
       const steer = navDir(e, tx, tz, targetId);
       const sx = steer ? steer.x : nx;
       const sz = steer ? steer.z : nz;
-      moveCircle(e, sx * spd * dt, sz * spd * dt, e.r);
-      if (e.type === "rusher") {
+      if (e.stunT > 0) {
+        e.stunT = Math.max(0, e.stunT - dt);
+      } else {
+        moveCircle(e, sx * spd * dt, sz * spd * dt, e.r);
+      }
+      if (e.type === "rusher" || e.type === "ravager") {
         e.faceX = nx;
         e.faceZ = nz;
       } else if (e.type === "shield") {
@@ -4705,6 +4747,7 @@
     if (
       e.type === "shield" ||
       e.type === "rusher" ||
+      e.type === "ravager" ||
       e.type === "warden" ||
       e.type === "necromancer" ||
       e.type === "gunner"
@@ -4712,7 +4755,13 @@
       const fx = typeof e.faceX === "number" ? e.faceX : 0;
       const fz = typeof e.faceZ === "number" ? e.faceZ : 1;
       e.body.rotation.y = Math.atan2(fx, fz);
-      if (e.type === "shield" || e.type === "rusher") poseShield(e);
+      if (
+        e.type === "shield" ||
+        e.type === "rusher" ||
+        e.type === "ravager"
+      ) {
+        poseShield(e);
+      }
       if (e.type === "warden") animateWarden(e);
     } else if (e.type === "charger") {
       e.body.rotation.y = Math.atan2(e.faceX, e.faceZ);
@@ -6192,7 +6241,7 @@
     octx.strokeStyle = "rgba(232,243,255,0.45)";
     octx.lineWidth = 2;
     octx.beginPath();
-    if (type === "runner" || type === "rusher") {
+    if (type === "runner" || type === "rusher" || type === "ravager") {
       octx.moveTo(0, -16);
       octx.lineTo(14, 0);
       octx.lineTo(0, 16);
@@ -6229,7 +6278,12 @@
       octx.fillStyle = "rgba(169,212,232,0.85)";
       octx.fillRect(-21, -11, 5, 22);
     }
-    if (type === "lead" || type === "armored" || type === "elitelead") {
+    if (
+      type === "lead" ||
+      type === "armored" ||
+      type === "elitelead" ||
+      type === "ravager"
+    ) {
       octx.strokeStyle = "rgba(255,255,255,0.55)";
       octx.beginPath();
       octx.arc(0, 0, 20, 0, TAU);
@@ -7423,10 +7477,15 @@
     weak.scale.setScalar(weakR * 4.2);
     g.add(weak);
     let shieldMesh = null;
-    if (type === "shield" || type === "rusher") {
+    if (
+      type === "shield" ||
+      type === "rusher" ||
+      type === "ravager"
+    ) {
       shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
-      shieldMesh.position.y = type === "rusher" ? 0.55 : 0.95;
+      shieldMesh.position.y = type === "shield" ? 0.95 : 0.6;
       if (type === "rusher") shieldMesh.scale.setScalar(0.4);
+      if (type === "ravager") shieldMesh.scale.setScalar(0.55);
       g.add(shieldMesh);
     }
     let armorRing = null;
@@ -7466,14 +7525,16 @@
         type === "shield" ||
         type === "armored" ||
         type === "rusher" ||
-        type === "elitelead"
+        type === "elitelead" ||
+        type === "ravager"
           ? t.shieldHp
           : 0,
       shieldMax:
         type === "shield" ||
         type === "armored" ||
         type === "rusher" ||
-        type === "elitelead"
+        type === "elitelead" ||
+        type === "ravager"
           ? t.shieldHp
           : 0,
       shieldMesh: shieldMesh,
