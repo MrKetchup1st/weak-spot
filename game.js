@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r119";
+  const BUILD = "20261127r120";
 
   const C = {
     text: "#e8f3ff",
@@ -224,6 +224,17 @@
       noWeak: true,
       noFullBlast: true,
     },
+    tome: {
+      name: "TOME",
+      blurb: "Necromancy · summon skeletons",
+      stats: ["SUMMON 2 SKELETONS", "101 HP · CAP 4", "20s COOLDOWN"],
+      sfx: "summon",
+      cooldownBar: true,
+      semi: true,
+      fireRate: 20,
+      damage: 0,
+      tome: true,
+    },
   };
 
   const SHOCKWAVE_RADIUS = WEAPONS.sword.range * 1.5;
@@ -246,9 +257,9 @@
     },
     cooldown: {
       name: "COOLDOWN",
-      blurb: "Gun heat drains 50% faster",
-      stats: ["COOLING +50%", "", ""],
-      coolBonus: 1.5,
+      blurb: "Heat + cooldowns recover 30% faster",
+      stats: ["HEAT LOSS +30%", "CD WEAPONS +30%", ""],
+      coolBonus: 1.3,
     },
     dash: {
       name: "DASH",
@@ -270,8 +281,8 @@
     },
     magazine: {
       name: "BIGGER MAGAZINE",
-      blurb: "2x heat capacity · same cooling",
-      stats: ["HEAT CAP 2x", "SAME DRAIN", ""],
+      blurb: "2x heat capacity · 2 cooldown shots",
+      stats: ["HEAT CAP 2x", "CD WEAPONS: 2 SHOTS", "EACH RELOADS ALONE"],
       coolBonus: 1,
       heatCap: 2,
     },
@@ -311,7 +322,7 @@
     },
   };
 
-  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame", "staff"];
+  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame", "staff", "tome"];
   const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "airstrike"];
 
   const CARD_DEFS = {
@@ -733,6 +744,22 @@
   });
   const WALKIE_ANT_GEO = new THREE.CylinderGeometry(0.02, 0.02, 0.32, 6);
   const WALKIE_ANT_MAT = new THREE.MeshLambertMaterial({ color: 0x11151a });
+  const SKEL_BODY_GEO = new THREE.BoxGeometry(0.5, 0.9, 0.34);
+  const SKEL_SKULL_GEO = new THREE.SphereGeometry(0.26, 8, 6);
+  const SKEL_MAT = new THREE.MeshLambertMaterial({
+    color: 0xe8e2d0,
+    emissive: 0x2a2820,
+  });
+  const SKEL_SWORD_GEO = new THREE.BoxGeometry(0.08, 0.08, 1.15);
+  const SKEL_SWORD_MAT = new THREE.MeshLambertMaterial({
+    color: 0xcfe8ff,
+    emissive: 0x16384a,
+  });
+  const GIANT_SHIELD_GEO = new THREE.BoxGeometry(0.18, 1.5, 1.05);
+  const GIANT_SHIELD_MAT = new THREE.MeshLambertMaterial({
+    color: 0xffffff,
+    emissive: 0x3a4048,
+  });
   const ARMOR_RING_GEO = new THREE.RingGeometry(0.95, 1.15, 24);
   const ARMOR_RING_MAT = new THREE.MeshBasicMaterial({
     color: 0xdfe9f2,
@@ -1058,6 +1085,9 @@
   const shockwaves = [];
   const bombs = [];
   const staffBeams = [];
+  const minions = [];
+  const MINION_CAP = 4;
+  const MINION_HP = 101;
   const markers = [];
   const particles = [];
 
@@ -1070,6 +1100,7 @@
     aimZ: -1,
     yaw: Math.PI,
     cool: 0,
+    cool2: 0,
     fireRate: 0.16,
     dashTime: 0,
     dashCool: 0,
@@ -1679,6 +1710,10 @@
       } else if (e.code === "Digit9") {
         selectedWeapon = "staff";
         ensureGarageVisible(8);
+        tone("cool");
+      } else if (e.code === "Digit0") {
+        selectedWeapon = "tome";
+        ensureGarageVisible(9);
         tone("cool");
       }
     } else if (state === "abilities") {
@@ -2746,6 +2781,7 @@
     markers.length = 0;
     bombs.length = 0;
     staffBeams.length = 0;
+    clearMinions();
     particles.length = 0;
     banner = null;
     intermission = 0;
@@ -2764,6 +2800,17 @@
 
   function heatCapacity() {
     return ABILITIES[selectedAbility].heatCap || 1;
+  }
+
+  function cooldownCapacity() {
+    return activeWeapon.cooldownBar && selectedAbility === "magazine" ? 2 : 1;
+  }
+
+  function cooldownReloadTime() {
+    const ramp = rampageTime > 0 ? 0.5 : 1;
+    let t = (activeWeapon.fireRate || 0) * ramp;
+    if (selectedAbility === "cooldown") t /= 1.3;
+    return t;
   }
 
   function buildActiveWeapon() {
@@ -2845,6 +2892,11 @@
         stun: 0.5,
       });
     }
+    if (selectedWeapon === "tome") {
+      return Object.assign({}, base, {
+        tomeMod: true,
+      });
+    }
     return base;
   }
 
@@ -2853,6 +2905,8 @@
     if (cardsActive && cardFireRateMul !== 1 && activeWeapon.fireRate) {
       activeWeapon.fireRate *= cardFireRateMul;
     }
+    player.cool = 0;
+    player.cool2 = 0;
   }
 
   function startGame() {
@@ -2909,6 +2963,7 @@
     markers.length = 0;
     bombs.length = 0;
     staffBeams.length = 0;
+    clearMinions();
     particles.length = 0;
 
     player.x = 0;
@@ -2919,6 +2974,7 @@
     player.speed =
       15.5 * PLAYER_SPEED_SCALE * (cardsActive ? cardSpeedMul : 1);
     player.cool = 0;
+    player.cool2 = 0;
     player.dashTime = 0;
     player.dashCool = 0;
     player.invuln = 1.4;
@@ -3238,6 +3294,7 @@
     markers.length = 0;
     bombs.length = 0;
     staffBeams.length = 0;
+    clearMinions();
     for (let i = 0; i < ebullets.length; i++) ePool.give(ebullets[i].mesh);
     ebullets.length = 0;
   }
@@ -4343,6 +4400,181 @@
     }
   }
 
+  function makeSkeletonMesh(giant) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(SKEL_BODY_GEO, SKEL_MAT);
+    body.position.y = 0.45;
+    g.add(body);
+    const skull = new THREE.Mesh(SKEL_SKULL_GEO, SKEL_MAT);
+    skull.position.y = 1.05;
+    g.add(skull);
+    if (giant) {
+      const shield = new THREE.Mesh(GIANT_SHIELD_GEO, GIANT_SHIELD_MAT);
+      shield.position.set(0.48, 0.75, 0.3);
+      g.add(shield);
+    } else {
+      const sword = new THREE.Mesh(SKEL_SWORD_GEO, SKEL_SWORD_MAT);
+      sword.position.set(0.42, 0.55, 0.55);
+      sword.rotation.x = 0.25;
+      g.add(sword);
+    }
+    g.scale.setScalar(giant ? 1.7 : 1);
+    return g;
+  }
+
+  function spawnSkeleton(giant, x, z) {
+    const r = giant ? 1.25 : 0.72;
+    const mesh = makeSkeletonMesh(giant);
+    mesh.position.set(x, 0, z);
+    scene.add(mesh);
+    minions.push({
+      x: x,
+      z: z,
+      r: r,
+      hp: MINION_HP,
+      maxHp: MINION_HP,
+      giant: !!giant,
+      speed: giant ? 5.5 : 7.5,
+      damage: WEAPONS.sword.damage * 0.3,
+      range: WEAPONS.sword.range * 0.75,
+      cone: WEAPONS.sword.cone,
+      atkCd: 0,
+      faceX: 0,
+      faceZ: 1,
+      dead: false,
+      mesh: mesh,
+    });
+  }
+
+  function removeMinion(m) {
+    const idx = minions.indexOf(m);
+    if (idx >= 0) minions.splice(idx, 1);
+    scene.remove(m.mesh);
+  }
+
+  function clearMinions() {
+    for (let i = minions.length - 1; i >= 0; i--) {
+      scene.remove(minions[i].mesh);
+    }
+    minions.length = 0;
+  }
+
+  function damageMinion(m, dmg) {
+    if (m.giant) dmg *= 0.5;
+    m.hp -= dmg;
+    if (m.hp <= 0) {
+      m.hp = 0;
+      m.dead = true;
+    }
+  }
+
+  function skeletonSwing(m) {
+    const ax = m.faceX;
+    const az = m.faceZ;
+    const cosHalf = Math.cos(m.cone / 2);
+    for (let k = 0; k < enemies.length; k++) {
+      const e = enemies[k];
+      if (e.dead) continue;
+      const dx = e.x - m.x;
+      const dz = e.z - m.z;
+      const d = Math.hypot(dx, dz) || 1;
+      if (d > m.range + e.r) continue;
+      if ((dx * ax + dz * az) / d < cosHalf) continue;
+      if (segWallHit(m.x, m.z, e.x, e.z, 0.1)) continue;
+      damageEnemyBody(e, m.damage, "laser");
+      burst(e.x, BULLET_Y, e.z, "#d9c2ff", 2, 6, 3);
+    }
+    burst(m.x, 1.1, m.z, "#e8e2d0", 2, 6, 4);
+  }
+
+  function castTome(w) {
+    while (minions.length > 0 && minions.length + 2 > MINION_CAP) {
+      let worst = minions[0];
+      for (let i = 1; i < minions.length; i++) {
+        if (minions[i].hp < worst.hp) worst = minions[i];
+      }
+      removeMinion(worst);
+    }
+    for (let i = 0; i < 2; i++) {
+      const giant = !!(w.tomeMod && Math.random() < 0.25);
+      const a = Math.random() * TAU;
+      const rad = player.r + 1.2 + Math.random() * 1.4;
+      const x = clamp(player.x + Math.cos(a) * rad, -HALF_W + 1, HALF_W - 1);
+      const z = clamp(player.z + Math.sin(a) * rad, -HALF_D + 1, HALF_D - 1);
+      spawnSkeleton(giant, x, z);
+    }
+    burst(player.x, 1, player.z, "#b6a8ff", 3, 9, 12);
+    burst(player.x, 1, player.z, "#d9c2ff", 2, 6, 8);
+    tone("summon");
+  }
+
+  function updateMinions(dt, canDamage) {
+    for (let i = minions.length - 1; i >= 0; i--) {
+      const m = minions[i];
+      if (m.dead) {
+        removeMinion(m);
+        continue;
+      }
+      if (m.atkCd > 0) m.atkCd = Math.max(0, m.atkCd - dt);
+      let best = null;
+      let bd = Infinity;
+      for (let k = 0; k < enemies.length; k++) {
+        const e = enemies[k];
+        if (e.dead) continue;
+        const dx = e.x - m.x;
+        const dz = e.z - m.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bd) {
+          bd = d2;
+          best = e;
+        }
+      }
+      let dest = null;
+      if (best) {
+        const dx = best.x - m.x;
+        const dz = best.z - m.z;
+        const d = Math.hypot(dx, dz) || 1;
+        m.faceX = dx / d;
+        m.faceZ = dz / d;
+        if (m.giant) {
+          if (d <= m.r + best.r + 0.2) {
+            if (canDamage && m.atkCd <= 0) {
+              const ehp = Math.max(0, best.hp);
+              killEnemy(best);
+              damageMinion(m, ehp);
+              burst(best.x, 1, best.z, "#d9c2ff", 3, 9, 10);
+              m.atkCd = 0.35;
+            }
+          } else {
+            dest = { x: best.x, z: best.z };
+          }
+        } else if (d > m.range * 0.8) {
+          dest = { x: best.x, z: best.z };
+        } else if (m.atkCd <= 0 && canDamage) {
+          skeletonSwing(m);
+          m.atkCd = 0.5;
+        }
+      } else {
+        const dx = player.x - m.x;
+        const dz = player.z - m.z;
+        if (Math.hypot(dx, dz) > 4) dest = { x: player.x, z: player.z };
+      }
+      if (dest) {
+        const dx = dest.x - m.x;
+        const dz = dest.z - m.z;
+        const d = Math.hypot(dx, dz) || 1;
+        moveCircle(m, (dx / d) * m.speed * dt, (dz / d) * m.speed * dt, m.r);
+        m.faceX = dx / d;
+        m.faceZ = dz / d;
+      }
+      m.x = clamp(m.x, -HALF_W + m.r, HALF_W - m.r);
+      m.z = clamp(m.z, -HALF_D + m.r, HALF_D - m.r);
+      resolveWall(m, m.r);
+      m.mesh.position.set(m.x, 0, m.z);
+      m.mesh.rotation.y = Math.atan2(m.faceX || 0, m.faceZ || 1);
+    }
+  }
+
   function shoot() {
     const w = activeWeapon;
     if (w.melee) {
@@ -4367,6 +4599,10 @@
     }
     if (w.staffMod) {
       performStaffMod(w);
+      return;
+    }
+    if (w.tome) {
+      castTome(w);
       return;
     }
     const base = Math.atan2(player.aimZ, player.aimX);
@@ -5133,17 +5369,32 @@
 
   function fireOnce() {
     if (player.stun > 0) return false;
-    if (state !== "playing" || paused || player.overheated || player.cool > 0 || burstShots > 0) {
+    if (state !== "playing" || paused || player.overheated || burstShots > 0) {
       return false;
     }
     const ramp = rampageTime > 0;
     if (activeWeapon.burst) {
+      if (player.cool > 0) return false;
       player.cool = activeWeapon.fireRate * (ramp ? 0.5 : 1);
       burstShots = activeWeapon.burst - 1;
       burstTimer = activeWeapon.burstDelay * (ramp ? 0.5 : 1);
       fireWeaponShot();
       return true;
     }
+    if (activeWeapon.cooldownBar) {
+      if (!(activeWeapon.fireRate > 0)) return false;
+      const cap = cooldownCapacity();
+      let slot = -1;
+      if (player.cool <= 0) slot = 0;
+      else if (cap > 1 && player.cool2 <= 0) slot = 1;
+      if (slot < 0) return false;
+      if (!fireWeaponShot()) return false;
+      const t = cooldownReloadTime();
+      if (slot === 0) player.cool = t;
+      else player.cool2 = t;
+      return true;
+    }
+    if (player.cool > 0) return false;
     if (!fireWeaponShot()) return false;
     player.cool = activeWeapon.fireRate * (ramp ? 0.5 : 1);
     return true;
@@ -5960,6 +6211,7 @@
     updateNav();
 
     player.cool -= dt;
+    if (player.cool2 > 0) player.cool2 = Math.max(0, player.cool2 - dt);
     updateBurst(dt);
     if (mouseDown && !activeWeapon.semi && !activeWeapon.burst) fireOnce();
     const coolBonus = ABILITIES[selectedAbility].coolBonus;
@@ -6045,6 +6297,7 @@
         }
       }
     }
+    updateMinions(dt, true);
     separate();
     updateTurret(dt);
 
@@ -6511,12 +6764,17 @@
     }
     octx.font = "11px " + FONT;
     if (activeWeapon.cooldownBar) {
-      const coolMax = activeWeapon.fireRate * (rampageTime > 0 ? 0.5 : 1);
-      const ready = 1 - clamp(player.cool / coolMax, 0, 1);
-      const isReady = ready >= 0.995;
+      const coolMax = cooldownReloadTime() || 1;
+      const cap = cooldownCapacity();
+      const shotsReady =
+        (player.cool <= 0 ? 1 : 0) + (cap > 1 && player.cool2 <= 0 ? 1 : 0);
+      const ready = cap > 1 ? shotsReady / cap : 1 - clamp(player.cool / coolMax, 0, 1);
+      const isReady = shotsReady > 0;
       octx.fillStyle = isReady ? "#7be6a5" : C.dim;
       octx.fillText(
-        activeWeapon.name + (isReady ? " READY" : " COOLDOWN"),
+        activeWeapon.name +
+          (isReady ? " READY" : " COOLDOWN") +
+          (cap > 1 ? " " + shotsReady + "/" + cap : ""),
         labelX,
         hbY - 6
       );
@@ -6659,12 +6917,38 @@
       );
     }
 
+    drawMinionBars();
+
     octx.textAlign = "right";
     octx.fillStyle = "#3a4759";
     octx.font = "10px " + FONT;
     octx.fillText(keyLabel(bindings.menu) + " MENU", W - 18, H - 30);
     octx.fillText("v" + BUILD, W - 18, H - 16);
     octx.textAlign = "left";
+  }
+
+  function drawMinionBars() {
+    if (minions.length === 0) return;
+    const x = 18;
+    const w = 110;
+    const h = 7;
+    let y = H - 120;
+    octx.textAlign = "left";
+    octx.font = "10px " + FONT;
+    for (let i = 0; i < minions.length; i++) {
+      const m = minions[i];
+      const frac = clamp(m.hp / m.maxHp, 0, 1);
+      octx.fillStyle = m.giant ? "#d9c2ff" : "#9fb0c6";
+      octx.fillText(m.giant ? "GIANT SKELETON" : "SKELETON", x, y - 2);
+      octx.fillStyle = "#151d29";
+      octx.fillRect(x, y, w, h);
+      octx.fillStyle = m.giant ? "#b48cff" : "#7be6ff";
+      octx.fillRect(x, y, w * frac, h);
+      octx.strokeStyle = "#2a3a4c";
+      octx.lineWidth = 1;
+      octx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      y -= 22;
+    }
   }
 
   function drawWeaponIcon(key, x, y, sel) {
@@ -6730,6 +7014,16 @@
       octx.beginPath();
       octx.arc(18, -14, 3, 0, TAU);
       octx.fill();
+    } else if (key === "tome") {
+      octx.fillRect(-20, -18, 40, 36);
+      octx.fillStyle = sel ? "#6fa8d6" : "#3a4a5c";
+      octx.fillRect(-13, -18, 6, 36);
+      octx.fillStyle = sel ? "#bfe9ff" : "#5b6b80";
+      octx.beginPath();
+      octx.arc(6, -4, 4, 0, TAU);
+      octx.fill();
+      octx.fillRect(-3, 2, 4, 10);
+      octx.fillRect(9, 2, 4, 10);
     } else {
       octx.fillRect(-28, -5, 54, 10);
       octx.fillRect(-34, 1, 10, 12);
@@ -8300,6 +8594,7 @@
     markers.length = 0;
     bombs.length = 0;
     staffBeams.length = 0;
+    clearMinions();
     particles.length = 0;
     banner = null;
     intermission = 0;
@@ -8321,6 +8616,7 @@
     player.aimZ = -1;
     player.yaw = Math.PI;
     player.cool = 0;
+    player.cool2 = 0;
     player.dashTime = 0;
     player.dashCool = 0;
     player.invuln = 1.6;
@@ -8613,6 +8909,7 @@
       }
 
       player.cool -= dt;
+    if (player.cool2 > 0) player.cool2 = Math.max(0, player.cool2 - dt);
       updateBurst(dt);
       if (mouseDown && !activeWeapon.semi && !activeWeapon.burst) fireOnce();
 
@@ -8661,6 +8958,7 @@
       }
     }
     pvpBulletsHitPlayers();
+    updateMinions(dt, false);
     compactBullets(pbullets, pPool);
     updateOnline(dt);
     syncPvpModels();
@@ -9255,6 +9553,7 @@
     }
 
     player.cool -= dt;
+    if (player.cool2 > 0) player.cool2 = Math.max(0, player.cool2 - dt);
     updateBurst(dt);
     if (mouseDown && !activeWeapon.semi && !activeWeapon.burst) fireOnce();
     const coolBonus = ABILITIES[selectedAbility].coolBonus;
@@ -9317,6 +9616,7 @@
       const t = nearestCoopTarget(e, targets);
       updateEnemy(e, dt, t.x, t.z, t.id);
     }
+    updateMinions(dt, true);
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (!e.swingNow) continue;
@@ -9570,6 +9870,7 @@
       }
     }
     coopClientHitEnemies();
+    updateMinions(dt, false);
 
     for (let i = 0; i < ebullets.length; i++) {
       const b = ebullets[i];
@@ -9705,6 +10006,7 @@
     player.aimZ = -1;
     player.yaw = Math.PI;
     player.cool = 0;
+    player.cool2 = 0;
     player.dashTime = 0;
     player.dashCool = 0;
     player.invuln = 1.6;
