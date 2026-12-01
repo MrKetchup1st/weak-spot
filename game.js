@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r108";
+  const BUILD = "20261127r109";
 
   const C = {
     text: "#e8f3ff",
@@ -3256,7 +3256,6 @@
     if (w >= 5) pool.push("necromancer");
     if (w >= 6) pool.push("gunner");
     if (w >= 9) pool.push("gunner");
-    if (w >= 9) pool.push("general");
     if (w >= 5) pool.push("rusher");
     if (w >= 6) pool.push("healer");
     return pool[(Math.random() * pool.length) | 0];
@@ -3318,7 +3317,6 @@
     let gunnerCount = 0;
     let rusherCount = 0;
     let healerUsed = false;
-    let generalUsed = false;
     for (let i = 0; i < n; i++) {
       const p = edgePos();
       let type = pickType(w);
@@ -3332,9 +3330,6 @@
       } else if (type === "healer") {
         if (healerUsed) type = "grunt";
         else healerUsed = true;
-      } else if (type === "general") {
-        if (generalUsed) type = "grunt";
-        else generalUsed = true;
       }
       if (type === "rusher") rusherCount++;
       markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
@@ -3360,6 +3355,13 @@
     if (shieldMarkers.length >= 3 && Math.random() < 0.25) {
       shieldMarkers[0].type = "bulwark";
       const idx = markers.indexOf(shieldMarkers[1]);
+      if (idx >= 0) markers.splice(idx, 1);
+    }
+
+    const gunnerMarkers = markers.filter((m) => m.type === "gunner");
+    if (gunnerMarkers.length >= 3 && Math.random() < 0.25) {
+      gunnerMarkers[0].type = "general";
+      const idx = markers.indexOf(gunnerMarkers[1]);
       if (idx >= 0) markers.splice(idx, 1);
     }
 
