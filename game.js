@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r101";
+  const BUILD = "20261127r102";
 
   const C = {
     text: "#e8f3ff",
@@ -3671,7 +3671,13 @@
     const v1 = (x1 - c.x) * lx + (z1 - c.z) * lz;
     const u2 = (x2 - c.x) * c.fx + (z2 - c.z) * c.fz;
     const v2 = (x2 - c.x) * lx + (z2 - c.z) * lz;
-    return segAabb(u1, v1, u2, v2, -hd / 2, -hw, hd / 2, hw);
+    let back = -hd / 2;
+    let front = hd / 2;
+    if (e.type === "shield") {
+      back = -0.4;
+      front = 1.8;
+    }
+    return segAabb(u1, v1, u2, v2, back, -hw, front, hw);
   }
 
   function flameBlockedByShield(x1, z1, x2, z2, ignoreE) {
