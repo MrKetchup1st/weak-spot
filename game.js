@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r89";
+  const BUILD = "20261127r90";
 
   const C = {
     text: "#e8f3ff",
@@ -55,23 +55,24 @@
       .slice(0, 2)
   );
 
+  const ENEMY_INDEX_CATS = ["NONE", "SWARM", "TANK", "SUPPORT", "ELITE"];
   const ENEMY_INDEX = [
     { type: "grunt", role: "NONE", desc: "Steady chaser with no special tricks." },
-    { type: "runner", role: "SWARM", desc: "Very fast and fragile; rushes straight in." },
-    { type: "spitter", role: "MARKSMAN", desc: "Keeps its distance and spits projectiles." },
-    { type: "brute", role: "TANK", desc: "Slow tank; splits into two runners on death." },
-    { type: "charger", role: "SWARM", desc: "Winds up, then charges across the arena." },
+    { type: "spitter", role: "NONE", desc: "Keeps its distance and spits projectiles." },
     { type: "warden", role: "NONE", desc: "Swings a baton in a cone; hits stun you." },
+    { type: "gunner", role: "NONE", desc: "Sweeping 5-shot bursts. Its bullets stun." },
+    { type: "runner", role: "SWARM", desc: "Very fast and fragile; rushes straight in." },
+    { type: "charger", role: "SWARM", desc: "Winds up, then charges across the arena." },
+    { type: "rusher", role: "SWARM", desc: "One-shot shield. Very fast until it pops, then slows." },
+    { type: "brute", role: "TANK", desc: "Slow tank; splits into two runners on death." },
     { type: "shield", role: "TANK", desc: "Front shield blocks bullets. Flank or pierce it." },
     { type: "lead", role: "TANK", desc: "Metal armour: immune to bullets. Weak spots still kill." },
     { type: "armored", role: "TANK", desc: "Shield tank; when broken: faster, 25% bullet resist." },
-    { type: "necromancer", role: "SUMMONER", desc: "Channels 2s, then summons 2 minions. Max 1 per wave." },
-    { type: "gunner", role: "MARKSMAN", desc: "Sweeping 5-shot bursts. Its bullets stun." },
-    { type: "rusher", role: "RUSHER", desc: "One-shot shield. Very fast until it pops, then slows." },
+    { type: "bulwark", role: "TANK", desc: "40 shield, 50% laser resist; regenerates if left alone." },
+    { type: "necromancer", role: "SUPPORT", desc: "Channels 2s, then summons 2 minions. Max 1 per wave." },
+    { type: "healer", role: "SUPPORT", desc: "Heals nearby damaged enemies. Flees from you. Max 1 per wave." },
     { type: "elitelead", role: "ELITE", desc: "20 shield; 50% fire/laser resist. Core protected until broken." },
     { type: "ravager", role: "ELITE", desc: "Elite rusher: 2 HP shield. Breaks into a stunned, slower form." },
-    { type: "healer", role: "SUPPORT", desc: "Heals nearby damaged enemies. Flees from you. Max 1 per wave." },
-    { type: "bulwark", role: "TANK", desc: "40 shield, 50% laser resist; regenerates if left alone." },
   ];
 
   const HEAT_COOL = 0.5;
@@ -384,6 +385,7 @@
   let abilityScroll = 0;
   let garageScroll = 0;
   let indexScroll = 0;
+  let enemyIndexCategory = "NONE";
   const START_RECT = { x: W / 2 - 100, y: 478, w: 200, h: 38 };
 
   // ---------------------------------------------------------------------------
@@ -1365,9 +1367,36 @@
     return Math.max(0, content - ABILITY_VIEW_H);
   }
 
+  function indexEntries() {
+    return ENEMY_INDEX.filter(
+      (item) => item.role === enemyIndexCategory
+    );
+  }
+
+  function enemyIndexCatRects() {
+    const w = 140;
+    const h = 30;
+    const gap = 10;
+    const total = ENEMY_INDEX_CATS.length * w + (ENEMY_INDEX_CATS.length - 1) * gap;
+    const x0 = W / 2 - total / 2;
+    const y = 116;
+    const out = [];
+    for (let i = 0; i < ENEMY_INDEX_CATS.length; i++) {
+      out.push({
+        cat: ENEMY_INDEX_CATS[i],
+        x: x0 + i * (w + gap),
+        y: y,
+        w: w,
+        h: h,
+      });
+    }
+    return out;
+  }
+
   function maxIndexScroll() {
     const content =
-      ENEMY_INDEX.length * (ABILITY_ROW_H + ABILITY_ROW_GAP) - ABILITY_ROW_GAP;
+      indexEntries().length * (ABILITY_ROW_H + ABILITY_ROW_GAP) -
+      ABILITY_ROW_GAP;
     return Math.max(0, content - ABILITY_VIEW_H);
   }
 
@@ -1519,6 +1548,31 @@
           tone("cool");
         }
       } else if (e.code === "Escape" || e.code === bindings.menu) {
+        state = "title";
+        mouseDown = false;
+      }
+      return;
+    }
+
+    if (state === "index") {
+      if (
+        e.code === "Digit1" ||
+        e.code === "Digit2" ||
+        e.code === "Digit3" ||
+        e.code === "Digit4" ||
+        e.code === "Digit5"
+      ) {
+        const n = parseInt(e.code.slice(5), 10) - 1;
+        if (n >= 0 && n < ENEMY_INDEX_CATS.length) {
+          enemyIndexCategory = ENEMY_INDEX_CATS[n];
+          indexScroll = 0;
+          tone("cool");
+        }
+      } else if (
+        e.code === "Escape" ||
+        e.code === "KeyI" ||
+        e.code === bindings.menu
+      ) {
         state = "title";
         mouseDown = false;
       }
@@ -1833,6 +1887,15 @@
     if (state === "index") {
       refreshRect();
       const p = mouseScreen();
+      const cats = enemyIndexCatRects();
+      for (let i = 0; i < cats.length; i++) {
+        if (pointInRect(p.x, p.y, cats[i])) {
+          enemyIndexCategory = cats[i].cat;
+          indexScroll = 0;
+          tone("cool");
+          return;
+        }
+      }
       if (pointInRect(p.x, p.y, GARAGE_BACK_RECT)) {
         state = "title";
         mouseDown = false;
@@ -6523,20 +6586,41 @@
 
     octx.textAlign = "center";
     octx.fillStyle = C.text;
-    octx.font = "bold 42px " + FONT;
-    octx.fillText("ENEMY INDEX", W / 2, 118);
+    octx.font = "bold 36px " + FONT;
+    octx.fillText("ENEMY INDEX", W / 2, 92);
+
+    const catRects = enemyIndexCatRects();
+    for (let c = 0; c < catRects.length; c++) {
+      const r = catRects[c];
+      const active = enemyIndexCategory === r.cat;
+      octx.fillStyle = active
+        ? "rgba(255,217,94,0.16)"
+        : "rgba(30,80,120,0.3)";
+      octx.fillRect(r.x, r.y, r.w, r.h);
+      octx.strokeStyle = active ? C.gold : "#6fd0ff";
+      octx.lineWidth = active ? 2 : 1.5;
+      octx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+      octx.fillStyle = active ? C.gold : "#bfe9ff";
+      octx.font = "bold 13px " + FONT;
+      octx.fillText(r.cat, r.x + r.w / 2, r.y + 20);
+    }
 
     octx.fillStyle = C.dim;
-    octx.font = "13px " + FONT;
-    octx.fillText("KNOW YOUR TARGETS  ·  GLOWING CORES DIE INSTANTLY", W / 2, 144);
+    octx.font = "12px " + FONT;
+    octx.fillText(
+      "GLOWING CORES DIE INSTANTLY",
+      W / 2,
+      158
+    );
 
     octx.save();
     octx.beginPath();
     octx.rect(ABILITY_VIEW_X, ABILITY_VIEW_Y, ABILITY_VIEW_W, ABILITY_VIEW_H);
     octx.clip();
 
-    for (let i = 0; i < ENEMY_INDEX.length; i++) {
-      const item = ENEMY_INDEX[i];
+    const entries = indexEntries();
+    for (let i = 0; i < entries.length; i++) {
+      const item = entries[i];
       const t = TYPES[item.type];
       const x = ABILITY_ROW_X;
       const y =
