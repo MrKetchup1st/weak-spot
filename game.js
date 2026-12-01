@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r90";
+  const BUILD = "20261127r91";
 
   const C = {
     text: "#e8f3ff",
@@ -68,7 +68,7 @@
     { type: "shield", role: "TANK", desc: "Front shield blocks bullets. Flank or pierce it." },
     { type: "lead", role: "TANK", desc: "Metal armour: immune to bullets. Weak spots still kill." },
     { type: "armored", role: "TANK", desc: "Shield tank; when broken: faster, 25% bullet resist." },
-    { type: "bulwark", role: "TANK", desc: "40 shield, 50% laser resist; regenerates if left alone." },
+    { type: "bulwark", role: "ELITE", desc: "40 shield, 50% laser resist; regenerates if left alone." },
     { type: "necromancer", role: "SUPPORT", desc: "Channels 2s, then summons 2 minions. Max 1 per wave." },
     { type: "healer", role: "SUPPORT", desc: "Heals nearby damaged enemies. Flees from you. Max 1 per wave." },
     { type: "elitelead", role: "ELITE", desc: "20 shield; 50% fire/laser resist. Core protected until broken." },
@@ -2395,6 +2395,36 @@
     return { x: dx / d, z: dz / d };
   }
 
+  function findFriendlyCover(e, type) {
+    let best = null;
+    let bestD = Infinity;
+    for (let i = 0; i < enemies.length; i++) {
+      const a = enemies[i];
+      if (a === e || a.dead) continue;
+      if (a.type !== type) continue;
+      if (a.shieldHp <= 0) continue;
+      const dx = a.x - e.x;
+      const dz = a.z - e.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD) {
+        bestD = d2;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  function coverBehindPoint(cover, e, tx, tz) {
+    const dx = cover.x - tx;
+    const dz = cover.z - tz;
+    const d = Math.hypot(dx, dz) || 1;
+    const off = cover.r + e.r + 1.0;
+    return {
+      x: cover.x + (dx / d) * off,
+      z: cover.z + (dz / d) * off,
+    };
+  }
+
   function navFleeDir(e, targetId) {
     const g = targetId && coopNav[targetId];
     const dist = g ? g.dist : navDist;
@@ -3065,7 +3095,6 @@
     if (w >= 9) pool.push("gunner");
     if (w >= 5) pool.push("rusher");
     if (w >= 6) pool.push("healer");
-    if (w >= 8) pool.push("bulwark");
     return pool[(Math.random() * pool.length) | 0];
   }
 
@@ -3125,7 +3154,6 @@
     let gunnerCount = 0;
     let rusherCount = 0;
     let healerUsed = false;
-    let bulwarkUsed = false;
     for (let i = 0; i < n; i++) {
       const p = edgePos();
       let type = pickType(w);
@@ -3139,9 +3167,6 @@
       } else if (type === "healer") {
         if (healerUsed) type = "grunt";
         else healerUsed = true;
-      } else if (type === "bulwark") {
-        if (bulwarkUsed) type = "grunt";
-        else bulwarkUsed = true;
       }
       if (type === "rusher") rusherCount++;
       markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
@@ -3157,9 +3182,16 @@
     }
 
     const leadMarkers = markers.filter((m) => m.type === "lead");
-    if (leadMarkers.length >= 3) {
+    if (leadMarkers.length >= 3 && Math.random() < 0.3) {
       leadMarkers[0].type = "elitelead";
       const idx = markers.indexOf(leadMarkers[1]);
+      if (idx >= 0) markers.splice(idx, 1);
+    }
+
+    const shieldMarkers = markers.filter((m) => m.type === "shield");
+    if (shieldMarkers.length >= 3 && Math.random() < 0.25) {
+      shieldMarkers[0].type = "bulwark";
+      const idx = markers.indexOf(shieldMarkers[1]);
       if (idx >= 0) markers.splice(idx, 1);
     }
 
@@ -4721,8 +4753,37 @@
       e.type === "bulwark"
     ) {
       const steer = navDir(e, tx, tz, targetId);
-      const sx = steer ? steer.x : nx;
-      const sz = steer ? steer.z : nz;
+      let sx = steer ? steer.x : nx;
+      let sz = steer ? steer.z : nz;
+      let cover = null;
+      if (e.type === "shield") {
+        const b = findFriendlyCover(e, "bulwark");
+        if (b && b.shieldHp > b.shieldMax * 0.25) cover = b;
+      } else if (e.type === "bulwark") {
+        if (e.shieldHp <= e.shieldMax * 0.25) {
+          cover = findFriendlyCover(e, "shield");
+        }
+      } else {
+        const b = findFriendlyCover(e, "bulwark");
+        const sh = findFriendlyCover(e, "shield");
+        const c = b || sh;
+        if (c) {
+          const toCover = Math.hypot(c.x - e.x, c.z - e.z);
+          const dCover = Math.hypot(c.x - tx, c.z - tz);
+          const dSelf = Math.hypot(e.x - tx, e.z - tz);
+          if (toCover < 10 && dSelf < dCover) cover = c;
+        }
+      }
+      if (cover) {
+        const bp = coverBehindPoint(cover, e, tx, tz);
+        const cx = bp.x - e.x;
+        const cz = bp.z - e.z;
+        const cd = Math.hypot(cx, cz);
+        if (cd > 1.2) {
+          sx = cx / cd;
+          sz = cz / cd;
+        }
+      }
       if (e.stunT > 0) {
         e.stunT = Math.max(0, e.stunT - dt);
         if (e.type === "ravager" && e.stunT <= 0) {
