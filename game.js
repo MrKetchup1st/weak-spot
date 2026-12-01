@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r95";
+  const BUILD = "20261127r96";
 
   const C = {
     text: "#e8f3ff",
@@ -359,7 +359,7 @@
   const WARDEN_RANGE = 4.8;
   const WARDEN_CONE = (90 * Math.PI) / 180;
   const WARDEN_WINDUP = 0.5;
-  const WARDEN_STUN = 0.15;
+  const WARDEN_STUN = 0.2;
   const SWORD_FX_DURATION = 0.1;
   const SHIELD_TURN_RATE = 1.5;
   const ONLINE_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -2495,6 +2495,36 @@
     return { x: -az * dir, z: ax * dir };
   }
 
+  function hasNearbyBulwark(e, radius) {
+    const r2 = radius * radius;
+    for (let i = 0; i < enemies.length; i++) {
+      const a = enemies[i];
+      if (a === e || a.dead || a.type !== "bulwark") continue;
+      const dx = a.x - e.x;
+      const dz = a.z - e.z;
+      if (dx * dx + dz * dz <= r2) return true;
+    }
+    return false;
+  }
+
+  function avoidCoverSteer(e, ux, uz, cover) {
+    const ox = cover.x - e.x;
+    const oz = cover.z - e.z;
+    const proj = ox * ux + oz * uz;
+    if (proj <= 0) return { x: ux, z: uz };
+    const perp = Math.abs(ox * uz - oz * ux);
+    const clearance = cover.r + e.r + 0.8;
+    if (perp >= clearance) return { x: ux, z: uz };
+    const cross = ux * oz - uz * ox;
+    const side = cross >= 0 ? -1 : 1;
+    const px = -uz * side;
+    const pz = ux * side;
+    const nx = ux + px * 1.2;
+    const nz = uz + pz * 1.2;
+    const nd = Math.hypot(nx, nz) || 1;
+    return { x: nx / nd, z: nz / nd };
+  }
+
   function coverBehindPoint(cover, e, tx, tz) {
     const dx = cover.x - tx;
     const dz = cover.z - tz;
@@ -3346,7 +3376,7 @@
           : 0.6;
       if (type === "rusher") shieldMesh.scale.setScalar(0.4);
       if (type === "ravager") shieldMesh.scale.setScalar(0.55);
-      if (type === "warden") shieldMesh.scale.setScalar(0.8);
+      if (type === "warden") shieldMesh.scale.setScalar(1.0);
       if (type === "bulwark") shieldMesh.scale.setScalar(1.3);
       g.add(shieldMesh);
     }
@@ -3587,8 +3617,6 @@
         ? 1.0
         : e.type === "ravager"
         ? 1.2
-        : e.type === "warden"
-        ? 1.5
         : e.type === "bulwark"
         ? 2.3
         : 1.8;
@@ -3597,8 +3625,6 @@
         ? 0.8
         : e.type === "bulwark"
         ? 0.9
-        : e.type === "warden"
-        ? 0.6
         : 0.4;
     const lx = c.fz;
     const lz = -c.fx;
@@ -4815,7 +4841,8 @@
 
     if (e.slowT > 0) e.slowT = Math.max(0, e.slowT - dt);
     const slowMul = e.slowT > 0 ? 0.85 : 1;
-    const spd = e.speed * slowMul;
+    let spd = e.speed * slowMul;
+    if (e.type === "shield" && hasNearbyBulwark(e, 8)) spd *= 1.5;
 
     if (!e.dead && e.burnT > 0) {
       e.burnT = Math.max(0, e.burnT - dt);
@@ -4906,6 +4933,9 @@
           if (cd > 1.2) {
             sx = cx / cd;
             sz = cz / cd;
+            const steered = avoidCoverSteer(e, sx, sz, cover);
+            sx = steered.x;
+            sz = steered.z;
           }
         }
       }
@@ -5060,7 +5090,7 @@
           e.fireT = rand(1.6, 2.4);
         }
       } else {
-        if (d > WARDEN_RANGE - 0.6) {
+        if (d > 1.8) {
           const steer = navDir(e, tx, tz, targetId);
           const sx = steer ? steer.x : nx;
           const sz = steer ? steer.z : nz;
@@ -8003,7 +8033,7 @@
           : 0.6;
       if (type === "rusher") shieldMesh.scale.setScalar(0.4);
       if (type === "ravager") shieldMesh.scale.setScalar(0.55);
-      if (type === "warden") shieldMesh.scale.setScalar(0.8);
+      if (type === "warden") shieldMesh.scale.setScalar(1.0);
       if (type === "bulwark") shieldMesh.scale.setScalar(1.3);
       g.add(shieldMesh);
     }
