@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r111";
+  const BUILD = "20261127r112";
 
   const C = {
     text: "#e8f3ff",
@@ -283,10 +283,16 @@
       stats: ["ABILITY", "100 HP · 40s", "30s CD"],
       coolBonus: 1,
     },
+    airstrike: {
+      name: "AIRSTRIKE",
+      blurb: "Bomb the cursor · 7 bombs",
+      stats: ["ABILITY", "7 BOMBS · DMG 3", "R 4.8 · 10s CD"],
+      coolBonus: 1,
+    },
   };
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame"];
-  const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind"];
+  const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "airstrike"];
 
   const CARD_DEFS = {
     firerate: { name: "QUICK HANDS", desc: "+10% fire rate", color: "#ffd23c" },
@@ -308,6 +314,7 @@
     "shockwave",
     "turret",
     "grenadeturret",
+    "airstrike",
   ];
   const GARAGE_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
   const ABILITY_BTN = { x: W - 390, y: 18, w: 172, h: 38 };
@@ -1095,6 +1102,7 @@
   let turret = null;
   let turretCd = 0;
   let grenadeTurretCd = 0;
+  let airstrikeCd = 0;
   let sandboxGod = false;
   let sandboxEnemyIdx = 0;
   let sandboxCardIdx = 0;
@@ -1659,6 +1667,10 @@
       } else if (e.code === "Digit0") {
         selectedAbility = "secondwind";
         ensureAbilityVisible(9);
+        tone("cool");
+      } else if (e.code === "Minus") {
+        selectedAbility = "airstrike";
+        ensureAbilityVisible(10);
         tone("cool");
       }
     }
@@ -2636,6 +2648,7 @@
     shockwaveCd = 0;
     turretCd = 0;
     grenadeTurretCd = 0;
+    airstrikeCd = 0;
     burstShots = 0;
     burstTimer = 0;
     hitscanBeamT = 0;
@@ -2777,6 +2790,7 @@
     shockwaveCd = 0;
     turretCd = 0;
     grenadeTurretCd = 0;
+    airstrikeCd = 0;
     burstShots = 0;
     burstTimer = 0;
     hitscanBeamT = 0;
@@ -3854,6 +3868,20 @@
     else if (selectedAbility === "shockwave") tryShockwave();
     else if (selectedAbility === "turret") tryTurret("rifle");
     else if (selectedAbility === "grenadeturret") tryTurret("grenade");
+    else if (selectedAbility === "airstrike") tryAirstrike();
+  }
+
+  function tryAirstrike() {
+    if (
+      selectedAbility !== "airstrike" ||
+      player.stun > 0 ||
+      !player.alive
+    ) {
+      return;
+    }
+    if (airstrikeCd > 0) return;
+    airstrikeCd = 10;
+    callPlayerAirstrike(aimPoint.x, aimPoint.z);
   }
 
   function tryDash() {
@@ -4350,6 +4378,26 @@
         z: clamp(cz + Math.sin(ang) * rad, -HALF_D + 1, HALF_D - 1),
         fuse: rand(0.7, 1.1),
         radius: WEAPONS.grenade.grenadeRadius || 3.3,
+        hostile: true,
+        dead: false,
+      });
+    }
+    tone("airstrike");
+  }
+
+  function callPlayerAirstrike(cx, cz) {
+    const radius = 4.8;
+    const scatter = 4.8;
+    for (let i = 0; i < 7; i++) {
+      const ang = Math.random() * TAU;
+      const rad = Math.pow(Math.random(), 2.2) * scatter;
+      bombs.push({
+        x: clamp(cx + Math.cos(ang) * rad, -HALF_W + 1, HALF_W - 1),
+        z: clamp(cz + Math.sin(ang) * rad, -HALF_D + 1, HALF_D - 1),
+        fuse: rand(0.6, 0.9),
+        radius: radius,
+        damage: 3,
+        hostile: false,
         dead: false,
       });
     }
@@ -4357,18 +4405,71 @@
   }
 
   function explodeBomb(b) {
-    spawnShockwave(b.x, b.z, b.radius, 0xff6b3a, 0.5);
+    const hostile = !!b.hostile;
+    spawnShockwave(
+      b.x,
+      b.z,
+      b.radius,
+      hostile ? 0xff6b3a : 0xffb24a,
+      0.5
+    );
     burst(b.x, BULLET_Y, b.z, "#ff8a3a", 4, 12, 14);
     burst(b.x, BULLET_Y, b.z, "#ffe873", 3, 9, 8);
     tone("explode");
-    if (state === "playing" && player.alive && player.invuln <= 0) {
-      const dx = b.x - player.x;
-      const dz = b.z - player.z;
-      const rr = b.radius + player.r;
-      if (dx * dx + dz * dz <= rr * rr) {
-        player.stun = Math.min(5, (player.stun || 0) + 0.2);
-        burst(player.x, 1, player.z, "#ffd95e", 2, 6, 6);
-        tone("hurt");
+    if (hostile) {
+      if (state === "playing" && player.alive && player.invuln <= 0) {
+        const dx = b.x - player.x;
+        const dz = b.z - player.z;
+        const rr = b.radius + player.r;
+        if (dx * dx + dz * dz <= rr * rr) {
+          player.stun = Math.min(5, (player.stun || 0) + 0.2);
+          burst(player.x, 1, player.z, "#ffd95e", 2, 6, 6);
+          tone("hurt");
+        }
+      }
+      return;
+    }
+    if (mode === "pvp") {
+      for (const id in onlineRemote) {
+        const r = onlineRemote[id];
+        if (!r || r.alive === false) continue;
+        const dx = r.x - b.x;
+        const dz = r.z - b.z;
+        if (dx * dx + dz * dz > b.radius * b.radius) continue;
+        sendPvpHit(id, false, b.damage);
+      }
+      return;
+    }
+    const coopClient = mode === "coop" && onlineRole === "client";
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const dx = e.x - b.x;
+      const dz = e.z - b.z;
+      if (dx * dx + dz * dz > b.radius * b.radius) continue;
+      const shield =
+        hasDirShield(e) &&
+        e.shieldHp > 0 &&
+        shieldFacesPoint(e, b.x, b.z);
+      if (coopClient) {
+        sendCoopEnemyHit(
+          e,
+          false,
+          b.damage,
+          null,
+          false,
+          shield,
+          "fire"
+        );
+      } else if (shield) {
+        damageShield(e, b.damage, "fire");
+      } else {
+        const applied = damageEnemyBody(e, b.damage, "fire");
+        if (applied > 0) {
+          burst(e.x, BULLET_Y, e.z, "#ffb24a", 2, 6, 3);
+        } else if (applied === -2) {
+          burst(e.x, BULLET_Y, e.z, "#9fd8ff", 2, 6, 3);
+        }
       }
     }
   }
@@ -5895,6 +5996,9 @@
     if (grenadeTurretCd > 0) {
       grenadeTurretCd = Math.max(0, grenadeTurretCd - dt);
     }
+    if (airstrikeCd > 0) {
+      airstrikeCd = Math.max(0, airstrikeCd - dt);
+    }
     if (screenFlash > 0) screenFlash = Math.max(0, screenFlash - dt * 1.6);
     if (gunRecoil > 0) {
       gunRecoil *= Math.exp(-dt * 15);
@@ -6180,6 +6284,21 @@
       } else {
         label = keyLabel(bindings.ability) + " · " + name + " READY";
         col = "#9fe8a8";
+      }
+      octx.fillStyle = col;
+      octx.font = "11px " + FONT;
+      octx.fillText(label, statusX, H - 66);
+    }
+
+    if (selectedAbility === "airstrike") {
+      let label;
+      let col;
+      if (airstrikeCd > 0) {
+        label = "AIRSTRIKE CD " + airstrikeCd.toFixed(1) + "s";
+        col = "#7e8ea6";
+      } else {
+        label = keyLabel(bindings.ability) + " · AIRSTRIKE READY";
+        col = "#ffb24a";
       }
       octx.fillStyle = col;
       octx.font = "11px " + FONT;
@@ -6666,7 +6785,9 @@
       octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
       octx.font = "10px " + FONT;
       octx.fillText(
-        sel ? "EQUIPPED" : "PRESS " + (i === 9 ? 0 : i + 1),
+        sel
+          ? "EQUIPPED"
+          : "PRESS " + (i === 9 ? "0" : i === 10 ? "-" : i + 1),
         x + 104,
         y + 80
       );
@@ -6819,6 +6940,24 @@
       octx.beginPath();
       octx.arc(-2, -13, 4, 0, TAU);
       octx.stroke();
+    } else if (key === "airstrike") {
+      octx.lineWidth = 2;
+      octx.beginPath();
+      octx.arc(0, 6, 7, 0, TAU);
+      octx.stroke();
+      octx.beginPath();
+      octx.moveTo(4, -2);
+      octx.lineTo(10, -14);
+      octx.stroke();
+      octx.beginPath();
+      octx.arc(-9, -13, 3, 0, TAU);
+      octx.stroke();
+      octx.beginPath();
+      octx.arc(0, -16, 3, 0, TAU);
+      octx.stroke();
+      octx.beginPath();
+      octx.arc(9, -13, 3, 0, TAU);
+      octx.stroke();
     } else {
       octx.beginPath();
       octx.arc(0, 0, 16, 0, TAU);
@@ -6879,7 +7018,13 @@
 
       octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
       octx.font = "10px " + FONT;
-      octx.fillText(sel ? "EQUIPPED" : "PRESS " + (i + 1), x + 104, y + 80);
+      octx.fillText(
+        sel
+          ? "EQUIPPED"
+          : "PRESS " + (i === 9 ? "0" : i === 10 ? "-" : i + 1),
+        x + 104,
+        y + 80
+      );
 
       octx.textAlign = "right";
       octx.font = "10px " + FONT;
@@ -6889,7 +7034,8 @@
         key === "rampage" ||
         key === "shockwave" ||
         key === "turret" ||
-        key === "grenadeturret"
+        key === "grenadeturret" ||
+        key === "airstrike"
       ) {
         statList = [
           keyLabel(bindings.ability) + " TO USE",
@@ -6925,7 +7071,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  ·  1-0 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  1-0, - SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
