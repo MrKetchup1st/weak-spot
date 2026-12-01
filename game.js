@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r118";
+  const BUILD = "20261127r119";
 
   const C = {
     text: "#e8f3ff",
@@ -205,6 +205,25 @@
       cone: Math.PI / 6,
       burnDur: 2.0,
     },
+    staff: {
+      name: "STAFF",
+      blurb: "Laser · slow homing bolts",
+      stats: ["LASER · HOMING", "2 BOLTS · DMG 1.5", "SLOW · NO WEAK"],
+      sfx: "laser",
+      fireRate: 0.85,
+      heat: 0.16,
+      pellets: 2,
+      spread: 0.12,
+      speed: 13,
+      damage: 1.5,
+      bulletR: 0.22,
+      life: 6,
+      staff: true,
+      homing: true,
+      homeTurn: 6,
+      noWeak: true,
+      noFullBlast: true,
+    },
   };
 
   const SHOCKWAVE_RADIUS = WEAPONS.sword.range * 1.5;
@@ -292,7 +311,7 @@
     },
   };
 
-  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame"];
+  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame", "staff"];
   const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "airstrike"];
 
   const CARD_DEFS = {
@@ -1038,6 +1057,7 @@
   const grenades = [];
   const shockwaves = [];
   const bombs = [];
+  const staffBeams = [];
   const markers = [];
   const particles = [];
 
@@ -1655,6 +1675,10 @@
       } else if (e.code === "Digit8") {
         selectedWeapon = "flame";
         ensureGarageVisible(7);
+        tone("cool");
+      } else if (e.code === "Digit9") {
+        selectedWeapon = "staff";
+        ensureGarageVisible(8);
         tone("cool");
       }
     } else if (state === "abilities") {
@@ -2721,6 +2745,7 @@
     ebullets.length = 0;
     markers.length = 0;
     bombs.length = 0;
+    staffBeams.length = 0;
     particles.length = 0;
     banner = null;
     intermission = 0;
@@ -2808,6 +2833,18 @@
         burnDur: 5.0,
       });
     }
+    if (selectedWeapon === "staff") {
+      return Object.assign({}, base, {
+        staff: false,
+        homing: false,
+        staffMod: true,
+        cooldownBar: true,
+        heat: 0,
+        fireRate: 1.3,
+        spread: (20 * Math.PI) / 180,
+        stun: 0.5,
+      });
+    }
     return base;
   }
 
@@ -2871,6 +2908,7 @@
     ebullets.length = 0;
     markers.length = 0;
     bombs.length = 0;
+    staffBeams.length = 0;
     particles.length = 0;
 
     player.x = 0;
@@ -3199,6 +3237,7 @@
     enemies.length = 0;
     markers.length = 0;
     bombs.length = 0;
+    staffBeams.length = 0;
     for (let i = 0; i < ebullets.length; i++) ePool.give(ebullets[i].mesh);
     ebullets.length = 0;
   }
@@ -4161,6 +4200,149 @@
     }
   }
 
+  function applyEnemyStun(e, dur) {
+    if (!e || e.dead || !(dur > 0)) return;
+    e.laserStunT = Math.max(e.laserStunT || 0, dur);
+    burst(e.x, 1.4, e.z, "#c8b3ff", 2, 7, 5);
+  }
+
+  function staffAcquireTarget(b) {
+    if (mode === "pvp") return null;
+    let used = null;
+    for (let i = 0; i < pbullets.length; i++) {
+      const o = pbullets[i];
+      if (o === b || o.dead || !o.staff) continue;
+      if (o.target && !o.target.dead) {
+        if (!used) used = new Set();
+        used.add(o.target);
+      }
+    }
+    let best = null;
+    let bestD = Infinity;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      if (used && used.has(e)) continue;
+      const dx = e.x - b.x;
+      const dz = e.z - b.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD) {
+        bestD = d2;
+        best = e;
+      }
+    }
+    if (!best) {
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.dead) continue;
+        const dx = e.x - b.x;
+        const dz = e.z - b.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD) {
+          bestD = d2;
+          best = e;
+        }
+      }
+    }
+    return best;
+  }
+
+  function staffSteer(b, dt) {
+    if (!b.target || b.target.dead) b.target = staffAcquireTarget(b);
+    const t = b.target;
+    if (!t) return;
+    const speed = Math.hypot(b.vx, b.vz) || 1;
+    const dx = t.x - b.x;
+    const dz = t.z - b.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const cur = Math.atan2(b.vz, b.vx);
+    const want = Math.atan2(dz / d, dx / d);
+    let diff = want - cur;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    const maxTurn = (b.homeTurn || 6) * dt;
+    const a = cur + clamp(diff, -maxTurn, maxTurn);
+    b.vx = Math.cos(a) * speed;
+    b.vz = Math.sin(a) * speed;
+  }
+
+  function performStaffMod(w) {
+    const range = 120;
+    const base = Math.atan2(player.aimZ, player.aimX);
+    const cone = (20 * Math.PI) / 180;
+    const pvp = mode === "pvp";
+    const coopClient = mode === "coop" && onlineRole === "client";
+    const stun = w.stun || 0.5;
+    tone("laser");
+    for (let n = 0; n < 2; n++) {
+      const a = base + (Math.random() - 0.5) * cone;
+      const ax = Math.cos(a);
+      const az = Math.sin(a);
+      let ex = player.x + ax * range;
+      let ez = player.z + az * range;
+      if (pvp) {
+        pvpHitscanHitPlayers(player.x, player.z, ex, ez);
+      } else {
+        const data = laserCandidates(ax, az, range, false, false);
+        for (let i = 0; i < data.list.length; i++) {
+          const c = data.list[i];
+          if (!c.shield && !c.e) continue;
+          ex = player.x + ax * c.t;
+          ez = player.z + az * c.t;
+          if (c.shield) {
+            if (coopClient) {
+              sendCoopEnemyHit(
+                c.e,
+                false,
+                w.damage,
+                null,
+                false,
+                true,
+                "laser",
+                0,
+                0,
+                stun
+              );
+            } else {
+              damageShield(c.e, w.damage, "laser");
+            }
+            if (!coopClient) applyEnemyStun(c.e, stun);
+            const sc = shieldCenter(c.e);
+            burst(sc.x, 1.05, sc.z, "#c8b3ff", 2, 7, 5);
+          } else if (c.e && !c.e.dead) {
+            if (coopClient) {
+              sendCoopEnemyHit(
+                c.e,
+                false,
+                w.damage,
+                null,
+                false,
+                false,
+                "laser",
+                0,
+                0,
+                stun
+              );
+            } else {
+              if (c.weak) weakSpotHit(c.e, w.damage, "laser");
+              else damageEnemyBody(c.e, w.damage, "laser");
+              applyEnemyStun(c.e, stun);
+            }
+            burst(c.e.x, BULLET_Y, c.e.z, "#d9c2ff", 2, 7, 5);
+          }
+          break;
+        }
+      }
+      staffBeams.push({
+        x1: player.x,
+        z1: player.z,
+        x2: ex,
+        z2: ez,
+        t: 0.09,
+        max: 0.09,
+      });
+    }
+  }
+
   function shoot() {
     const w = activeWeapon;
     if (w.melee) {
@@ -4183,6 +4365,10 @@
       performHitscan();
       return;
     }
+    if (w.staffMod) {
+      performStaffMod(w);
+      return;
+    }
     const base = Math.atan2(player.aimZ, player.aimX);
     const ox = player.x + player.aimX * (player.r + 0.25);
     const oz = player.z + player.aimZ * (player.r + 0.25);
@@ -4191,7 +4377,7 @@
       w.pellets > 1 && !w.noFullBlast ? { total: 0, hits: new Map() } : null;
     const rail = !!w.rail;
     const volley = mode === "coop" ? nextVolley++ : 0;
-    const blastTotal = w.pellets > 1 ? w.pellets : 0;
+    const blastTotal = blast ? w.pellets : 0;
 
     for (let i = 0; i < w.pellets; i++) {
       const m = pPool.take();
@@ -4222,6 +4408,11 @@
         blast: blast,
         volley: volley,
         blastTotal: blastTotal,
+        staff: !!w.staff,
+        homing: !!w.homing,
+        homeTurn: w.homeTurn || 6,
+        target: null,
+        noWeak: !!w.noWeak,
         mesh: m,
         dead: false,
       });
@@ -5064,6 +5255,7 @@
     }
     markers.length = 0;
     bombs.length = 0;
+    staffBeams.length = 0;
   }
 
   function killPlayer() {
@@ -5130,6 +5322,10 @@
   // ---------------------------------------------------------------------------
 
   function updateEnemy(e, dt, tx, tz, targetId) {
+    if (e.laserStunT > 0) {
+      e.laserStunT = Math.max(0, e.laserStunT - dt);
+      return;
+    }
     e.t += dt;
     e.weakAngle += e.weakSpd * dt;
 
@@ -5792,6 +5988,7 @@
 
     for (let i = 0; i < pbullets.length; i++) {
       const b = pbullets[i];
+      if (b.homing && !b.dead) staffSteer(b, dt);
       b.px = b.x;
       b.pz = b.z;
       b.x += b.vx * dt;
@@ -5942,7 +6139,7 @@
           const cover = findCoverShieldHit(b);
           if (cover) {
             b.dead = true;
-            damageShield(cover, b.damage, "bullet");
+            damageShield(cover, b.damage, b.staff ? "laser" : "bullet");
             continue;
           }
         }
@@ -5995,7 +6192,7 @@
             shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
           ) {
             b.dead = true;
-            damageShield(e, b.damage, "bullet");
+            damageShield(e, b.damage, b.staff ? "laser" : "bullet");
             hit = true;
             break;
           }
@@ -6004,7 +6201,7 @@
             const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
             const rr = e.weakR + b.r;
             if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
-              weakSpotHit(e, b.damage, "bullet");
+              weakSpotHit(e, b.damage, b.staff ? "laser" : "bullet");
               b.dead = true;
               hit = true;
               break;
@@ -6019,8 +6216,12 @@
           const rr = e.r + b.r;
           if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < rr * rr) {
             b.dead = true;
-            const applied = damageEnemyBody(e, b.damage, "bullet");
-            if (e.type === "lead") leadSparks(b.x, b.z);
+            const applied = damageEnemyBody(
+              e,
+              b.damage,
+              b.staff ? "laser" : "bullet"
+            );
+            if (e.type === "lead" && !b.staff) leadSparks(b.x, b.z);
             if (applied > 0) {
               if (b.sniper) {
                 if (LOW_HP_TYPES.has(e.type)) {
@@ -6109,6 +6310,10 @@
       if (p.life <= 0) p.dead = true;
     }
     if (hitscanBeamT > 0) hitscanBeamT -= dt;
+    for (let i = staffBeams.length - 1; i >= 0; i--) {
+      staffBeams[i].t -= dt;
+      if (staffBeams[i].t <= 0) staffBeams.splice(i, 1);
+    }
     if (shockwaveCd > 0) shockwaveCd = Math.max(0, shockwaveCd - dt);
     if (turretCd > 0) turretCd = Math.max(0, turretCd - dt);
     if (grenadeTurretCd > 0) {
@@ -6513,6 +6718,17 @@
       octx.quadraticCurveTo(10, -6, 22, 0);
       octx.quadraticCurveTo(10, 6, 18, 12);
       octx.quadraticCurveTo(6, 16, 2, 0);
+      octx.fill();
+    } else if (key === "staff") {
+      octx.save();
+      octx.rotate(-0.5);
+      octx.fillRect(-3, -26, 6, 48);
+      octx.beginPath();
+      octx.arc(0, -30, 9, 0, TAU);
+      octx.fill();
+      octx.restore();
+      octx.beginPath();
+      octx.arc(18, -14, 3, 0, TAU);
       octx.fill();
     } else {
       octx.fillRect(-28, -5, 54, 10);
@@ -7520,6 +7736,18 @@
         octx.stroke();
       }
 
+      for (let i = 0; i < staffBeams.length; i++) {
+        const sb = staffBeams[i];
+        const s1 = projectTo(sb.x1, BULLET_Y, sb.z1);
+        const s2 = projectTo(sb.x2, BULLET_Y, sb.z2);
+        const k = Math.max(0, sb.t / sb.max);
+        octx.strokeStyle = "rgba(200,150,255," + (0.9 * k).toFixed(3) + ")";
+        octx.lineWidth = 3;
+        octx.beginPath();
+        octx.moveTo(s1.x, s1.y);
+        octx.lineTo(s2.x, s2.y);
+        octx.stroke();
+      }
 
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
@@ -8071,6 +8299,7 @@
     ebullets.length = 0;
     markers.length = 0;
     bombs.length = 0;
+    staffBeams.length = 0;
     particles.length = 0;
     banner = null;
     intermission = 0;
@@ -8408,6 +8637,7 @@
 
     for (let i = 0; i < pbullets.length; i++) {
       const b = pbullets[i];
+      if (b.homing && !b.dead) staffSteer(b, dt);
       b.px = b.x;
       b.pz = b.z;
       b.x += b.vx * dt;
@@ -8718,7 +8948,7 @@
     });
   }
 
-  function sendCoopEnemyHit(e, weak, dmg, b, hitscan, shield, type, slow, burn) {
+  function sendCoopEnemyHit(e, weak, dmg, b, hitscan, shield, type, slow, burn, stun) {
     if (onlineRole !== "client" || !onlineHostConn || !e.netId) return;
     sendTo(onlineHostConn, {
       t: "ehit",
@@ -8732,6 +8962,7 @@
       type: type || "bullet",
       slow: slow || 0,
       burn: burn || 0,
+      stun: stun || 0,
     });
   }
 
@@ -8740,6 +8971,7 @@
     if (!onlineStarted || state !== "playing") return;
     const e = coopFindEnemy(msg.id);
     if (!e || e.dead) return;
+    if (msg.stun) applyEnemyStun(e, msg.stun);
     const type = msg.type || "bullet";
     if (msg.shield) {
       damageShield(e, msg.dmg || 1, type);
@@ -8804,7 +9036,7 @@
             b,
             false,
             true,
-            "bullet"
+            b.staff ? "laser" : "bullet"
           );
           burst(b.x, BULLET_Y, b.z, "#a9e8ff", 2, 6, 4);
           b.dead = true;
@@ -8823,7 +9055,15 @@
           !b.rail &&
           shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
         ) {
-          sendCoopEnemyHit(e, false, b.damage, b, false, true, "bullet");
+          sendCoopEnemyHit(
+            e,
+            false,
+            b.damage,
+            b,
+            false,
+            true,
+            b.staff ? "laser" : "bullet"
+          );
           burst(b.x, BULLET_Y, b.z, "#a9e8ff", 2, 6, 4);
           b.dead = true;
           hit = true;
@@ -8832,8 +9072,16 @@
         const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
         const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
         const wr = e.weakR + b.r;
-        if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < wr * wr) {
-          sendCoopEnemyHit(e, true, b.damage, b, false, false, "bullet");
+        if (!b.noWeak && segDist2(b.px, b.pz, b.x, b.z, wx, wz) < wr * wr) {
+          sendCoopEnemyHit(
+            e,
+            true,
+            b.damage,
+            b,
+            false,
+            false,
+            b.staff ? "laser" : "bullet"
+          );
           burst(wx, BULLET_Y, wz, "#ffe873", 2, 7, 4);
           if (b.rail) {
             b.hitEnemies.push(e.netId);
@@ -8851,8 +9099,16 @@
         }
         const br = e.r + b.r;
         if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < br * br) {
-          sendCoopEnemyHit(e, false, b.damage, b, false, false, "bullet");
-          if (e.type === "lead") leadSparks(b.x, b.z);
+          sendCoopEnemyHit(
+            e,
+            false,
+            b.damage,
+            b,
+            false,
+            false,
+            b.staff ? "laser" : "bullet"
+          );
+          if (e.type === "lead" && !b.staff) leadSparks(b.x, b.z);
           burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 6, 3);
           if (b.rail) {
             b.hitEnemies.push(e.netId);
@@ -9029,6 +9285,7 @@
 
     for (let i = 0; i < pbullets.length; i++) {
       const b = pbullets[i];
+      if (b.homing && !b.dead) staffSteer(b, dt);
       b.px = b.x;
       b.pz = b.z;
       b.x += b.vx * dt;
@@ -9151,7 +9408,7 @@
         const cover = findCoverShieldHit(b);
         if (cover) {
           b.dead = true;
-          damageShield(cover, b.damage, "bullet");
+          damageShield(cover, b.damage, b.staff ? "laser" : "bullet");
           continue;
         }
       }
@@ -9178,8 +9435,12 @@
           if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < rr * rr) {
             b.hitEnemies.push(e);
             b.railHits++;
-            const applied = damageEnemyBody(e, b.damage, "bullet");
-            if (e.type === "lead") leadSparks(b.x, b.z);
+            const applied = damageEnemyBody(
+              e,
+              b.damage,
+              b.staff ? "laser" : "bullet"
+            );
+            if (e.type === "lead" && !b.staff) leadSparks(b.x, b.z);
             if (applied >= 0) bodyHit(b);
             else if (applied === -2) {
               burst(e.x, BULLET_Y, e.z, "#9fd8ff", 2, 6, 4);
@@ -9204,7 +9465,7 @@
           shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
         ) {
           b.dead = true;
-          damageShield(e, b.damage, "bullet");
+          damageShield(e, b.damage, b.staff ? "laser" : "bullet");
           hit = true;
           break;
         }
@@ -9213,7 +9474,7 @@
           const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
           const rr = e.weakR + b.r;
           if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
-            weakSpotHit(e, b.damage, "bullet");
+            weakSpotHit(e, b.damage, b.staff ? "laser" : "bullet");
             b.dead = true;
             hit = true;
             break;
@@ -9228,8 +9489,12 @@
         const rr = e.r + b.r;
         if (segDist2(b.px, b.pz, b.x, b.z, e.x, e.z) < rr * rr) {
           b.dead = true;
-          const applied = damageEnemyBody(e, b.damage, "bullet");
-          if (e.type === "lead") leadSparks(b.x, b.z);
+          const applied = damageEnemyBody(
+            e,
+            b.damage,
+            b.staff ? "laser" : "bullet"
+          );
+          if (e.type === "lead" && !b.staff) leadSparks(b.x, b.z);
           if (applied > 0) {
             if (b.sniper) {
               if (LOW_HP_TYPES.has(e.type)) {
@@ -9281,6 +9546,7 @@
   function updateCoopClient(dt) {
     for (let i = 0; i < pbullets.length; i++) {
       const b = pbullets[i];
+      if (b.homing && !b.dead) staffSteer(b, dt);
       b.px = b.x;
       b.pz = b.z;
       b.x += b.vx * dt;
