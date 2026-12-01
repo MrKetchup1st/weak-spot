@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r104";
+  const BUILD = "20261127r105";
 
   const C = {
     text: "#e8f3ff",
@@ -2477,7 +2477,20 @@
     return null;
   }
 
+  function rusherFormationActive() {
+    let rushers = 0;
+    let ravager = false;
+    for (let i = 0; i < enemies.length; i++) {
+      const a = enemies[i];
+      if (a.dead) continue;
+      if (a.type === "rusher") rushers++;
+      else if (a.type === "ravager") ravager = true;
+    }
+    return ravager && rushers >= 2;
+  }
+
   function rusherFormationMove(e, tx, tz) {
+    if (!rusherFormationActive()) return null;
     const rav = findAliveRavager();
     if (!rav || rav === e) return null;
     let rank = 0;
@@ -2505,15 +2518,7 @@
   }
 
   function ravagerFormationMove(e, tx, tz, dt) {
-    let hasRusher = false;
-    for (let i = 0; i < enemies.length; i++) {
-      const a = enemies[i];
-      if (!a.dead && a.type === "rusher") {
-        hasRusher = true;
-        break;
-      }
-    }
-    if (!hasRusher) {
+    if (!rusherFormationActive()) {
       e.formationT = 0;
       return null;
     }
@@ -4979,6 +4984,11 @@
         }
       }
       let moveSpd = spd;
+      if (e.type === "ravager" || e.type === "rusher") {
+        if (rusherFormationActive()) {
+          moveSpd *= e.type === "ravager" ? 0.8 : 1.2;
+        }
+      }
       if (cover && e.type === "bulwark" && !(e.bulwarkHasteT > 0)) {
         moveSpd = spd * 0.5;
       }
