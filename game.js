@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r112";
+  const BUILD = "20261127r113";
 
   const C = {
     text: "#e8f3ff",
@@ -47,7 +47,7 @@
     ravager: { r: 1.0, speed: 13, weakR: 0.36, orbit: 1.5, orbitSpd: 2.6, color: "#ff8a3a", score: 420, spin: 0, hp: 8, barY: 2.0, shieldHp: 2 },
     healer: { r: 1.15, speed: 4, weakR: 0.4, orbit: 1.7, orbitSpd: 1.2, color: "#6ee7a0", score: 300, spin: 0, hp: 10, barY: 2.2 },
     bulwark: { r: 1.6, speed: 2.0, weakR: 0.5, orbit: 2.3, orbitSpd: 0.6, color: "#7a8a9a", score: 550, spin: 0.2, hp: 20, barY: 2.9, shieldHp: 40 },
-    general: { r: 1.1, speed: 4, weakR: 0.38, orbit: 1.55, orbitSpd: 1.4, color: "#c24fd9", score: 600, spin: 0, hp: 14, barY: 2.4 },
+    general: { r: 1.1, speed: 4, weakR: 0.38, orbit: 1.55, orbitSpd: 1.4, color: "#c24fd9", score: 600, spin: 0, hp: 5, barY: 2.4 },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -2590,10 +2590,30 @@
     const dx = cover.x - tx;
     const dz = cover.z - tz;
     const d = Math.hypot(dx, dz) || 1;
-    const off = cover.r + e.r + 2.0;
+    const ax = dx / d;
+    const az = dz / d;
+    let off = cover.r + e.r + 2.0;
+    for (let step = 0; step < 7; step++) {
+      const x = cover.x + ax * off;
+      const z = cover.z + az * off;
+      let blocked = false;
+      for (let i = 0; i < enemies.length; i++) {
+        const a = enemies[i];
+        if (a === e || a === cover || a.dead) continue;
+        const rr = e.r + a.r + 0.5;
+        const ddx = a.x - x;
+        const ddz = a.z - z;
+        if (ddx * ddx + ddz * ddz < rr * rr) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) return { x: x, z: z };
+      off += e.r * 2 + 0.8;
+    }
     return {
-      x: cover.x + (dx / d) * off,
-      z: cover.z + (dz / d) * off,
+      x: cover.x + ax * off,
+      z: cover.z + az * off,
     };
   }
 
