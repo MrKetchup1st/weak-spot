@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r78";
+  const BUILD = "20261127r79";
 
   const C = {
     text: "#e8f3ff",
@@ -649,7 +649,7 @@
 
   const WARDEN_BATON_GEO = new THREE.BoxGeometry(0.16, 0.16, 2.0);
   const WARDEN_BATON_MAT = new THREE.MeshLambertMaterial({ color: 0xe0c46a });
-  const SHIELD_GEO = new THREE.BoxGeometry(3.6, 1.9, 0.22);
+  const SHIELD_GEO = new THREE.BoxGeometry(5.2, 2.2, 0.22);
   const SHIELD_MAT = new THREE.MeshLambertMaterial({
     color: 0xa9d4e8,
     emissive: 0x16384a,
@@ -2910,7 +2910,7 @@
     if (type === "shield" || type === "rusher") {
       shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
       shieldMesh.position.y = type === "rusher" ? 0.55 : 0.95;
-      if (type === "rusher") shieldMesh.scale.setScalar(0.6);
+      if (type === "rusher") shieldMesh.scale.setScalar(0.4);
       g.add(shieldMesh);
     }
     let armorRing = null;
@@ -3110,7 +3110,7 @@
     const c = shieldCenter(e);
     const side = (x1 - c.x) * c.fx + (z1 - c.z) * c.fz;
     if (side < -0.05) return false;
-    const hw = e.type === "rusher" ? 1.0 : 1.8;
+    const hw = e.type === "rusher" ? 1.0 : 2.6;
     const px = c.fz * hw;
     const pz = -c.fx * hw;
     return segSegIntersect(
@@ -3123,6 +3123,18 @@
       c.x - px,
       c.z - pz
     );
+  }
+
+  function flameBlockedByShield(x1, z1, x2, z2, ignoreE) {
+    for (let i = 0; i < enemies.length; i++) {
+      const s = enemies[i];
+      if (!s || s === ignoreE || s.dead) continue;
+      if (s.type !== "shield" && s.type !== "rusher") continue;
+      if (s.shieldHp <= 0) continue;
+      if (!shieldFacesPoint(s, x1, z1)) continue;
+      if (shieldBlocksBullet(s, x1, z1, x2, z2)) return true;
+    }
+    return false;
   }
 
   function applyBurn(e, dur) {
@@ -3169,8 +3181,12 @@
     const d =
       dmg * (cardsActive ? cardDamageMul : 1) * damageTypeMul(e, type);
     if (hasBodyShield(e) && e.shieldHp > 0) {
-      const shieldMul =
-        cardsActive && cardIgnoreResist ? 1 : e.shieldDmgMul || 1;
+      let shieldMul = e.shieldDmgMul || 1;
+      if (e.type === "elitelead" && e.shieldMax > 0) {
+        const frac = clamp(e.shieldHp / e.shieldMax, 0, 1);
+        shieldMul = 0.1 + 0.9 * (1 - frac);
+      }
+      if (cardsActive && cardIgnoreResist) shieldMul = 1;
       e.shieldHp = Math.max(0, e.shieldHp - d * shieldMul);
       if (e.shieldHp <= 0) breakBodyShield(e);
       return -2;
@@ -3620,9 +3636,24 @@
       const dz = e.z - z;
       if (dx * dx + dz * dz > radius * radius) continue;
       if (segWallHit(x, z, e.x, e.z, 0)) continue;
+      const shield =
+        (e.type === "shield" || e.type === "rusher") &&
+        e.shieldHp > 0 &&
+        shieldFacesPoint(e, x, z);
       if (coopClient) {
-        sendCoopEnemyHit(e, false, damage, null, false, false, "fire");
+        sendCoopEnemyHit(
+          e,
+          false,
+          damage,
+          null,
+          false,
+          shield,
+          "fire"
+        );
         burst(e.x, BULLET_Y, e.z, "#ffb24a", 2, 6, 3);
+      } else if (shield) {
+        damageShield(e, damage, "fire");
+        burst(e.x, BULLET_Y, e.z, "#a9e8ff", 2, 6, 3);
       } else {
         const applied = damageEnemyBody(e, damage, "fire");
         if (applied > 0) {
@@ -3996,6 +4027,7 @@
       if (d > range + e.r) continue;
       if ((dx * ax + dz * az) / d < cosHalf) continue;
       if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
+      if (flameBlockedByShield(player.x, player.z, e.x, e.z, e)) continue;
       const dmg = damage * flameFalloff(d, range);
       const slowDur = w.slow ? w.slowDur || 1 : 0;
       const burnDur = w.burnDur || 0;
@@ -4974,29 +5006,7 @@
     playerRing.visible = show;
     rampageRing.visible = false;
     localWeakSprite.visible = false;
-    const flameOn = !!(
-      show &&
-      !paused &&
-      state === "playing" &&
-      activeWeapon.flame &&
-      mouseDown &&
-      !player.overheated
-    );
-    flameGroup.visible = flameOn;
-    if (flameOn) {
-      flameGroup.position.set(player.x, 0.06, player.z);
-      flameGroup.rotation.y = Math.atan2(player.aimX, player.aimZ);
-      const pulse = 1 + 0.05 * Math.sin(time * 19);
-      const rangeScale =
-        (activeWeapon.range || WEAPONS.flame.range) / WEAPONS.flame.range;
-      flameGroup.scale.set(pulse * rangeScale, 1, pulse * rangeScale);
-      for (let i = 0; i < flameLayers.length; i++) {
-        const layer = flameLayers[i];
-        const flick =
-          0.72 + 0.28 * Math.sin(time * 31 + layer.phase) + Math.random() * 0.12;
-        layer.mesh.material.opacity = Math.min(0.85, layer.base * flick);
-      }
-    }
+    flameGroup.visible = false;
     if (!show) return;
 
     const kick = Math.min(2.2, gunRecoil);
@@ -7098,7 +7108,7 @@
     if (type === "shield" || type === "rusher") {
       shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
       shieldMesh.position.y = type === "rusher" ? 0.55 : 0.95;
-      if (type === "rusher") shieldMesh.scale.setScalar(0.6);
+      if (type === "rusher") shieldMesh.scale.setScalar(0.4);
       g.add(shieldMesh);
     }
     let armorRing = null;
