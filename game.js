@@ -2205,9 +2205,9 @@
       return Object.assign({}, base, {
         semi: true,
         spread: 0.03,
-        fireRate: 2.5,
+        fireRate: 1.5,
         heat: 0.05,
-        damage: 1.1,
+        damage: 1.2,
         burst: 5,
         burstDelay: 0.07,
       });
