@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r86";
+  const BUILD = "20261127r87";
 
   const C = {
     text: "#e8f3ff",
@@ -36,7 +36,7 @@
     spitter: { r: 1.02, speed: 3.9, weakR: 0.36, orbit: 1.53, orbitSpd: 1.3, color: "#d99a3a", score: 150, spin: 0.5, hp: 6, barY: 2.05 },
     brute: { r: 1.8, speed: 2.7, weakR: 0.52, orbit: 2.47, orbitSpd: 1.0, color: "#3fae9a", score: 220, spin: 0.35, hp: 24, barY: 2.6 },
     charger: { r: 0.9, speed: 3.6, weakR: 0.33, orbit: 1.38, orbitSpd: 2.5, color: "#b44fd9", score: 160, spin: 0, hp: 5, barY: 1.75 },
-    warden: { r: 1.3, speed: 2.2, weakR: 0.42, orbit: 1.9, orbitSpd: 0.7, color: "#2fb6d9", score: 300, spin: 0.4, hp: 12, barY: 2.7 },
+    warden: { r: 1.3, speed: 2.2, weakR: 0.42, orbit: 1.9, orbitSpd: 0.7, color: "#2fb6d9", score: 300, spin: 0.4, hp: 12, barY: 2.7, shieldHp: 5 },
     shield: { r: 1.2, speed: 3.0, weakR: 0.38, orbit: 1.6, orbitSpd: 1.2, color: "#6f8fa8", score: 320, spin: 0, hp: 8, barY: 2.35, shieldHp: 30 },
     lead: { r: 1.15, speed: 3.4, weakR: 0.4, orbit: 1.7, orbitSpd: 1.4, color: "#a7b4bf", score: 260, spin: 0.7, hp: 9, barY: 2.15, resist: { bullet: 0 } },
     armored: { r: 1.5, speed: 2.5, weakR: 0.46, orbit: 2.15, orbitSpd: 0.9, color: "#5f6d78", score: 360, spin: 0.3, hp: 16, barY: 2.5, shieldHp: 12, resist: { bullet: 0.25, fire: 0.5 } },
@@ -46,6 +46,7 @@
     elitelead: { r: 1.35, speed: 1, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#d8e4ee", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20 },
     ravager: { r: 1.0, speed: 13, weakR: 0.36, orbit: 1.5, orbitSpd: 2.6, color: "#ff8a3a", score: 420, spin: 0, hp: 8, barY: 2.0, shieldHp: 2 },
     healer: { r: 1.15, speed: 4, weakR: 0.4, orbit: 1.7, orbitSpd: 1.2, color: "#6ee7a0", score: 300, spin: 0, hp: 10, barY: 2.2 },
+    bulwark: { r: 1.6, speed: 2.0, weakR: 0.5, orbit: 2.3, orbitSpd: 0.6, color: "#7a8a9a", score: 550, spin: 0.2, hp: 20, barY: 2.9, shieldHp: 40 },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -70,6 +71,7 @@
     { type: "elitelead", role: "ELITE", desc: "20 shield, 90% resist. Core is protected until broken." },
     { type: "ravager", role: "ELITE", desc: "Elite rusher: 2 HP shield. Breaks into a stunned, slower form." },
     { type: "healer", role: "SUPPORT", desc: "Heals nearby damaged enemies. Flees from you. Max 1 per wave." },
+    { type: "bulwark", role: "TANK", desc: "40 shield, 50% laser resist; regenerates if left alone." },
   ];
 
   const HEAT_COOL = 0.5;
@@ -636,6 +638,7 @@
     elitelead: eliteLeadGeo,
     ravager: ravagerGeo,
     healer: new THREE.IcosahedronGeometry(1.0, 0),
+    bulwark: new THREE.CylinderGeometry(1.4, 1.6, 1.8, 6),
   };
 
   const ENEMY_MAT = {
@@ -654,6 +657,7 @@
     elitelead: new THREE.MeshLambertMaterial({ color: 0xd8e4ee, emissive: 0x2a3340 }),
     ravager: new THREE.MeshLambertMaterial({ color: 0xff8a3a, emissive: 0x3a1400 }),
     healer: new THREE.MeshLambertMaterial({ color: 0x6ee7a0, emissive: 0x0c2a18 }),
+    bulwark: new THREE.MeshLambertMaterial({ color: 0x7a8a9a, emissive: 0x141c24 }),
   };
   const ELITE_LEAD_BROKEN_MAT = new THREE.MeshLambertMaterial({
     color: 0x8a4b33,
@@ -662,7 +666,7 @@
 
   const WARDEN_BATON_GEO = new THREE.BoxGeometry(0.16, 0.16, 2.0);
   const WARDEN_BATON_MAT = new THREE.MeshLambertMaterial({ color: 0xe0c46a });
-  const SHIELD_GEO = new THREE.BoxGeometry(5.2, 2.2, 0.22);
+  const SHIELD_GEO = new THREE.BoxGeometry(3.6, 2.2, 0.8);
   const SHIELD_MAT = new THREE.MeshLambertMaterial({
     color: 0xa9d4e8,
     emissive: 0x16384a,
@@ -698,7 +702,7 @@
   const TURRET_BARREL_GEO = new THREE.BoxGeometry(0.18, 0.18, 0.9);
   const TURRET_BARREL_MAT = new THREE.MeshLambertMaterial({ color: 0xdfefff });
 
-  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75, healer: 0.8 };
+  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75, healer: 0.8, bulwark: 0.9 };
 
   const shadowGeo = new THREE.CircleGeometry(1, 14);
   const shadowMat = new THREE.MeshBasicMaterial({
@@ -2328,6 +2332,38 @@
     return { x: dx / d, z: dz / d };
   }
 
+  function navFleeDir(e, targetId) {
+    const g = targetId && coopNav[targetId];
+    const dist = g ? g.dist : navDist;
+    const start = navNearestUnblocked(navIndexAt(e.x, e.z), dist);
+    if (start < 0) return null;
+    const ci = start % NAV_COLS;
+    const cj = (start / NAV_COLS) | 0;
+    let best = -1;
+    let bestD = dist[start];
+    for (let dj = -1; dj <= 1; dj++) {
+      const nj = cj + dj;
+      if (nj < 0 || nj >= NAV_ROWS) continue;
+      for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const ni = ci + di;
+        if (ni < 0 || ni >= NAV_COLS) continue;
+        const nidx = nj * NAV_COLS + ni;
+        if (navBlocked[nidx] || dist[nidx] < 0) continue;
+        if (dist[nidx] > bestD) {
+          bestD = dist[nidx];
+          best = nidx;
+        }
+      }
+    }
+    if (best < 0) return null;
+    const dx = navCenterX(best) - e.x;
+    const dz = navCenterZ(best) - e.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.12) return null;
+    return { x: dx / d, z: dz / d };
+  }
+
   // ---------------------------------------------------------------------------
   // Run / waves
   // ---------------------------------------------------------------------------
@@ -2967,6 +3003,7 @@
     if (w >= 5) pool.push("rusher");
     if (w >= 8) pool.push("elitelead");
     if (w >= 6) pool.push("healer");
+    if (w >= 8) pool.push("bulwark");
     return pool[(Math.random() * pool.length) | 0];
   }
 
@@ -3027,6 +3064,7 @@
     let rusherCount = 0;
     let eliteUsed = false;
     let healerUsed = false;
+    let bulwarkUsed = false;
     for (let i = 0; i < n; i++) {
       const p = edgePos();
       let type = pickType(w);
@@ -3043,6 +3081,9 @@
       } else if (type === "healer") {
         if (healerUsed) type = "grunt";
         else healerUsed = true;
+      } else if (type === "bulwark") {
+        if (bulwarkUsed) type = "grunt";
+        else bulwarkUsed = true;
       }
       if (type === "rusher") rusherCount++;
       markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
@@ -3112,12 +3153,23 @@
     if (
       type === "shield" ||
       type === "rusher" ||
-      type === "ravager"
+      type === "ravager" ||
+      type === "warden" ||
+      type === "bulwark"
     ) {
       shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
-      shieldMesh.position.y = type === "shield" ? 0.95 : 0.6;
+      shieldMesh.position.y =
+        type === "shield"
+          ? 0.95
+          : type === "warden"
+          ? 1.05
+          : type === "bulwark"
+          ? 1.0
+          : 0.6;
       if (type === "rusher") shieldMesh.scale.setScalar(0.4);
       if (type === "ravager") shieldMesh.scale.setScalar(0.55);
+      if (type === "warden") shieldMesh.scale.setScalar(0.8);
+      if (type === "bulwark") shieldMesh.scale.setScalar(1.1);
       g.add(shieldMesh);
     }
     let armorRing = null;
@@ -3153,7 +3205,9 @@
       type === "shield" ||
       type === "armored" ||
       type === "elitelead" ||
-      type === "ravager"
+      type === "ravager" ||
+      type === "warden" ||
+      type === "bulwark"
     ) {
       shieldHp = Math.round(shieldHp * hpMul);
     }
@@ -3173,6 +3227,10 @@
       armorShell: armorShell,
       armorRing: armorRing,
       shieldBubble: shieldBubble,
+      shieldIdleT: 0,
+      shieldRegenT: 0.5,
+      overhealHp: 0,
+      overhealMesh: null,
       bodyShieldBroken: false,
       shieldDmgMul: type === "elitelead" ? 0.1 : 1,
       resist: t.resist ? Object.assign({}, t.resist) : null,
@@ -3319,36 +3377,53 @@
     tone("hurt");
   }
 
+  function hasDirShield(e) {
+    return (
+      e.type === "shield" ||
+      e.type === "rusher" ||
+      e.type === "ravager" ||
+      e.type === "warden" ||
+      e.type === "bulwark"
+    );
+  }
+
   function shieldBlocksBullet(e, x1, z1, x2, z2) {
-    if (
-      (e.type !== "shield" && e.type !== "rusher") ||
-      e.shieldHp <= 0
-    ) {
-      return false;
-    }
+    if (!hasDirShield(e) || e.shieldHp <= 0) return false;
     const c = shieldCenter(e);
     const side = (x1 - c.x) * c.fx + (z1 - c.z) * c.fz;
     if (side < -0.05) return false;
-    const hw = e.type === "rusher" ? 1.0 : 2.6;
-    const px = c.fz * hw;
-    const pz = -c.fx * hw;
-    return segSegIntersect(
-      x1,
-      z1,
-      x2,
-      z2,
-      c.x + px,
-      c.z + pz,
-      c.x - px,
-      c.z - pz
-    );
+    const hw =
+      e.type === "rusher"
+        ? 1.0
+        : e.type === "ravager"
+        ? 1.2
+        : e.type === "warden"
+        ? 1.5
+        : e.type === "bulwark"
+        ? 2.0
+        : 1.8;
+    const hd =
+      e.type === "shield"
+        ? 0.8
+        : e.type === "bulwark"
+        ? 0.9
+        : e.type === "warden"
+        ? 0.6
+        : 0.4;
+    const lx = c.fz;
+    const lz = -c.fx;
+    const u1 = (x1 - c.x) * c.fx + (z1 - c.z) * c.fz;
+    const v1 = (x1 - c.x) * lx + (z1 - c.z) * lz;
+    const u2 = (x2 - c.x) * c.fx + (z2 - c.z) * c.fz;
+    const v2 = (x2 - c.x) * lx + (z2 - c.z) * lz;
+    return segAabb(u1, v1, u2, v2, -hd / 2, -hw, hd / 2, hw);
   }
 
   function flameBlockedByShield(x1, z1, x2, z2, ignoreE) {
     for (let i = 0; i < enemies.length; i++) {
       const s = enemies[i];
       if (!s || s === ignoreE || s.dead) continue;
-      if (s.type !== "shield" && s.type !== "rusher") continue;
+      if (!hasDirShield(s)) continue;
       if (s.shieldHp <= 0) continue;
       if (!shieldFacesPoint(s, x1, z1)) continue;
       if (shieldBlocksBullet(s, x1, z1, x2, z2)) return true;
@@ -3396,9 +3471,36 @@
     tone("shield");
   }
 
+  function grantOverheal(e, amount) {
+    if (!e || e.dead) return;
+    e.overhealHp = Math.max(e.overhealHp || 0, amount);
+    if (!e.overhealMesh) {
+      const b = new THREE.Mesh(BUBBLE_GEO, BUBBLE_MAT);
+      b.position.y = (BODY_Y[e.type] || 0.8) * (e.sizeScale || 1);
+      b.scale.setScalar((e.r || 1) * 1.25);
+      e.mesh.add(b);
+      e.overhealMesh = b;
+    }
+    e.overhealMesh.visible = true;
+    burst(e.x, BULLET_Y, e.z, "#8fe6ff", 2, 6, 4);
+  }
+
   function damageEnemyBody(e, dmg, type) {
-    const d =
+    let d =
       dmg * (cardsActive ? cardDamageMul : 1) * damageTypeMul(e, type);
+    if (e.type === "bulwark") {
+      e.shieldIdleT = 0;
+      e.shieldRegenT = 0.5;
+    }
+    if (e.overhealHp > 0) {
+      const absorbed = Math.min(e.overhealHp, d);
+      e.overhealHp -= absorbed;
+      d -= absorbed;
+      if (e.overhealHp <= 0 && e.overhealMesh) {
+        e.overhealMesh.visible = false;
+      }
+      if (d <= 0) return -2;
+    }
     if (hasBodyShield(e) && e.shieldHp > 0) {
       let shieldMul = e.shieldDmgMul || 1;
       if (e.type === "elitelead" && e.shieldMax > 0) {
@@ -3435,6 +3537,8 @@
   function damageShield(e, dmg, type) {
     if (!e || e.shieldHp <= 0) return false;
     if (type === "laser") dmg *= 0.5;
+    e.shieldIdleT = 0;
+    e.shieldRegenT = 0.5;
     e.shieldHp = Math.max(0, e.shieldHp - dmg);
     const c = shieldCenter(e);
     burst(c.x, 1.05, c.z, "#a9e8ff", 2, 6, 4);
@@ -3622,7 +3726,7 @@
         if ((dx * ax + dz * az) / d < cosHalf) continue;
         if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
         const shield =
-          (e.type === "shield" || e.type === "rusher") &&
+          hasDirShield(e) &&
           e.shieldHp > 0 &&
           shieldFacesPoint(e, player.x, player.z);
         sendCoopEnemyHit(e, false, dmg, null, false, shield, "laser");
@@ -3649,7 +3753,7 @@
       if ((dx * ax + dz * az) / d < cosHalf) continue;
       if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
       if (
-        (e.type === "shield" || e.type === "rusher") &&
+        hasDirShield(e) &&
         e.shieldHp > 0 &&
         shieldFacesPoint(e, player.x, player.z)
       ) {
@@ -3860,7 +3964,7 @@
       if (dx * dx + dz * dz > radius * radius) continue;
       if (segWallHit(x, z, e.x, e.z, 0)) continue;
       const shield =
-        (e.type === "shield" || e.type === "rusher") &&
+        hasDirShield(e) &&
         e.shieldHp > 0 &&
         shieldFacesPoint(e, x, z);
       if (coopClient) {
@@ -4008,7 +4112,7 @@
       const body = bodyT > 0 && bodyP <= e.r;
       if (
         !pierceShield &&
-        (e.type === "shield" || e.type === "rusher") &&
+        hasDirShield(e) &&
         e.shieldHp > 0 &&
         shieldBlocksBullet(e, player.x, player.z, maxX, maxZ)
       ) {
@@ -4255,7 +4359,7 @@
       const slowDur = w.slow ? w.slowDur || 1 : 0;
       const burnDur = w.burnDur || 0;
       const shield =
-        (e.type === "shield" || e.type === "rusher") &&
+        hasDirShield(e) &&
         e.shieldHp > 0 &&
         shieldFacesPoint(e, player.x, player.z);
       if (coopClient) {
@@ -4530,6 +4634,24 @@
       }
     }
 
+    if (e.type === "bulwark" && e.shieldMax > 0) {
+      e.shieldIdleT = (e.shieldIdleT || 0) + dt;
+      if (e.shieldIdleT < 2) {
+        e.shieldRegenT = 0;
+      } else if (e.shieldHp < e.shieldMax) {
+        if ((e.shieldRegenT || 0) <= 0) {
+          e.shieldHp = Math.min(e.shieldMax, e.shieldHp + 3);
+          e.shieldRegenT = 0.5;
+          poseShield(e);
+          burst(e.x, 1, e.z, "#9fe8ff", 2, 6, 5);
+        } else {
+          e.shieldRegenT -= dt;
+        }
+      } else {
+        e.shieldRegenT = 0.5;
+      }
+    }
+
     if (
       e.type === "grunt" ||
       e.type === "runner" ||
@@ -4539,20 +4661,43 @@
       e.type === "armored" ||
       e.type === "rusher" ||
       e.type === "elitelead" ||
-      e.type === "ravager"
+      e.type === "ravager" ||
+      e.type === "bulwark"
     ) {
       const steer = navDir(e, tx, tz, targetId);
       const sx = steer ? steer.x : nx;
       const sz = steer ? steer.z : nz;
       if (e.stunT > 0) {
         e.stunT = Math.max(0, e.stunT - dt);
+        if (e.type === "ravager" && e.stunT <= 0) {
+          e.shieldHp = 2;
+          e.shieldMax = 2;
+          e.speed = 13;
+          e.shieldIdleT = 0;
+          e.shieldRegenT = 0.5;
+          poseShield(e);
+          for (let k = 0; k < enemies.length; k++) {
+            const ally = enemies[k];
+            if (ally === e || ally.dead) continue;
+            const ax = ally.x - e.x;
+            const az = ally.z - e.z;
+            if (ax * ax + az * az <= HEAL_RADIUS * HEAL_RADIUS) {
+              grantOverheal(ally, 1);
+            }
+          }
+          burst(e.x, 1, e.z, "#9fd8ff", 3, 9, 14);
+          tone("shield");
+        }
       } else {
         moveCircle(e, sx * spd * dt, sz * spd * dt, e.r);
       }
       if (e.type === "rusher" || e.type === "ravager") {
         e.faceX = nx;
         e.faceZ = nz;
-      } else if (e.type === "shield") {
+      } else if (
+        e.type === "shield" ||
+        e.type === "bulwark"
+      ) {
         const cur = Math.atan2(e.faceX || 0, e.faceZ || 1);
         const want = Math.atan2(nx, nz);
         let diff = want - cur;
@@ -4616,7 +4761,12 @@
         if (healed) tone("cool");
       }
       if (d < 10) {
-        moveCircle(e, -nx * spd * dt, -nz * spd * dt, e.r);
+        const flee = navFleeDir(e, targetId);
+        if (flee) {
+          moveCircle(e, flee.x * spd * dt, flee.z * spd * dt, e.r);
+        } else {
+          moveCircle(e, -nx * spd * dt, -nz * spd * dt, e.r);
+        }
       } else {
         let target = null;
         let bestD = Infinity;
@@ -4814,6 +4964,7 @@
       e.type === "rusher" ||
       e.type === "ravager" ||
       e.type === "warden" ||
+      e.type === "bulwark" ||
       e.type === "necromancer" ||
       e.type === "gunner"
     ) {
@@ -4823,7 +4974,9 @@
       if (
         e.type === "shield" ||
         e.type === "rusher" ||
-        e.type === "ravager"
+        e.type === "ravager" ||
+        e.type === "warden" ||
+        e.type === "bulwark"
       ) {
         poseShield(e);
       }
@@ -5143,7 +5296,7 @@
           const e = enemies[k];
           if (e.dead) continue;
           if (
-            (e.type === "shield" || e.type === "rusher") &&
+            hasDirShield(e) &&
             !b.sniper &&
             !b.rail &&
             shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
@@ -6360,7 +6513,8 @@
       type === "lead" ||
       type === "armored" ||
       type === "elitelead" ||
-      type === "ravager"
+      type === "ravager" ||
+      type === "bulwark"
     ) {
       octx.strokeStyle = "rgba(255,255,255,0.55)";
       octx.beginPath();
@@ -7558,12 +7712,23 @@
     if (
       type === "shield" ||
       type === "rusher" ||
-      type === "ravager"
+      type === "ravager" ||
+      type === "warden" ||
+      type === "bulwark"
     ) {
       shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
-      shieldMesh.position.y = type === "shield" ? 0.95 : 0.6;
+      shieldMesh.position.y =
+        type === "shield"
+          ? 0.95
+          : type === "warden"
+          ? 1.05
+          : type === "bulwark"
+          ? 1.0
+          : 0.6;
       if (type === "rusher") shieldMesh.scale.setScalar(0.4);
       if (type === "ravager") shieldMesh.scale.setScalar(0.55);
+      if (type === "warden") shieldMesh.scale.setScalar(0.8);
+      if (type === "bulwark") shieldMesh.scale.setScalar(1.1);
       g.add(shieldMesh);
     }
     let armorRing = null;
@@ -7604,7 +7769,9 @@
         type === "armored" ||
         type === "rusher" ||
         type === "elitelead" ||
-        type === "ravager"
+        type === "ravager" ||
+        type === "warden" ||
+        type === "bulwark"
           ? t.shieldHp
           : 0,
       shieldMax:
@@ -7612,7 +7779,9 @@
         type === "armored" ||
         type === "rusher" ||
         type === "elitelead" ||
-        type === "ravager"
+        type === "ravager" ||
+        type === "warden" ||
+        type === "bulwark"
           ? t.shieldHp
           : 0,
       shieldMesh: shieldMesh,
@@ -8195,7 +8364,7 @@
         const e = enemies[k];
         if (e.dead) continue;
         if (
-          (e.type === "shield" || e.type === "rusher") &&
+          hasDirShield(e) &&
           !b.sniper &&
           !b.rail &&
           shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)
