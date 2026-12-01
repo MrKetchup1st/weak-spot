@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r124";
+  const BUILD = "20261127r125";
 
   const C = {
     text: "#e8f3ff",
@@ -1088,6 +1088,8 @@
   const minions = [];
   const MINION_CAP = 4;
   const MINION_HP = 101;
+  const SKELETON_SWING_FX = 0.35;
+  const SKELETON_ATTACK_LOCK = 1.0;
   const markers = [];
   const particles = [];
 
@@ -4491,7 +4493,7 @@
       burst(e.x, BULLET_Y, e.z, "#d9c2ff", 2, 6, 3);
     }
     if (m.fx) {
-      m.fxT = SWORD_FX_DURATION;
+      m.fxT = SKELETON_SWING_FX;
       m.fx.group.visible = true;
       m.fx.group.position.set(m.x, 0.04, m.z);
       m.fx.group.rotation.y = Math.atan2(ax, az);
@@ -4523,6 +4525,7 @@
   }
 
   function updateMinions(dt, canDamage) {
+    const useNav = mode !== "coop" && mode !== "pvp";
     for (let i = minions.length - 1; i >= 0; i--) {
       const m = minions[i];
       if (m.dead) {
@@ -4530,6 +4533,8 @@
         continue;
       }
       if (m.atkCd > 0) m.atkCd = Math.max(0, m.atkCd - dt);
+      if (m.attackLock > 0) m.attackLock = Math.max(0, m.attackLock - dt);
+      const locked = !m.giant && m.attackLock > 0;
       let best = null;
       let bd = Infinity;
       for (let k = 0; k < enemies.length; k++) {
@@ -4544,7 +4549,9 @@
         }
       }
       let dest = null;
-      if (best) {
+      if (locked) {
+        // stand still for a moment after attacking (normal skeletons)
+      } else if (best) {
         const dx = best.x - m.x;
         const dz = best.z - m.z;
         const d = Math.hypot(dx, dz) || 1;
@@ -4567,6 +4574,7 @@
         } else if (m.atkCd <= 0 && canDamage) {
           skeletonSwing(m);
           m.atkCd = 0.5;
+          m.attackLock = SKELETON_ATTACK_LOCK;
         }
       } else {
         const dx = player.x - m.x;
@@ -4577,9 +4585,16 @@
         const dx = dest.x - m.x;
         const dz = dest.z - m.z;
         const d = Math.hypot(dx, dz) || 1;
-        moveCircle(m, (dx / d) * m.speed * dt, (dz / d) * m.speed * dt, m.r);
-        m.faceX = dx / d;
-        m.faceZ = dz / d;
+        let sx = dx / d;
+        let sz = dz / d;
+        const steer = useNav ? navDir(m, dest.x, dest.z) : null;
+        if (steer) {
+          sx = steer.x;
+          sz = steer.z;
+        }
+        moveCircle(m, sx * m.speed * dt, sz * m.speed * dt, m.r);
+        m.faceX = sx;
+        m.faceZ = sz;
       }
       m.x = clamp(m.x, -HALF_W + m.r, HALF_W - m.r);
       m.z = clamp(m.z, -HALF_D + m.r, HALF_D - m.r);
@@ -4588,7 +4603,7 @@
       m.mesh.rotation.y = Math.atan2(m.faceX || 0, m.faceZ || 1);
       if (m.fx && m.fxT > 0) {
         m.fxT = Math.max(0, m.fxT - dt);
-        const a = m.fxT / SWORD_FX_DURATION;
+        const a = m.fxT / SKELETON_SWING_FX;
         m.fx.group.visible = m.fxT > 0;
         m.fx.group.position.set(m.x, 0.04, m.z);
         m.fx.group.rotation.y = Math.atan2(m.faceX || 0, m.faceZ || 1);
