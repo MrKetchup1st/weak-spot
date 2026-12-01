@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r126";
+  const BUILD = "20261127r127";
 
   const C = {
     text: "#e8f3ff",
@@ -1085,9 +1085,10 @@
   const staffBeams = [];
   const minions = [];
   const MINION_CAP = 4;
-  const MINION_HP = 200;
-  const GIANT_SHIELD_HP = 60;
-  const CALCIUM_HP = 50;
+  const MINION_HP = 101;
+  const GIANT_HP = 200;
+  const GIANT_SHIELD_HP = 100;
+  const CALCIUM_HP = 5;
   const SKELETON_SWING_FX = 0.35;
   const SKELETON_ATTACK_LOCK = 1.0;
   const markers = [];
@@ -4402,7 +4403,7 @@
     const mesh = built.group;
     mesh.position.set(x, 0, z);
     scene.add(mesh);
-    const hp = calcium ? CALCIUM_HP : MINION_HP;
+    const hp = calcium ? CALCIUM_HP : giant ? GIANT_HP : MINION_HP;
     minions.push({
       x: x,
       z: z,
@@ -4412,7 +4413,7 @@
       giant: giant,
       calcium: calcium,
       speed: giant ? 5.5 : 7.5,
-      damage: WEAPONS.sword.damage * 0.3,
+      damage: WEAPONS.sword.damage * 0.5,
       range: range,
       cone: cone,
       atkCd: 0,
@@ -4465,37 +4466,50 @@
   function nearestMinionTo(x, z) {
     let best = null;
     let bd = Infinity;
+    let bestCal = null;
+    let bdCal = Infinity;
     for (let i = 0; i < minions.length; i++) {
       const m = minions[i];
       if (m.dead) continue;
       const dx = m.x - x;
       const dz = m.z - z;
       const d2 = dx * dx + dz * dz;
-      if (d2 < bd) {
+      if (m.calcium) {
+        if (d2 < bdCal) {
+          bdCal = d2;
+          bestCal = m;
+        }
+      } else if (d2 < bd) {
         bd = d2;
         best = m;
       }
     }
-    return best;
+    return bestCal || best;
   }
 
   function minionOverlap(x, z, r) {
+    let other = null;
     for (let i = 0; i < minions.length; i++) {
       const m = minions[i];
       if (m.dead) continue;
       const dx = m.x - x;
       const dz = m.z - z;
       const rr = m.r + r;
-      if (dx * dx + dz * dz < rr * rr) return m;
+      if (dx * dx + dz * dz < rr * rr) {
+        if (m.calcium) return m;
+        if (!other) other = m;
+      }
     }
-    return null;
+    return other;
   }
 
   function skeletonSwing(m) {
     const ax = m.faceX;
     const az = m.faceZ;
     const cosHalf = Math.cos(m.cone / 2);
+    let pierced = 0;
     for (let k = 0; k < enemies.length; k++) {
+      if (pierced >= 2) break;
       const e = enemies[k];
       if (e.dead) continue;
       const dx = e.x - m.x;
@@ -4506,6 +4520,7 @@
       if (segWallHit(m.x, m.z, e.x, e.z, 0.1)) continue;
       damageEnemyBody(e, m.damage, "laser");
       burst(e.x, BULLET_Y, e.z, "#d9c2ff", 2, 6, 3);
+      pierced++;
     }
     if (m.fx) {
       m.fxT = SKELETON_SWING_FX;
@@ -4589,26 +4604,56 @@
             ally = a;
           }
         }
-        if (ally) {
-          const dx = ally.x - m.x;
-          const dz = ally.z - m.z;
-          const d = Math.hypot(dx, dz) || 1;
-          m.faceX = dx / d;
-          m.faceZ = dz / d;
-          if (d > 4) {
-            dest = { x: ally.x, z: ally.z };
-          } else if (m.atkCd <= 0 && canDamage) {
-            const heal = Math.ceil(ally.maxHp * 0.5);
-            ally.hp = Math.min(ally.maxHp, ally.hp + heal);
-            m.atkCd = 2;
-            burst(ally.x, 1, ally.z, "#bfe8a8", 3, 8, 8);
-            burst(m.x, 1, m.z, "#bfe8a8", 2, 6, 5);
-            tone("cool");
+        if (ally && m.atkCd <= 0 && canDamage && Math.sqrt(ad) <= 12) {
+          const heal = Math.ceil(ally.maxHp * 0.05);
+          ally.hp = Math.min(ally.maxHp, ally.hp + heal);
+          m.atkCd = 2;
+          burst(ally.x, 1, ally.z, "#bfe8a8", 3, 8, 8);
+          burst(m.x, 1, m.z, "#bfe8a8", 2, 6, 5);
+          tone("cool");
+        }
+        let sib = null;
+        let sd = Infinity;
+        for (let k = 0; k < minions.length; k++) {
+          const a = minions[k];
+          if (a === m || a.dead || a.giant || a.calcium) continue;
+          const dx = a.x - m.x;
+          const dz = a.z - m.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < sd) {
+            sd = d2;
+            sib = a;
+          }
+        }
+        if (sib) {
+          const ds = Math.sqrt(sd) || 1;
+          if (ds > WEAPONS.sword.range) {
+            let threat = player;
+            let td = Infinity;
+            for (let k = 0; k < enemies.length; k++) {
+              const e = enemies[k];
+              if (e.dead) continue;
+              const dx = e.x - sib.x;
+              const dz = e.z - sib.z;
+              const d2 = dx * dx + dz * dz;
+              if (d2 < td) {
+                td = d2;
+                threat = e;
+              }
+            }
+            const tx = sib.x - threat.x;
+            const tz = sib.z - threat.z;
+            const tl = Math.hypot(tx, tz) || 1;
+            const off = sib.r + m.r + 0.8;
+            dest = { x: sib.x + (tx / tl) * off, z: sib.z + (tz / tl) * off };
+          } else {
+            m.faceX = (sib.x - m.x) / ds;
+            m.faceZ = (sib.z - m.z) / ds;
           }
         } else {
           const dx = player.x - m.x;
           const dz = player.z - m.z;
-          if (Math.hypot(dx, dz) > 5) dest = { x: player.x, z: player.z };
+          if (Math.hypot(dx, dz) > 6) dest = { x: player.x, z: player.z };
         }
       } else if (locked) {
         // stand still for a moment after attacking (normal skeletons)
