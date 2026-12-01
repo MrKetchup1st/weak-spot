@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r88";
+  const BUILD = "20261127r89";
 
   const C = {
     text: "#e8f3ff",
@@ -3171,7 +3171,7 @@
       if (type === "rusher") shieldMesh.scale.setScalar(0.4);
       if (type === "ravager") shieldMesh.scale.setScalar(0.55);
       if (type === "warden") shieldMesh.scale.setScalar(0.8);
-      if (type === "bulwark") shieldMesh.scale.setScalar(1.1);
+      if (type === "bulwark") shieldMesh.scale.setScalar(1.0);
       g.add(shieldMesh);
     }
     let armorRing = null;
@@ -3401,14 +3401,10 @@
         ? 1.2
         : e.type === "warden"
         ? 1.5
-        : e.type === "bulwark"
-        ? 2.0
         : 1.8;
     const hd =
-      e.type === "shield"
+      e.type === "shield" || e.type === "bulwark"
         ? 0.8
-        : e.type === "bulwark"
-        ? 0.9
         : e.type === "warden"
         ? 0.6
         : 0.4;
@@ -6502,7 +6498,7 @@
     octx.closePath();
     octx.fill();
     octx.stroke();
-    if (type === "shield") {
+    if (type === "shield" || type === "bulwark") {
       octx.fillStyle = "rgba(169,212,232,0.85)";
       octx.fillRect(-21, -11, 5, 22);
     }
@@ -7725,7 +7721,7 @@
       if (type === "rusher") shieldMesh.scale.setScalar(0.4);
       if (type === "ravager") shieldMesh.scale.setScalar(0.55);
       if (type === "warden") shieldMesh.scale.setScalar(0.8);
-      if (type === "bulwark") shieldMesh.scale.setScalar(1.1);
+      if (type === "bulwark") shieldMesh.scale.setScalar(1.0);
       g.add(shieldMesh);
     }
     let armorRing = null;
