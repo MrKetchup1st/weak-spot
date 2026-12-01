@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r114";
+  const BUILD = "20261127r115";
 
   const C = {
     text: "#e8f3ff",
@@ -2586,6 +2586,10 @@
     return { x: nx / nd, z: nz / nd };
   }
 
+  function coverQueuePriority(e) {
+    return e.type === "shield" ? 2 : 1;
+  }
+
   function coverBehindPoint(cover, e, tx, tz) {
     const dx = cover.x - tx;
     const dz = cover.z - tz;
@@ -2593,6 +2597,7 @@
     const ax = dx / d;
     const az = dz / d;
     let off = cover.r + e.r + 2.0;
+    const myPri = coverQueuePriority(e);
     for (let step = 0; step < 7; step++) {
       const x = cover.x + ax * off;
       const z = cover.z + az * off;
@@ -2600,6 +2605,7 @@
       for (let i = 0; i < enemies.length; i++) {
         const a = enemies[i];
         if (a === e || a === cover || a.dead) continue;
+        if (coverQueuePriority(a) < myPri) continue;
         const rr = e.r + a.r + 0.5;
         const ddx = a.x - x;
         const ddz = a.z - z;
@@ -5165,7 +5171,7 @@
           const toCover = Math.hypot(t.x - e.x, t.z - e.z);
           const dSelf = Math.hypot(e.x - tx, e.z - tz);
           const shielded = hasDirShield(t) && t.shieldHp > 0;
-          if (toCover < 14 && shielded && dSelf >= 5) c = t;
+          if (toCover < 14 && shielded && dSelf >= WEAPONS.sword.range) c = t;
         }
         if (!c) {
           const cand = findAnyTankCover(e);
@@ -5185,6 +5191,9 @@
           e.coverTarget = null;
           cover = c;
         }
+      }
+      if (cover && Math.hypot(e.x - tx, e.z - tz) < WEAPONS.sword.range) {
+        cover = null;
       }
       if (cover) {
         const bp = coverBehindPoint(cover, e, tx, tz);
