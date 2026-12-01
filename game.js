@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r83";
+  const BUILD = "20261127r84";
 
   const C = {
     text: "#e8f3ff",
@@ -62,7 +62,7 @@
     { type: "shield", role: "TANK", desc: "Front shield blocks bullets. Flank or pierce it." },
     { type: "lead", role: "TANK", desc: "Metal armour: immune to bullets. Weak spots still kill." },
     { type: "armored", role: "TANK", desc: "Shield tank; when broken: faster, 25% bullet resist." },
-    { type: "necromancer", role: "SUMMONER", desc: "Channels 1s, then summons 2 minions. Max 1 per wave." },
+    { type: "necromancer", role: "SUMMONER", desc: "Channels 2s, then summons 2 minions. Max 1 per wave." },
     { type: "gunner", role: "MARKSMAN", desc: "Sweeping 5-shot bursts. Its bullets stun." },
     { type: "rusher", role: "RUSHER", desc: "One-shot shield. Very fast until it pops, then slows." },
     { type: "elitelead", role: "ELITE", desc: "20 shield, 90% resist. Core is protected until broken." },
@@ -3165,7 +3165,7 @@
           : type === "warden"
           ? rand(0.8, 1.5)
           : type === "necromancer"
-          ? rand(2.0, 3.0)
+          ? rand(4.0, 6.0)
           : type === "gunner"
           ? rand(1.2, 2.2)
           : rand(1.1, 2.5),
@@ -4583,7 +4583,7 @@
         if (e.stT <= 0) {
           summonMinions(e);
           e.st = "idle";
-          e.fireT = 2;
+          e.fireT = 4;
         }
       } else {
         const want = 9 * e.sizeScale;
@@ -4598,7 +4598,7 @@
         e.fireT -= dt;
         if (e.fireT <= 0) {
           e.st = "summon";
-          e.stT = 1.0;
+          e.stT = 2.0;
           e.summonFxT = 0;
           burst(e.x, 1, e.z, "#c08bff", 3, 9, 12);
           tone("summon");
@@ -6510,7 +6510,7 @@
           octx.stroke();
         } else if (e.type === "necromancer" && e.st === "summon") {
           const c = projectTo(e.x, 0.05, e.z);
-          const prog = 1 - clamp(e.stT / 1.0, 0, 1);
+          const prog = 1 - clamp(e.stT / 2.0, 0, 1);
           const rad = 1.4 + prog * 3.4;
           const pulse = 0.5 + 0.5 * Math.sin(time * 20);
           octx.beginPath();
