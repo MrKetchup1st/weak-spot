@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r113";
+  const BUILD = "20261127r114";
 
   const C = {
     text: "#e8f3ff",
@@ -2617,6 +2617,12 @@
     };
   }
 
+  function coverShieldsPoint(cover, px, pz, ex, ez) {
+    if (!cover || cover.dead) return false;
+    if (!hasDirShield(cover) || cover.shieldHp <= 0) return false;
+    return shieldBlocksBullet(cover, px, pz, ex, ez);
+  }
+
   function navFleeDir(e, targetId) {
     const g = targetId && coopNav[targetId];
     const dist = g ? g.dist : navDist;
@@ -5153,12 +5159,31 @@
           cover = findAnyTankCover(e);
         }
       } else {
-        const c = findAnyTankCover(e);
-        if (c) {
-          const toCover = Math.hypot(c.x - e.x, c.z - e.z);
-          const dCover = Math.hypot(c.x - tx, c.z - tz);
+        let c = null;
+        if (e.coverHide && e.coverTarget && !e.coverTarget.dead) {
+          const t = e.coverTarget;
+          const toCover = Math.hypot(t.x - e.x, t.z - e.z);
           const dSelf = Math.hypot(e.x - tx, e.z - tz);
-          if (toCover < 10 && dSelf < dCover) cover = c;
+          const shielded = hasDirShield(t) && t.shieldHp > 0;
+          if (toCover < 14 && shielded && dSelf >= 5) c = t;
+        }
+        if (!c) {
+          const cand = findAnyTankCover(e);
+          if (cand) {
+            const toCover = Math.hypot(cand.x - e.x, cand.z - e.z);
+            const dCover = Math.hypot(cand.x - tx, cand.z - tz);
+            const dSelf = Math.hypot(e.x - tx, e.z - tz);
+            if (toCover < 10 && dSelf < dCover) c = cand;
+          }
+        }
+        if (c && hasDirShield(c) && c.shieldHp > 0) {
+          e.coverHide = true;
+          e.coverTarget = c;
+          cover = c;
+        } else {
+          e.coverHide = false;
+          e.coverTarget = null;
+          cover = c;
         }
       }
       if (cover) {
@@ -5184,6 +5209,15 @@
       }
       if (cover && e.type === "bulwark" && !(e.bulwarkHasteT > 0)) {
         moveSpd = spd * 0.5;
+      }
+      if (
+        cover &&
+        hasDirShield(cover) &&
+        cover.shieldHp > 0 &&
+        !coverShieldsPoint(cover, tx, tz, e.x, e.z)
+      ) {
+        const capSpd = Math.max(0.6, (cover.speed || 0) * 0.85);
+        moveSpd = Math.min(moveSpd, capSpd);
       }
       if (e.stunT > 0) {
         e.stunT = Math.max(0, e.stunT - dt);
