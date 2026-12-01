@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r107";
+  const BUILD = "20261127r108";
 
   const C = {
     text: "#e8f3ff",
@@ -69,12 +69,12 @@
     { type: "shield", role: "TANK", desc: "Front shield blocks bullets. Flank or pierce it." },
     { type: "lead", role: "TANK", desc: "Metal armour: immune to bullets. Weak spots still kill." },
     { type: "armored", role: "TANK", desc: "Shield tank; when broken: faster, 25% bullet resist." },
+    { type: "general", role: "ELITE", desc: "Elite gunner: double volleys or airstrikes. Keeps its distance." },
     { type: "bulwark", role: "ELITE", desc: "40 shield, 50% laser resist; regenerates if left alone." },
     { type: "necromancer", role: "SUPPORT", desc: "Channels 2s, then summons 2 minions. Max 1 per wave." },
     { type: "healer", role: "SUPPORT", desc: "Heals nearby damaged enemies. Flees from you. Max 1 per wave." },
     { type: "elitelead", role: "ELITE", desc: "20 shield; 50% fire/laser resist. Core protected until broken." },
     { type: "ravager", role: "ELITE", desc: "Elite rusher: 2 HP shield. Breaks into a stunned, slower form." },
-    { type: "general", role: "ELITE", desc: "Elite gunner: double volleys or airstrikes. Keeps its distance." },
   ];
 
   const HEAT_COOL = 0.5;
