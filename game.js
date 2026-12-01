@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r91";
+  const BUILD = "20261127r92";
 
   const C = {
     text: "#e8f3ff",
@@ -2414,6 +2414,87 @@
     return best;
   }
 
+  function findAnyTankCover(e) {
+    const tanks = {
+      brute: 1,
+      shield: 1,
+      lead: 1,
+      armored: 1,
+      bulwark: 1,
+    };
+    let best = null;
+    let bestD = Infinity;
+    for (let i = 0; i < enemies.length; i++) {
+      const a = enemies[i];
+      if (a === e || a.dead || !tanks[a.type]) continue;
+      const dx = a.x - e.x;
+      const dz = a.z - e.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD) {
+        bestD = d2;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  function findAliveRavager() {
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e.dead && e.type === "ravager") return e;
+    }
+    return null;
+  }
+
+  function rusherFormationMove(e, tx, tz) {
+    const rav = findAliveRavager();
+    if (!rav || rav === e) return null;
+    let rank = 0;
+    for (let i = 0; i < enemies.length; i++) {
+      const a = enemies[i];
+      if (a === e) break;
+      if (!a.dead && a.type === "rusher") rank++;
+    }
+    const side = rank % 2 === 0 ? -1 : 1;
+    const rk = Math.floor(rank / 2) + 1;
+    const dx = rav.x - tx;
+    const dz = rav.z - tz;
+    const d = Math.hypot(dx, dz) || 1;
+    const ax = dx / d;
+    const az = dz / d;
+    const px = -az;
+    const pz = ax;
+    const targetX = rav.x + ax * (1.6 + rk * 2.0) + px * side * (rk * 1.8);
+    const targetZ = rav.z + az * (1.6 + rk * 2.0) + pz * side * (rk * 1.8);
+    const mx = targetX - e.x;
+    const mz = targetZ - e.z;
+    const md = Math.hypot(mx, mz);
+    if (md < 0.6) return { x: 0, z: 0 };
+    return { x: mx / md, z: mz / md };
+  }
+
+  function ravagerFormationMove(e, tx, tz) {
+    let hasRusher = false;
+    for (let i = 0; i < enemies.length; i++) {
+      const a = enemies[i];
+      if (!a.dead && a.type === "rusher") {
+        hasRusher = true;
+        break;
+      }
+    }
+    if (!hasRusher) return null;
+    const R = 20;
+    const dx = e.x - tx;
+    const dz = e.z - tz;
+    const d = Math.hypot(dx, dz) || 1;
+    const ax = dx / d;
+    const az = dz / d;
+    if (d < R - 1) return { x: ax, z: az };
+    if (d > R + 2) return { x: -ax, z: -az };
+    const dir = e.strafe || 1;
+    return { x: -az * dir, z: ax * dir };
+  }
+
   function coverBehindPoint(cover, e, tx, tz) {
     const dx = cover.x - tx;
     const dz = cover.z - tz;
@@ -4755,8 +4836,17 @@
       const steer = navDir(e, tx, tz, targetId);
       let sx = steer ? steer.x : nx;
       let sz = steer ? steer.z : nz;
+      let formation = null;
+      if (e.type === "rusher") {
+        formation = rusherFormationMove(e, tx, tz);
+      } else if (e.type === "ravager") {
+        formation = ravagerFormationMove(e, tx, tz);
+      }
       let cover = null;
-      if (e.type === "shield") {
+      if (formation) {
+        sx = formation.x;
+        sz = formation.z;
+      } else if (e.type === "shield") {
         const b = findFriendlyCover(e, "bulwark");
         if (b && b.shieldHp > b.shieldMax * 0.25) cover = b;
       } else if (e.type === "bulwark") {
@@ -4764,9 +4854,7 @@
           cover = findFriendlyCover(e, "shield");
         }
       } else {
-        const b = findFriendlyCover(e, "bulwark");
-        const sh = findFriendlyCover(e, "shield");
-        const c = b || sh;
+        const c = findAnyTankCover(e);
         if (c) {
           const toCover = Math.hypot(c.x - e.x, c.z - e.z);
           const dCover = Math.hypot(c.x - tx, c.z - tz);
