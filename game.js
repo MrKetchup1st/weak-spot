@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r115";
+  const BUILD = "20261127r116";
 
   const C = {
     text: "#e8f3ff",
@@ -43,11 +43,11 @@
     necromancer: { r: 1.25, speed: 1.8, weakR: 0.44, orbit: 2.0, orbitSpd: 0.6, color: "#9a5cf0", score: 400, spin: 0, hp: 10, barY: 2.6 },
     gunner: { r: 1.0, speed: 2.9, weakR: 0.36, orbit: 1.5, orbitSpd: 1.3, color: "#c95d4c", score: 280, spin: 0, hp: 8, barY: 2.1 },
     rusher: { r: 0.9, speed: 10, weakR: 0.34, orbit: 1.4, orbitSpd: 3.0, color: "#ffd23c", score: 240, spin: 1.5, hp: 4, barY: 1.9, shieldHp: 0.1 },
-    elitelead: { r: 1.35, speed: 2, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#d8e4ee", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20, resist: { fire: 0.5, laser: 0.5 } },
-    ravager: { r: 1.0, speed: 13, weakR: 0.36, orbit: 1.5, orbitSpd: 2.6, color: "#ff8a3a", score: 420, spin: 0, hp: 8, barY: 2.0, shieldHp: 2 },
+    elitelead: { r: 1.35, speed: 2, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#a7b4bf", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20 },
+    ravager: { r: 1.0, speed: 13, weakR: 0.36, orbit: 1.5, orbitSpd: 2.6, color: "#ffd23c", score: 420, spin: 0, hp: 8, barY: 2.0, shieldHp: 2 },
     healer: { r: 1.15, speed: 4, weakR: 0.4, orbit: 1.7, orbitSpd: 1.2, color: "#6ee7a0", score: 300, spin: 0, hp: 10, barY: 2.2 },
-    bulwark: { r: 1.6, speed: 2.0, weakR: 0.5, orbit: 2.3, orbitSpd: 0.6, color: "#7a8a9a", score: 550, spin: 0.2, hp: 20, barY: 2.9, shieldHp: 40 },
-    general: { r: 1.1, speed: 4, weakR: 0.38, orbit: 1.55, orbitSpd: 1.4, color: "#c24fd9", score: 600, spin: 0, hp: 5, barY: 2.4 },
+    bulwark: { r: 1.6, speed: 2.0, weakR: 0.5, orbit: 2.3, orbitSpd: 0.6, color: "#6f8fa8", score: 550, spin: 0.2, hp: 20, barY: 2.9, shieldHp: 40 },
+    general: { r: 1.1, speed: 4, weakR: 0.38, orbit: 1.55, orbitSpd: 1.4, color: "#c95d4c", score: 600, spin: 0, hp: 5, barY: 2.4 },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -73,7 +73,7 @@
     { type: "bulwark", role: "ELITE", desc: "40 shield, 50% laser resist; regenerates if left alone." },
     { type: "necromancer", role: "SUPPORT", desc: "Channels 2s, then summons 2 minions. Max 1 per wave." },
     { type: "healer", role: "SUPPORT", desc: "Heals nearby damaged enemies. Flees from you. Max 1 per wave." },
-    { type: "elitelead", role: "ELITE", desc: "20 shield; 50% fire/laser resist. Core protected until broken." },
+    { type: "elitelead", role: "ELITE", desc: "20 shield; resist scales with shield HP. Core protected until broken." },
     { type: "ravager", role: "ELITE", desc: "Elite rusher: 2 HP shield. Breaks into a stunned, slower form." },
   ];
 
@@ -666,11 +666,11 @@
     necromancer: new THREE.MeshLambertMaterial({ color: 0x9a5cf0, emissive: 0x1b0b33 }),
     gunner: new THREE.MeshLambertMaterial({ color: 0xc95d4c, emissive: 0x2a0d09 }),
     rusher: new THREE.MeshLambertMaterial({ color: 0xffd23c, emissive: 0x3a2a00 }),
-    elitelead: new THREE.MeshLambertMaterial({ color: 0xd8e4ee, emissive: 0x2a3340 }),
-    ravager: new THREE.MeshLambertMaterial({ color: 0xff8a3a, emissive: 0x3a1400 }),
+    elitelead: new THREE.MeshLambertMaterial({ color: 0xa7b4bf, emissive: 0x1a232b }),
+    ravager: new THREE.MeshLambertMaterial({ color: 0xffd23c, emissive: 0x3a2a00 }),
     healer: new THREE.MeshLambertMaterial({ color: 0x6ee7a0, emissive: 0x0c2a18 }),
-    bulwark: new THREE.MeshLambertMaterial({ color: 0x7a8a9a, emissive: 0x141c24 }),
-    general: new THREE.MeshLambertMaterial({ color: 0xc24fd9, emissive: 0x2a0d33 }),
+    bulwark: new THREE.MeshLambertMaterial({ color: 0x6f8fa8 }),
+    general: new THREE.MeshLambertMaterial({ color: 0xc95d4c, emissive: 0x2a0d09 }),
   };
   const ELITE_LEAD_BROKEN_MAT = new THREE.MeshLambertMaterial({
     color: 0x8a4b33,
@@ -684,6 +684,35 @@
     color: 0xa9d4e8,
     emissive: 0x16384a,
   });
+  const BULWARK_SHIELD_MAT = new THREE.MeshLambertMaterial({
+    color: 0xffffff,
+    emissive: 0x3a4048,
+  });
+  const RAVAGER_SHIELD_GEO = (function () {
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 1.3);
+    shape.lineTo(-1.2, -1.0);
+    shape.lineTo(1.2, -1.0);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.25,
+      bevelEnabled: false,
+    });
+    geo.center();
+    return geo;
+  })();
+  const GENERAL_BADGE_GEO = new THREE.BoxGeometry(0.24, 0.18, 0.06);
+  const GENERAL_BADGE_MAT = new THREE.MeshLambertMaterial({
+    color: 0xffd95e,
+    emissive: 0x3a2a00,
+  });
+  const WALKIE_GEO = new THREE.BoxGeometry(0.16, 0.34, 0.12);
+  const WALKIE_MAT = new THREE.MeshLambertMaterial({
+    color: 0x2a2f36,
+    emissive: 0x0a0d10,
+  });
+  const WALKIE_ANT_GEO = new THREE.CylinderGeometry(0.02, 0.02, 0.32, 6);
+  const WALKIE_ANT_MAT = new THREE.MeshLambertMaterial({ color: 0x11151a });
   const ARMOR_RING_GEO = new THREE.RingGeometry(0.95, 1.15, 24);
   const ARMOR_RING_MAT = new THREE.MeshBasicMaterial({
     color: 0xdfe9f2,
@@ -3469,7 +3498,10 @@
       type === "warden" ||
       type === "bulwark"
     ) {
-      shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
+      shieldMesh = new THREE.Mesh(
+        type === "ravager" ? RAVAGER_SHIELD_GEO : SHIELD_GEO,
+        type === "bulwark" ? BULWARK_SHIELD_MAT : SHIELD_MAT
+      );
       shieldMesh.position.y =
         type === "shield"
           ? 0.95
@@ -3479,10 +3511,23 @@
           ? 1.0
           : 0.6;
       if (type === "rusher") shieldMesh.scale.setScalar(0.4);
-      if (type === "ravager") shieldMesh.scale.setScalar(0.55);
+      if (type === "ravager") shieldMesh.scale.setScalar(0.8);
       if (type === "warden") shieldMesh.scale.setScalar(1.0);
       if (type === "bulwark") shieldMesh.scale.setScalar(1.3);
       g.add(shieldMesh);
+    }
+    if (type === "general") {
+      const badge = new THREE.Mesh(GENERAL_BADGE_GEO, GENERAL_BADGE_MAT);
+      badge.position.set(0.28, 0.25, 0.57);
+      body.add(badge);
+      const walkie = new THREE.Group();
+      walkie.add(new THREE.Mesh(WALKIE_GEO, WALKIE_MAT));
+      const ant = new THREE.Mesh(WALKIE_ANT_GEO, WALKIE_ANT_MAT);
+      ant.position.set(0.05, 0.3, 0);
+      walkie.add(ant);
+      walkie.position.set(-0.4, 0.15, 0.5);
+      walkie.rotation.z = 0.15;
+      body.add(walkie);
     }
     let armorRing = null;
     if (type === "lead" || type === "armored" || type === "elitelead") {
@@ -3765,6 +3810,19 @@
 
   function damageTypeMul(e, type) {
     if (cardsActive && cardIgnoreResist) return 1;
+    if (e.type === "elitelead") {
+      if (!(e.shieldHp > 0) || !(e.shieldMax > 0)) return 1;
+      const p = clamp(e.shieldHp / e.shieldMax, 0, 1);
+      if (type === "bullet") {
+        const red = clamp(Math.max(0.2, p - 0.1), 0, 1);
+        return 1 - red;
+      }
+      if (type === "laser" || type === "fire") {
+        const red = clamp(Math.max(0.1, p * 0.5), 0, 1);
+        return 1 - red;
+      }
+      return 1;
+    }
     const res = e.resist || (TYPES[e.type] && TYPES[e.type].resist);
     if (!res || !type) return 1;
     const m = res[type];
@@ -7305,6 +7363,8 @@
       let resist = "";
       if (item.type === "shield") {
         resist = "SHIELD: LASER -50%";
+      } else if (item.type === "elitelead") {
+        resist = "RESIST SCALES WITH SHIELD";
       } else if (t.resist) {
         const parts = [];
         if (t.resist.bullet !== undefined) {
@@ -8454,7 +8514,10 @@
       type === "warden" ||
       type === "bulwark"
     ) {
-      shieldMesh = new THREE.Mesh(SHIELD_GEO, SHIELD_MAT);
+      shieldMesh = new THREE.Mesh(
+        type === "ravager" ? RAVAGER_SHIELD_GEO : SHIELD_GEO,
+        type === "bulwark" ? BULWARK_SHIELD_MAT : SHIELD_MAT
+      );
       shieldMesh.position.y =
         type === "shield"
           ? 0.95
@@ -8464,10 +8527,23 @@
           ? 1.0
           : 0.6;
       if (type === "rusher") shieldMesh.scale.setScalar(0.4);
-      if (type === "ravager") shieldMesh.scale.setScalar(0.55);
+      if (type === "ravager") shieldMesh.scale.setScalar(0.8);
       if (type === "warden") shieldMesh.scale.setScalar(1.0);
       if (type === "bulwark") shieldMesh.scale.setScalar(1.3);
       g.add(shieldMesh);
+    }
+    if (type === "general") {
+      const badge = new THREE.Mesh(GENERAL_BADGE_GEO, GENERAL_BADGE_MAT);
+      badge.position.set(0.28, 0.25, 0.57);
+      body.add(badge);
+      const walkie = new THREE.Group();
+      walkie.add(new THREE.Mesh(WALKIE_GEO, WALKIE_MAT));
+      const ant = new THREE.Mesh(WALKIE_ANT_GEO, WALKIE_ANT_MAT);
+      ant.position.set(0.05, 0.3, 0);
+      walkie.add(ant);
+      walkie.position.set(-0.4, 0.15, 0.5);
+      walkie.rotation.z = 0.15;
+      body.add(walkie);
     }
     let armorRing = null;
     if (type === "lead" || type === "armored" || type === "elitelead") {
