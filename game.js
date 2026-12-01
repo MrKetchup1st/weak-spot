@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r87";
+  const BUILD = "20261127r88";
 
   const C = {
     text: "#e8f3ff",
@@ -43,7 +43,7 @@
     necromancer: { r: 1.25, speed: 1.8, weakR: 0.44, orbit: 2.0, orbitSpd: 0.6, color: "#9a5cf0", score: 400, spin: 0, hp: 10, barY: 2.6 },
     gunner: { r: 1.0, speed: 2.9, weakR: 0.36, orbit: 1.5, orbitSpd: 1.3, color: "#c95d4c", score: 280, spin: 0, hp: 8, barY: 2.1 },
     rusher: { r: 0.9, speed: 10, weakR: 0.34, orbit: 1.4, orbitSpd: 3.0, color: "#ffd23c", score: 240, spin: 1.5, hp: 4, barY: 1.9, shieldHp: 0.1 },
-    elitelead: { r: 1.35, speed: 1, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#d8e4ee", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20 },
+    elitelead: { r: 1.35, speed: 2, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#d8e4ee", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20, resist: { fire: 0.5, laser: 0.5 } },
     ravager: { r: 1.0, speed: 13, weakR: 0.36, orbit: 1.5, orbitSpd: 2.6, color: "#ff8a3a", score: 420, spin: 0, hp: 8, barY: 2.0, shieldHp: 2 },
     healer: { r: 1.15, speed: 4, weakR: 0.4, orbit: 1.7, orbitSpd: 1.2, color: "#6ee7a0", score: 300, spin: 0, hp: 10, barY: 2.2 },
     bulwark: { r: 1.6, speed: 2.0, weakR: 0.5, orbit: 2.3, orbitSpd: 0.6, color: "#7a8a9a", score: 550, spin: 0.2, hp: 20, barY: 2.9, shieldHp: 40 },
@@ -68,7 +68,7 @@
     { type: "necromancer", role: "SUMMONER", desc: "Channels 2s, then summons 2 minions. Max 1 per wave." },
     { type: "gunner", role: "MARKSMAN", desc: "Sweeping 5-shot bursts. Its bullets stun." },
     { type: "rusher", role: "RUSHER", desc: "One-shot shield. Very fast until it pops, then slows." },
-    { type: "elitelead", role: "ELITE", desc: "20 shield, 90% resist. Core is protected until broken." },
+    { type: "elitelead", role: "ELITE", desc: "20 shield; 50% fire/laser resist. Core protected until broken." },
     { type: "ravager", role: "ELITE", desc: "Elite rusher: 2 HP shield. Breaks into a stunned, slower form." },
     { type: "healer", role: "SUPPORT", desc: "Heals nearby damaged enemies. Flees from you. Max 1 per wave." },
     { type: "bulwark", role: "TANK", desc: "40 shield, 50% laser resist; regenerates if left alone." },
@@ -3001,7 +3001,6 @@
     if (w >= 6) pool.push("gunner");
     if (w >= 9) pool.push("gunner");
     if (w >= 5) pool.push("rusher");
-    if (w >= 8) pool.push("elitelead");
     if (w >= 6) pool.push("healer");
     if (w >= 8) pool.push("bulwark");
     return pool[(Math.random() * pool.length) | 0];
@@ -3062,7 +3061,6 @@
     let necroUsed = false;
     let gunnerCount = 0;
     let rusherCount = 0;
-    let eliteUsed = false;
     let healerUsed = false;
     let bulwarkUsed = false;
     for (let i = 0; i < n; i++) {
@@ -3075,9 +3073,6 @@
       } else if (type === "gunner") {
         if (gunnerCount >= 3) type = "grunt";
         else gunnerCount++;
-      } else if (type === "elitelead") {
-        if (eliteUsed) type = "grunt";
-        else eliteUsed = true;
       } else if (type === "healer") {
         if (healerUsed) type = "grunt";
         else healerUsed = true;
@@ -3096,6 +3091,13 @@
         const idx = markers.indexOf(rusherMarkers[k]);
         if (idx >= 0) markers.splice(idx, 1);
       }
+    }
+
+    const leadMarkers = markers.filter((m) => m.type === "lead");
+    if (leadMarkers.length >= 3) {
+      leadMarkers[0].type = "elitelead";
+      const idx = markers.indexOf(leadMarkers[1]);
+      if (idx >= 0) markers.splice(idx, 1);
     }
 
     banner = {
@@ -3232,7 +3234,7 @@
       overhealHp: 0,
       overhealMesh: null,
       bodyShieldBroken: false,
-      shieldDmgMul: type === "elitelead" ? 0.1 : 1,
+      shieldDmgMul: 1,
       resist: t.resist ? Object.assign({}, t.resist) : null,
       barY: barY,
       sniperHits: 0,
@@ -3461,7 +3463,6 @@
       burst(e.x, 1, e.z, "#dfe9f2", 2, 7, 8);
     } else if (e.type === "elitelead") {
       e.speed = 4;
-      e.resist = { bullet: 0.5 };
       e.body.material = ELITE_LEAD_BROKEN_MAT;
       if (e.weakMesh) e.weakMesh.material = weakMat;
       if (e.armorRing) e.armorRing.visible = false;
@@ -3503,10 +3504,6 @@
     }
     if (hasBodyShield(e) && e.shieldHp > 0) {
       let shieldMul = e.shieldDmgMul || 1;
-      if (e.type === "elitelead" && e.shieldMax > 0) {
-        const frac = clamp(e.shieldHp / e.shieldMax, 0, 1);
-        shieldMul = 0.1 + 0.9 * (1 - frac);
-      }
       if (cardsActive && cardIgnoreResist) shieldMul = 1;
       e.shieldHp = Math.max(0, e.shieldHp - d * shieldMul);
       if (e.shieldHp <= 0) breakBodyShield(e);
