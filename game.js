@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r94";
+  const BUILD = "20261127r95";
 
   const C = {
     text: "#e8f3ff",
@@ -83,7 +83,7 @@
   const RAMPAGE_HEAT_GAIN = 0.25;
   const RAMPAGE_HEAT_DRAIN = 2;
   const BURN_DAMAGE = 0.1;
-  const BURN_TICK = 0.1;
+  const BURN_TICK = 0.15;
 
   const WEAPONS = {
     rifle: {
@@ -200,7 +200,7 @@
       flame: true,
       range: 12.15,
       cone: Math.PI / 6,
-      burnDur: 3.0,
+      burnDur: 2.0,
     },
   };
 
@@ -2652,7 +2652,7 @@
         heat: base.heat * 1.25,
         slow: 0.85,
         slowDur: 1.2,
-        burnDur: 6.0,
+        burnDur: 5.0,
       });
     }
     return base;
