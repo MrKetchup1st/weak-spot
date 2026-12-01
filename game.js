@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r93";
+  const BUILD = "20261127r94";
 
   const C = {
     text: "#e8f3ff",
@@ -2499,7 +2499,7 @@
     const dx = cover.x - tx;
     const dz = cover.z - tz;
     const d = Math.hypot(dx, dz) || 1;
-    const off = cover.r + e.r + 1.0;
+    const off = cover.r + e.r + 2.0;
     return {
       x: cover.x + (dx / d) * off,
       z: cover.z + (dz / d) * off,
@@ -3347,7 +3347,7 @@
       if (type === "rusher") shieldMesh.scale.setScalar(0.4);
       if (type === "ravager") shieldMesh.scale.setScalar(0.55);
       if (type === "warden") shieldMesh.scale.setScalar(0.8);
-      if (type === "bulwark") shieldMesh.scale.setScalar(1.0);
+      if (type === "bulwark") shieldMesh.scale.setScalar(1.3);
       g.add(shieldMesh);
     }
     let armorRing = null;
@@ -3407,6 +3407,8 @@
       shieldBubble: shieldBubble,
       shieldIdleT: 0,
       shieldRegenT: 0.5,
+      bulwarkHasteT: 0,
+      bulwarkHiding: false,
       overhealHp: 0,
       overhealMesh: null,
       bodyShieldBroken: false,
@@ -3565,6 +3567,16 @@
     );
   }
 
+  function findCoverShieldHit(b) {
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead || !hasDirShield(e) || e.shieldHp <= 0) continue;
+      if (!shieldFacesPoint(e, b.px, b.pz)) continue;
+      if (shieldBlocksBullet(e, b.px, b.pz, b.x, b.z)) return e;
+    }
+    return null;
+  }
+
   function shieldBlocksBullet(e, x1, z1, x2, z2) {
     if (!hasDirShield(e) || e.shieldHp <= 0) return false;
     const c = shieldCenter(e);
@@ -3577,10 +3589,14 @@
         ? 1.2
         : e.type === "warden"
         ? 1.5
+        : e.type === "bulwark"
+        ? 2.3
         : 1.8;
     const hd =
-      e.type === "shield" || e.type === "bulwark"
+      e.type === "shield"
         ? 0.8
+        : e.type === "bulwark"
+        ? 0.9
         : e.type === "warden"
         ? 0.6
         : 0.4;
@@ -3720,6 +3736,10 @@
         e.speed = 10;
         e.stunT = 1.0;
         burst(e.x, 1, e.z, "#ffb27a", 3, 9, 14);
+      } else if (e.type === "bulwark") {
+        e.speed = 6;
+        e.bulwarkHasteT = 2;
+        burst(e.x, 1, e.z, "#9fe8ff", 3, 9, 14);
       }
       poseShield(e);
       burst(c.x, 1.05, c.z, "#8fe6ff", 3, 9, 9);
@@ -4132,6 +4152,7 @@
       const dz = e.z - z;
       if (dx * dx + dz * dz > radius * radius) continue;
       if (segWallHit(x, z, e.x, e.z, 0)) continue;
+      if (flameBlockedByShield(x, z, e.x, e.z, e)) continue;
       const shield =
         hasDirShield(e) &&
         e.shieldHp > 0 &&
@@ -4267,6 +4288,9 @@
       const e = enemies[i];
       if (e.dead) continue;
       if (segWallHit(player.x, player.z, e.x, e.z, 0.05)) continue;
+      if (flameBlockedByShield(player.x, player.z, e.x, e.z, e)) {
+        continue;
+      }
       const dx = e.x - player.x;
       const dz = e.z - player.z;
       const bodyT = dx * ax + dz * az;
@@ -4427,6 +4451,7 @@
     for (let i = enemies.length - 1; i >= 0; i--) {
       const e = enemies[i];
       if (e.dead) continue;
+      if (flameBlockedByShield(x1, z1, e.x, e.z, e)) continue;
       const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
       const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
       const wr = e.weakR + 0.08;
@@ -4804,6 +4829,10 @@
     }
 
     if (e.type === "bulwark" && e.shieldMax > 0) {
+      if (e.bulwarkHasteT > 0) {
+        e.bulwarkHasteT = Math.max(0, e.bulwarkHasteT - dt);
+        if (e.bulwarkHasteT <= 0) e.speed = 4;
+      }
       e.shieldIdleT = (e.shieldIdleT || 0) + dt;
       if (e.shieldIdleT < 2) {
         e.shieldRegenT = 0;
@@ -4850,7 +4879,13 @@
         const b = findFriendlyCover(e, "bulwark");
         if (b && b.shieldHp > b.shieldMax * 0.25) cover = b;
       } else if (e.type === "bulwark") {
-        if (e.shieldHp <= e.shieldMax * 0.25) {
+        if (!e.bulwarkHiding && e.shieldHp <= e.shieldMax * 0.25) {
+          e.bulwarkHiding = true;
+        }
+        if (e.bulwarkHiding && e.shieldHp >= e.shieldMax * 0.75) {
+          e.bulwarkHiding = false;
+        }
+        if (e.bulwarkHiding) {
           cover = findAnyTankCover(e);
         }
       } else {
@@ -4864,16 +4899,20 @@
       }
       if (cover) {
         const bp = coverBehindPoint(cover, e, tx, tz);
-        const cx = bp.x - e.x;
-        const cz = bp.z - e.z;
-        const cd = Math.hypot(cx, cz);
-        if (cd > 1.2) {
-          sx = cx / cd;
-          sz = cz / cd;
+        if (!circleWallHit(bp.x, bp.z, e.r)) {
+          const cx = bp.x - e.x;
+          const cz = bp.z - e.z;
+          const cd = Math.hypot(cx, cz);
+          if (cd > 1.2) {
+            sx = cx / cd;
+            sz = cz / cd;
+          }
         }
       }
       let moveSpd = spd;
-      if (cover && e.type === "bulwark") moveSpd = spd * 0.5;
+      if (cover && e.type === "bulwark" && !(e.bulwarkHasteT > 0)) {
+        moveSpd = spd * 0.5;
+      }
       if (e.stunT > 0) {
         e.stunT = Math.max(0, e.stunT - dt);
         if (e.type === "ravager" && e.stunT <= 0) {
@@ -5459,6 +5498,15 @@
           b.dead = true;
           wallHit(b);
           continue;
+        }
+
+        if (!b.sniper && !b.rail) {
+          const cover = findCoverShieldHit(b);
+          if (cover) {
+            b.dead = true;
+            damageShield(cover, b.damage, "bullet");
+            continue;
+          }
         }
 
         if (b.rail) {
@@ -7956,7 +8004,7 @@
       if (type === "rusher") shieldMesh.scale.setScalar(0.4);
       if (type === "ravager") shieldMesh.scale.setScalar(0.55);
       if (type === "warden") shieldMesh.scale.setScalar(0.8);
-      if (type === "bulwark") shieldMesh.scale.setScalar(1.0);
+      if (type === "bulwark") shieldMesh.scale.setScalar(1.3);
       g.add(shieldMesh);
     }
     let armorRing = null;
@@ -8211,6 +8259,23 @@
     for (let i = 0; i < pbullets.length; i++) {
       const b = pbullets[i];
       if (b.dead) continue;
+      if (!b.sniper && !b.rail) {
+        const cover = findCoverShieldHit(b);
+        if (cover) {
+          sendCoopEnemyHit(
+            cover,
+            false,
+            b.damage,
+            b,
+            false,
+            true,
+            "bullet"
+          );
+          burst(b.x, BULLET_Y, b.z, "#a9e8ff", 2, 6, 4);
+          b.dead = true;
+          continue;
+        }
+      }
       let hit = false;
       for (let k = 0; k < enemies.length; k++) {
         const e = enemies[k];
@@ -8277,6 +8342,7 @@
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.dead) continue;
+      if (flameBlockedByShield(x1, z1, e.x, e.z, e)) continue;
       const wx = e.x + Math.cos(e.weakAngle) * e.orbit;
       const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
       const wr = e.weakR + 0.08;
@@ -8548,6 +8614,15 @@
         b.dead = true;
         wallHit(b);
         continue;
+      }
+
+      if (!b.sniper && !b.rail) {
+        const cover = findCoverShieldHit(b);
+        if (cover) {
+          b.dead = true;
+          damageShield(cover, b.damage, "bullet");
+          continue;
+        }
       }
 
       if (b.rail) {
