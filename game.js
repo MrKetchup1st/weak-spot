@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r120";
+  const BUILD = "20261127r121";
 
   const C = {
     text: "#e8f3ff",
@@ -1672,96 +1672,6 @@
         mouseDown = false;
       }
       return;
-    }
-
-    if (state === "garage") {
-      if (e.code === "Digit1") {
-        selectedWeapon = "rifle";
-        ensureGarageVisible(0);
-        tone("cool");
-      } else if (e.code === "Digit2") {
-        selectedWeapon = "shotgun";
-        ensureGarageVisible(1);
-        tone("cool");
-      } else if (e.code === "Digit3") {
-        selectedWeapon = "sniper";
-        ensureGarageVisible(2);
-        tone("cool");
-      } else if (e.code === "Digit4") {
-        selectedWeapon = "railgun";
-        ensureGarageVisible(3);
-        tone("cool");
-      } else if (e.code === "Digit5") {
-        selectedWeapon = "sword";
-        ensureGarageVisible(4);
-        tone("cool");
-      } else if (e.code === "Digit6") {
-        selectedWeapon = "laser";
-        ensureGarageVisible(5);
-        tone("cool");
-      } else if (e.code === "Digit7") {
-        selectedWeapon = "grenade";
-        ensureGarageVisible(6);
-        tone("cool");
-      } else if (e.code === "Digit8") {
-        selectedWeapon = "flame";
-        ensureGarageVisible(7);
-        tone("cool");
-      } else if (e.code === "Digit9") {
-        selectedWeapon = "staff";
-        ensureGarageVisible(8);
-        tone("cool");
-      } else if (e.code === "Digit0") {
-        selectedWeapon = "tome";
-        ensureGarageVisible(9);
-        tone("cool");
-      }
-    } else if (state === "abilities") {
-      if (e.code === "Digit1") {
-        selectedAbility = "none";
-        ensureAbilityVisible(0);
-        tone("cool");
-      } else if (e.code === "Digit2") {
-        selectedAbility = "turret";
-        ensureAbilityVisible(1);
-        tone("cool");
-      } else if (e.code === "Digit3") {
-        selectedAbility = "grenadeturret";
-        ensureAbilityVisible(2);
-        tone("cool");
-      } else if (e.code === "Digit4") {
-        selectedAbility = "cooldown";
-        ensureAbilityVisible(3);
-        tone("cool");
-      } else if (e.code === "Digit5") {
-        selectedAbility = "dash";
-        ensureAbilityVisible(4);
-        tone("cool");
-      } else if (e.code === "Digit6") {
-        selectedAbility = "rampage";
-        ensureAbilityVisible(5);
-        tone("cool");
-      } else if (e.code === "Digit7") {
-        selectedAbility = "mods";
-        ensureAbilityVisible(6);
-        tone("cool");
-      } else if (e.code === "Digit8") {
-        selectedAbility = "magazine";
-        ensureAbilityVisible(7);
-        tone("cool");
-      } else if (e.code === "Digit9") {
-        selectedAbility = "shockwave";
-        ensureAbilityVisible(8);
-        tone("cool");
-      } else if (e.code === "Digit0") {
-        selectedAbility = "secondwind";
-        ensureAbilityVisible(9);
-        tone("cool");
-      } else if (e.code === "Minus") {
-        selectedAbility = "airstrike";
-        ensureAbilityVisible(10);
-        tone("cool");
-      }
     }
 
     if (state === "playing" && cardChoice) {
@@ -7412,13 +7322,7 @@
 
       octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
       octx.font = "10px " + FONT;
-      octx.fillText(
-        sel
-          ? "EQUIPPED"
-          : "PRESS " + (i === 9 ? "0" : i === 10 ? "-" : i + 1),
-        x + 104,
-        y + 80
-      );
+      octx.fillText(sel ? "EQUIPPED" : "SELECT", x + 104, y + 80);
 
       octx.textAlign = "right";
       octx.font = "10px " + FONT;
@@ -7450,7 +7354,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  ·  1-8 SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  CLICK TO SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -7646,13 +7550,7 @@
 
       octx.fillStyle = sel ? "#6fd0ff" : "#4a5a6e";
       octx.font = "10px " + FONT;
-      octx.fillText(
-        sel
-          ? "EQUIPPED"
-          : "PRESS " + (i === 9 ? "0" : i === 10 ? "-" : i + 1),
-        x + 104,
-        y + 80
-      );
+      octx.fillText(sel ? "EQUIPPED" : "SELECT", x + 104, y + 80);
 
       octx.textAlign = "right";
       octx.font = "10px " + FONT;
@@ -7699,7 +7597,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  ·  1-0, - SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  CLICK TO SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
