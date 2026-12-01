@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r117";
+  const BUILD = "20261127r118";
 
   const C = {
     text: "#e8f3ff",
@@ -2503,7 +2503,7 @@
     let bestD = Infinity;
     for (let i = 0; i < enemies.length; i++) {
       const a = enemies[i];
-      if (a === e || a.dead || !tanks[a.type]) continue;
+      if (a === e || a.dead || !tanks[a.type] || a.type === e.type) continue;
       const dx = a.x - e.x;
       const dz = a.z - e.z;
       const d2 = dx * dx + dz * dz;
@@ -3409,32 +3409,26 @@
       markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
     }
 
-    const rusherMarkers = markers.filter((m) => m.type === "rusher");
-    if (rusherMarkers.length >= 3 && Math.random() < 0.25) {
-      rusherMarkers[0].type = "ravager";
-      const idx = markers.indexOf(rusherMarkers[1]);
-      if (idx >= 0) markers.splice(idx, 1);
+    const elitePairs = [
+      { base: "rusher", elite: "ravager" },
+      { base: "lead", elite: "elitelead" },
+      { base: "shield", elite: "bulwark" },
+      { base: "gunner", elite: "general" },
+    ];
+    for (let i = elitePairs.length - 1; i > 0; i--) {
+      const j = (Math.random() * (i + 1)) | 0;
+      const tmp = elitePairs[i];
+      elitePairs[i] = elitePairs[j];
+      elitePairs[j] = tmp;
     }
-
-    const leadMarkers = markers.filter((m) => m.type === "lead");
-    if (leadMarkers.length >= 3 && Math.random() < 0.25) {
-      leadMarkers[0].type = "elitelead";
-      const idx = markers.indexOf(leadMarkers[1]);
-      if (idx >= 0) markers.splice(idx, 1);
-    }
-
-    const shieldMarkers = markers.filter((m) => m.type === "shield");
-    if (shieldMarkers.length >= 3 && Math.random() < 0.25) {
-      shieldMarkers[0].type = "bulwark";
-      const idx = markers.indexOf(shieldMarkers[1]);
-      if (idx >= 0) markers.splice(idx, 1);
-    }
-
-    const gunnerMarkers = markers.filter((m) => m.type === "gunner");
-    if (gunnerMarkers.length >= 3 && Math.random() < 0.25) {
-      gunnerMarkers[0].type = "general";
-      const idx = markers.indexOf(gunnerMarkers[1]);
-      if (idx >= 0) markers.splice(idx, 1);
+    for (let i = 0; i < elitePairs.length; i++) {
+      const baseMarkers = markers.filter((m) => m.type === elitePairs[i].base);
+      if (baseMarkers.length >= 3 && Math.random() < 0.25) {
+        baseMarkers[0].type = elitePairs[i].elite;
+        const idx = markers.indexOf(baseMarkers[1]);
+        if (idx >= 0) markers.splice(idx, 1);
+        break;
+      }
     }
 
     banner = {
@@ -5231,7 +5225,8 @@
           const toCover = Math.hypot(t.x - e.x, t.z - e.z);
           const dSelf = Math.hypot(e.x - tx, e.z - tz);
           const shielded = hasDirShield(t) && t.shieldHp > 0;
-          if (toCover < 14 && shielded && dSelf >= WEAPONS.sword.range) c = t;
+          if (toCover < 14 && shielded && dSelf >= WEAPONS.sword.range && t.type !== e.type)
+            c = t;
         }
         if (!c) {
           const cand = findAnyTankCover(e);
