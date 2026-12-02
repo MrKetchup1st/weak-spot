@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r136";
+  const BUILD = "20261127r137";
 
   const C = {
     text: "#e8f3ff",
@@ -328,6 +328,12 @@
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame", "staff", "tome"];
   const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "airstrike"];
+  const MINION_KINDS = [
+    { kind: "normal", name: "SWORD SKELETON" },
+    { kind: "basic", name: "SKELETON" },
+    { kind: "giant", name: "GIANT SKELETON" },
+    { kind: "calcium", name: "CALCIUM THROWER" },
+  ];
 
   const CARD_DEFS = {
     firerate: { name: "QUICK HANDS", desc: "+10% fire rate", color: "#ffd23c" },
@@ -1205,6 +1211,8 @@
   let sandboxGod = false;
   let sandboxEnemyIdx = 0;
   let sandboxCardIdx = 0;
+  let sandboxUnitIdx = 0;
+  let sandboxPanelOpen = true;
 
   let best = 0;
   let totalKills = 0;
@@ -1728,6 +1736,11 @@
     if (state === "playing" && sandboxMode) {
       const list = sandboxEnemyList();
       const keyName = (e.key || "").toLowerCase();
+      if (e.code === "KeyB") {
+        sandboxPanelOpen = !sandboxPanelOpen;
+        tone("cool");
+        return;
+      }
       if (
         e.code === "BracketLeft" ||
         e.code === "KeyZ" ||
@@ -1774,6 +1787,20 @@
       if (e.code === "KeyI" || keyName === "i") {
         sandboxGod = !sandboxGod;
         tone("cool");
+        return;
+      }
+      if (e.code === "KeyN" || keyName === "n") {
+        sandboxCycleUnit(1);
+        tone("cool");
+        return;
+      }
+      if (e.code === "KeyV" || keyName === "v") {
+        sandboxCycleUnit(-1);
+        tone("cool");
+        return;
+      }
+      if (e.code === "KeyU" || keyName === "u") {
+        sandboxSummon();
         return;
       }
     }
@@ -2032,44 +2059,72 @@
       }
       if (sandboxMode) {
         const p = mouseScreen();
-        const b = sandboxButtons();
-        if (pointInRect(p.x, p.y, b.enemyPrev)) {
-          sandboxCycleEnemy(-1);
-          tone("cool");
-          return;
-        }
-        if (pointInRect(p.x, p.y, b.enemyNext)) {
-          sandboxCycleEnemy(1);
-          tone("cool");
-          return;
-        }
-        if (pointInRect(p.x, p.y, b.spawn)) {
-          sandboxSpawn();
-          return;
-        }
-        if (pointInRect(p.x, p.y, b.cardPrev)) {
-          sandboxCycleCard(-1);
-          tone("cool");
-          return;
-        }
-        if (pointInRect(p.x, p.y, b.cardNext)) {
-          sandboxCycleCard(1);
-          tone("cool");
-          return;
-        }
-        if (pointInRect(p.x, p.y, b.give)) {
-          applyCard(CARD_IDS[sandboxCardIdx % CARD_IDS.length]);
-          return;
-        }
-        if (pointInRect(p.x, p.y, b.clear)) {
-          sandboxClear();
-          tone("cool");
-          return;
-        }
-        if (pointInRect(p.x, p.y, b.god)) {
-          sandboxGod = !sandboxGod;
-          tone("cool");
-          return;
+        if (!sandboxPanelOpen) {
+          if (pointInRect(p.x, p.y, sandboxToggleRect())) {
+            sandboxPanelOpen = true;
+            tone("cool");
+            return;
+          }
+        } else {
+          const b = sandboxButtons();
+          if (pointInRect(p.x, p.y, b.close)) {
+            sandboxPanelOpen = false;
+            mouseDown = false;
+            tone("cool");
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.enemyPrev)) {
+            sandboxCycleEnemy(-1);
+            tone("cool");
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.enemyNext)) {
+            sandboxCycleEnemy(1);
+            tone("cool");
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.spawn)) {
+            sandboxSpawn();
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.cardPrev)) {
+            sandboxCycleCard(-1);
+            tone("cool");
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.cardNext)) {
+            sandboxCycleCard(1);
+            tone("cool");
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.give)) {
+            applyCard(CARD_IDS[sandboxCardIdx % CARD_IDS.length]);
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.unitPrev)) {
+            sandboxCycleUnit(-1);
+            tone("cool");
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.unitNext)) {
+            sandboxCycleUnit(1);
+            tone("cool");
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.summon)) {
+            sandboxSummon();
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.clear)) {
+            sandboxClear();
+            tone("cool");
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.god)) {
+            sandboxGod = !sandboxGod;
+            tone("cool");
+            return;
+          }
         }
       }
       mouseDown = true;
@@ -2896,6 +2951,8 @@
       sandboxGod = false;
       sandboxEnemyIdx = 0;
       sandboxCardIdx = 0;
+      sandboxUnitIdx = 0;
+      sandboxPanelOpen = true;
     }
 
     paused = false;
@@ -3226,19 +3283,52 @@
       (sandboxCardIdx + dir + CARD_IDS.length) % CARD_IDS.length;
   }
 
+  function sandboxCycleUnit(dir) {
+    sandboxUnitIdx =
+      (sandboxUnitIdx + dir + MINION_KINDS.length) % MINION_KINDS.length;
+  }
+
+  function sandboxPanelRect() {
+    return { x: W - 390, y: H - 270, w: 372, h: 236 };
+  }
+
+  function sandboxToggleRect() {
+    return { x: W - 130, y: H - 46, w: 112, h: 30 };
+  }
+
   function sandboxButtons() {
     const x = W - 390;
-    const y = H - 230;
+    const y = H - 270;
     return {
+      close: { x: x + 372 - 30, y: y + 6, w: 22, h: 18 },
       enemyPrev: { x: x + 228, y: y + 34, w: 26, h: 22 },
       enemyNext: { x: x + 258, y: y + 34, w: 26, h: 22 },
       spawn: { x: x + 290, y: y + 34, w: 68, h: 22 },
       cardPrev: { x: x + 228, y: y + 60, w: 26, h: 22 },
       cardNext: { x: x + 258, y: y + 60, w: 26, h: 22 },
       give: { x: x + 290, y: y + 60, w: 68, h: 22 },
-      clear: { x: x + 250, y: y + 86, w: 108, h: 22 },
-      god: { x: x + 250, y: y + 112, w: 108, h: 22 },
+      unitPrev: { x: x + 228, y: y + 86, w: 26, h: 22 },
+      unitNext: { x: x + 258, y: y + 86, w: 26, h: 22 },
+      summon: { x: x + 290, y: y + 86, w: 68, h: 22 },
+      clear: { x: x + 250, y: y + 112, w: 108, h: 22 },
+      god: { x: x + 250, y: y + 138, w: 108, h: 22 },
     };
+  }
+
+  function sandboxSummon() {
+    if (minions.length >= MINION_CAP) {
+      tone("hurt");
+      return;
+    }
+    const def = MINION_KINDS[sandboxUnitIdx % MINION_KINDS.length];
+    let x = clamp(aimPoint.x, -HALF_W + 2, HALF_W - 2);
+    let z = clamp(aimPoint.z, -HALF_D + 2, HALF_D - 2);
+    if (circleWallHit(x, z, 1.0)) {
+      x = clamp(player.x + 2, -HALF_W + 2, HALF_W - 2);
+      z = clamp(player.z, -HALF_D + 2, HALF_D - 2);
+    }
+    spawnSkeleton(def.kind, x, z);
+    tone("summon");
   }
 
   function sandboxSpawn() {
@@ -3327,13 +3417,19 @@
   }
 
   function drawSandbox() {
+    if (!sandboxPanelOpen) {
+      drawMiniButton(sandboxToggleRect(), "ADMIN PANEL", "#6fd0ff");
+      return;
+    }
     const enemies = sandboxEnemyList();
     const type = enemies[sandboxEnemyIdx % enemies.length];
     const cardId = CARD_IDS[sandboxCardIdx % CARD_IDS.length];
-    const x = W - 390;
-    const y = H - 230;
-    const w = 372;
-    const h = 196;
+    const unit = MINION_KINDS[sandboxUnitIdx % MINION_KINDS.length];
+    const r = sandboxPanelRect();
+    const x = r.x;
+    const y = r.y;
+    const w = r.w;
+    const h = r.h;
     const b = sandboxButtons();
     octx.fillStyle = "rgba(6,10,16,0.8)";
     octx.fillRect(x, y, w, h);
@@ -3343,17 +3439,22 @@
     octx.textAlign = "left";
     octx.fillStyle = C.text;
     octx.font = "bold 14px " + FONT;
-    octx.fillText("SANDBOX", x + 14, y + 22);
+    octx.fillText("SANDBOX ADMIN", x + 14, y + 22);
+    drawMiniButton(b.close, "X", "#ff8a8a");
     octx.fillStyle = "#9fb0c6";
     octx.font = "11px " + FONT;
     octx.fillText("ENEMY: " + type.toUpperCase(), x + 14, y + 48);
     octx.fillText("CARD: " + CARD_DEFS[cardId].name, x + 14, y + 74);
+    octx.fillText("UNIT: " + unit.name, x + 14, y + 100);
     drawMiniButton(b.enemyPrev, "<", "#6fd0ff");
     drawMiniButton(b.enemyNext, ">", "#6fd0ff");
     drawMiniButton(b.spawn, "SPAWN", "#9fe8a8");
     drawMiniButton(b.cardPrev, "<", "#6fd0ff");
     drawMiniButton(b.cardNext, ">", "#6fd0ff");
     drawMiniButton(b.give, "GIVE", "#9fe8a8");
+    drawMiniButton(b.unitPrev, "<", "#6fd0ff");
+    drawMiniButton(b.unitNext, ">", "#6fd0ff");
+    drawMiniButton(b.summon, "SUMMON", "#9fe8a8");
     drawMiniButton(b.clear, "CLEAR ENEMIES", "#ff8a8a");
     drawMiniButton(
       b.god,
@@ -3362,7 +3463,8 @@
     );
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("Z/C OR CLICK  ·  1-0 WEAPONS", x + 14, y + 158);
+    octx.fillText("Z/C ENEMY · J/K CARD · N/V UNIT · U SUMMON", x + 14, y + 182);
+    octx.fillText("B PANEL · G CARD · 1-0 WEAPONS", x + 14, y + 198);
     octx.fillText(
       "DMG x" +
         cardDamageMul.toFixed(2) +
@@ -3371,7 +3473,7 @@
         "   SPD x" +
         cardSpeedMul.toFixed(2),
       x + 14,
-      y + 180
+      y + 218
     );
     octx.textAlign = "left";
   }
