@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r135";
+  const BUILD = "20261127r136";
 
   const C = {
     text: "#e8f3ff",
@@ -1095,13 +1095,17 @@
   const bombs = [];
   const staffBeams = [];
   const minions = [];
-  const MINION_CAP = 4;
+  const MINION_CAP = 7;
   const MINION_HP = 101;
   const GIANT_HP = 200;
   const GIANT_SHIELD_HP = 100;
-  const CALCIUM_HP = 5;
+  const CALCIUM_HP = 50;
+  const BASIC_HP = 150;
+  const BASIC_DEFENSE = 0.1;
+  const BASIC_MELEE = 2;
   const SKELETON_SWING_FX = 0.35;
   const SKELETON_ATTACK_LOCK = 1.0;
+  const SWORD_BACKOFF = 3.0;
   const markers = [];
   const particles = [];
 
@@ -4519,6 +4523,7 @@
   function spawnSkeleton(kind, x, z) {
     const giant = kind === "giant";
     const calcium = kind === "calcium";
+    const basic = kind === "basic";
     const r = giant ? 1.25 : 0.72;
     const range = WEAPONS.sword.range * 0.75;
     const cone = WEAPONS.sword.cone;
@@ -4526,7 +4531,13 @@
     const mesh = built.group;
     mesh.position.set(x, 0, z);
     scene.add(mesh);
-    const hp = calcium ? CALCIUM_HP : giant ? GIANT_HP : MINION_HP;
+    const hp = calcium
+      ? CALCIUM_HP
+      : giant
+      ? GIANT_HP
+      : basic
+      ? BASIC_HP
+      : MINION_HP;
     minions.push({
       x: x,
       z: z,
@@ -4535,14 +4546,16 @@
       maxHp: hp,
       giant: giant,
       calcium: calcium,
-      speed: giant ? 5.5 : 7.5,
-      damage: WEAPONS.sword.damage * 0.5,
+      basic: basic,
+      defense: basic ? BASIC_DEFENSE : 0,
+      speed: giant ? 5.5 : basic ? 7.0 : 7.5,
+      damage: basic ? BASIC_MELEE : WEAPONS.sword.damage * 0.5,
       range: range,
       cone: cone,
       atkCd: 0,
       faceX: 0,
       faceZ: 1,
-      fx: giant || calcium ? null : makeSwingFx(range, cone),
+      fx: giant || calcium || basic ? null : makeSwingFx(range, cone),
       fxT: 0,
       shieldHp: giant ? GIANT_SHIELD_HP : 0,
       shieldMax: giant ? GIANT_SHIELD_HP : 0,
@@ -4568,6 +4581,7 @@
   }
 
   function damageMinion(m, dmg) {
+    if (m.defense) dmg *= 1 - m.defense;
     if (m.shieldMax > 0 && m.shieldHp > 0) {
       if (m.giant) dmg *= 0.5;
       m.shieldHp -= dmg;
@@ -4656,6 +4670,61 @@
     burst(m.x, 1.1, m.z, "#e8e2d0", 2, 6, 4);
   }
 
+  function retreatDir(m, threat) {
+    const dx = m.x - threat.x;
+    const dz = m.z - threat.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const ax = dx / d;
+    const az = dz / d;
+    const probe = m.r + 1.2;
+    if (!circleWallHit(m.x + ax * probe, m.z + az * probe, m.r)) {
+      return { x: ax, z: az };
+    }
+    const angles = [
+      Math.PI / 3,
+      -Math.PI / 3,
+      Math.PI / 2,
+      -Math.PI / 2,
+      (2 * Math.PI) / 3,
+      (-2 * Math.PI) / 3,
+      Math.PI,
+    ];
+    for (let i = 0; i < angles.length; i++) {
+      const ca = Math.cos(angles[i]);
+      const sa = Math.sin(angles[i]);
+      const rx = ax * ca - az * sa;
+      const rz = ax * sa + az * ca;
+      if (!circleWallHit(m.x + rx * probe, m.z + rz * probe, m.r)) {
+        return { x: rx, z: rz };
+      }
+    }
+    return { x: ax, z: az };
+  }
+
+  function splitGiant(x, z) {
+    while (minions.length > 0 && minions.length + 2 > MINION_CAP) {
+      let worst = minions[0];
+      for (let i = 1; i < minions.length; i++) {
+        if (minions[i].hp < worst.hp) worst = minions[i];
+      }
+      removeMinion(worst);
+    }
+    const off = 0.9;
+    spawnSkeleton(
+      "basic",
+      clamp(x - off, -HALF_W + 1, HALF_W - 1),
+      clamp(z, -HALF_D + 1, HALF_D - 1)
+    );
+    spawnSkeleton(
+      "basic",
+      clamp(x + off, -HALF_W + 1, HALF_W - 1),
+      clamp(z, -HALF_D + 1, HALF_D - 1)
+    );
+    burst(x, 1, z, "#d9c2ff", 4, 12, 16);
+    burst(x, 1, z, "#e8e2d0", 3, 9, 10);
+    tone("summon");
+  }
+
   function hasSpecialMinion() {
     for (let i = 0; i < minions.length; i++) {
       const m = minions[i];
@@ -4693,7 +4762,14 @@
     for (let i = minions.length - 1; i >= 0; i--) {
       const m = minions[i];
       if (m.dead) {
-        removeMinion(m);
+        if (m.giant) {
+          const gx = m.x;
+          const gz = m.z;
+          removeMinion(m);
+          splitGiant(gx, gz);
+        } else {
+          removeMinion(m);
+        }
         continue;
       }
       if (m.atkCd > 0) m.atkCd = Math.max(0, m.atkCd - dt);
@@ -4798,6 +4874,19 @@
           } else {
             dest = { x: best.x, z: best.z };
           }
+        } else if (m.basic) {
+          if (d <= m.r + best.r + 0.2) {
+            if (canDamage && m.atkCd <= 0) {
+              damageEnemyBody(best, m.damage, "melee");
+              burst(best.x, BULLET_Y, best.z, "#d9c2ff", 2, 7, 4);
+              m.atkCd = 0.5;
+            }
+          } else {
+            dest = { x: best.x, z: best.z };
+          }
+        } else if (d < SWORD_BACKOFF) {
+          const rd = retreatDir(m, best);
+          dest = { x: m.x + rd.x * 4, z: m.z + rd.z * 4 };
         } else if (d > m.range * 0.8) {
           dest = { x: best.x, z: best.z };
         } else if (m.atkCd <= 0 && canDamage) {
