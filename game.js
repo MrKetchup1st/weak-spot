@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r133";
+  const BUILD = "20261127r134";
 
   const C = {
     text: "#e8f3ff",
@@ -87,6 +87,10 @@
   const RAMPAGE_HEAT_DRAIN = 2;
   const BURN_DAMAGE = 0.1;
   const BURN_TICK = 0.15;
+  const CHILL_PER_TICK = 0.05;
+  const CHILL_FREEZE = 0.6;
+  const CHILL_DECAY = 0.12;
+  const FREEZE_DURATION = 3;
 
   const WEAPONS = {
     rifle: {
@@ -757,6 +761,13 @@
   const GIANT_SHIELD_MAT = new THREE.MeshLambertMaterial({
     color: 0xffffff,
     emissive: 0x3a4048,
+  });
+  const ICE_CUBE_GEO = new THREE.BoxGeometry(1, 1, 1);
+  const ICE_CUBE_MAT = new THREE.MeshLambertMaterial({
+    color: 0x9fe8ff,
+    emissive: 0x2a6f9f,
+    transparent: true,
+    opacity: 0.5,
   });
   const ARMOR_RING_GEO = new THREE.RingGeometry(0.95, 1.15, 24);
   const ARMOR_RING_MAT = new THREE.MeshBasicMaterial({
@@ -3625,6 +3636,10 @@
       faceZ: 1,
       spin: t.spin,
       slowT: 0,
+      slowMul: 0.85,
+      chill: 0,
+      freezeT: 0,
+      iceCube: null,
       burnT: 0,
       burnTickT: 0,
       stunT: 0,
@@ -3820,6 +3835,37 @@
       e.slowMul = mul;
     }
     e.slowT = Math.max(e.slowT || 0, dur);
+  }
+
+  function applyChill(e, amount) {
+    if (!e || e.dead || e.freezeT > 0) return;
+    e.chill = clamp((e.chill || 0) + amount, 0, 1);
+    if (e.chill >= CHILL_FREEZE) freezeEnemy(e);
+  }
+
+  function freezeEnemy(e) {
+    e.chill = 0;
+    e.freezeT = FREEZE_DURATION;
+    if (!e.iceCube && graphicsLevel >= 2) {
+      const cube = new THREE.Mesh(ICE_CUBE_GEO, ICE_CUBE_MAT);
+      const s = e.r || 1;
+      cube.scale.set(s * 2.2, s * 2.4, s * 2.2);
+      cube.position.y = s * 1.2;
+      e.mesh.add(cube);
+      e.iceCube = cube;
+    }
+    burst(e.x, 1, e.z, "#bfe9ff", 3, 9, 10);
+    burst(e.x, 1, e.z, "#8fe6ff", 2, 6, 6);
+    tone("shield");
+  }
+
+  function thawEnemy(e) {
+    e.freezeT = 0;
+    e.chill = 0;
+    if (e.iceCube) {
+      e.mesh.remove(e.iceCube);
+      e.iceCube = null;
+    }
   }
 
   function damageTypeMul(e, type) {
@@ -4331,13 +4377,17 @@
           hasShieldUp ? 0 : slowDur,
           0,
           0,
-          slowMul
+          slowMul,
+          hasShieldUp ? 0 : CHILL_PER_TICK
         );
       } else if (shield) {
         damageShield(e, dmg, "laser");
       } else {
         const applied = damageEnemyBody(e, dmg, "laser");
-        if (applied > 0 && !hasShieldUp) applySlow(e, slowDur, slowMul);
+        if (applied > 0 && !hasShieldUp) {
+          applySlow(e, slowDur, slowMul);
+          applyChill(e, CHILL_PER_TICK);
+        }
       }
       burst(
         e.x,
@@ -5812,6 +5862,11 @@
   // ---------------------------------------------------------------------------
 
   function updateEnemy(e, dt, tx, tz, targetId) {
+    if (e.freezeT > 0) {
+      e.freezeT = Math.max(0, e.freezeT - dt);
+      if (e.freezeT <= 0) thawEnemy(e);
+      return;
+    }
     if (e.laserStunT > 0) {
       e.laserStunT = Math.max(0, e.laserStunT - dt);
       return;
@@ -5826,6 +5881,7 @@
     const nz = dz / d;
 
     if (e.slowT > 0) e.slowT = Math.max(0, e.slowT - dt);
+    if (e.chill > 0) e.chill = Math.max(0, e.chill - CHILL_DECAY * dt);
     const slowMul =
       e.slowT > 0 ? clamp(e.slowMul != null ? e.slowMul : 0.85, 0, 1) : 1;
     let spd = e.speed * slowMul;
@@ -9421,6 +9477,11 @@
       faceX: 0,
       faceZ: 1,
       spin: t.spin,
+      slowT: 0,
+      slowMul: 0.85,
+      chill: 0,
+      freezeT: 0,
+      iceCube: null,
       mesh: g,
       body: body,
       weakMesh: weak,
@@ -9536,7 +9597,8 @@
     slow,
     burn,
     stun,
-    slowMul
+    slowMul,
+    chill
   ) {
     if (onlineRole !== "client" || !onlineHostConn || !e.netId) return;
     sendTo(onlineHostConn, {
@@ -9553,6 +9615,7 @@
       slowMul: slowMul || 0,
       burn: burn || 0,
       stun: stun || 0,
+      chill: chill || 0,
     });
   }
 
@@ -9579,6 +9642,7 @@
     if (type === "bullet" && e.type === "lead") leadSparks(e.x, e.z);
     if (applied > 0) {
       if (msg.slow) applySlow(e, msg.slow, msg.slowMul || 0.85);
+      if (msg.chill) applyChill(e, msg.chill);
       if (msg.burn) applyBurn(e, msg.burn);
       if (msg.sniper) {
         if (LOW_HP_TYPES.has(e.type)) {
