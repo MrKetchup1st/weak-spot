@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r132";
+  const BUILD = "20261127r133";
 
   const C = {
     text: "#e8f3ff",
@@ -4312,11 +4312,13 @@
       if (d > range + e.r) continue;
       if ((dx * ax + dz * az) / d < cosHalf) continue;
       if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
-      if (flameBlockedByShield(player.x, player.z, e.x, e.z, e)) continue;
-      const dmg = damage * flameFalloff(d, range);
       const hasShieldUp = hasDirShield(e) && e.shieldHp > 0;
       const shield =
         hasShieldUp && shieldFacesPoint(e, player.x, player.z);
+      if (!shield && flameBlockedByShield(player.x, player.z, e.x, e.z, e)) {
+        continue;
+      }
+      const dmg = damage * flameFalloff(d, range);
       if (coopClient) {
         sendCoopEnemyHit(
           e,
@@ -5524,14 +5526,16 @@
       if (d > range + e.r) continue;
       if ((dx * ax + dz * az) / d < cosHalf) continue;
       if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
-      if (flameBlockedByShield(player.x, player.z, e.x, e.z, e)) continue;
-      const dmg = damage * flameFalloff(d, range);
-      const slowDur = w.slow ? w.slowDur || 1 : 0;
-      const burnDur = w.burnDur || 0;
       const shield =
         hasDirShield(e) &&
         e.shieldHp > 0 &&
         shieldFacesPoint(e, player.x, player.z);
+      if (!shield && flameBlockedByShield(player.x, player.z, e.x, e.z, e)) {
+        continue;
+      }
+      const dmg = damage * flameFalloff(d, range);
+      const slowDur = w.slow ? w.slowDur || 1 : 0;
+      const burnDur = w.burnDur || 0;
       if (coopClient) {
         sendCoopEnemyHit(
           e,
