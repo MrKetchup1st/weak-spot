@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r134";
+  const BUILD = "20261127r135";
 
   const C = {
     text: "#e8f3ff",
@@ -1238,6 +1238,12 @@
   } catch (err) {
     soundOn = true;
   }
+  let hitboxOn = false;
+  try {
+    hitboxOn = localStorage.getItem("weakspot3d_hitboxes") === "1";
+  } catch (err) {
+    hitboxOn = false;
+  }
   let weaponKills = Object.create(null);
   try {
     const savedWeapons = JSON.parse(
@@ -1272,6 +1278,14 @@
     return 1;
   }
 
+  function hitboxesUnlocked() {
+    return totalKills >= 3000;
+  }
+
+  function hitboxVisible() {
+    return hitboxOn && hitboxesUnlocked();
+  }
+
   function applyGraphics() {
     graphicsLevel = Math.max(
       1,
@@ -1300,6 +1314,10 @@
       localStorage.setItem(
         "weakspot3d_sound",
         soundOn ? "1" : "0"
+      );
+      localStorage.setItem(
+        "weakspot3d_hitboxes",
+        hitboxOn ? "1" : "0"
       );
     } catch (err) {
       /* ignore */
@@ -1656,6 +1674,10 @@
           persistBest();
           tone("cool");
         }
+      } else if (e.code === "KeyH" && hitboxesUnlocked()) {
+        hitboxOn = !hitboxOn;
+        persistBest();
+        tone("cool");
       } else if (e.code === "Escape" || e.code === bindings.menu) {
         state = "title";
         mouseDown = false;
@@ -1957,6 +1979,15 @@
         tone("cool");
         return;
       }
+      if (
+        hitboxesUnlocked() &&
+        pointInRect(p.x, p.y, settingsHitboxRect())
+      ) {
+        hitboxOn = !hitboxOn;
+        persistBest();
+        tone("cool");
+        return;
+      }
       if (pointInRect(p.x, p.y, GARAGE_BACK_RECT)) {
         state = "title";
         mouseDown = false;
@@ -2117,6 +2148,10 @@
       localStorage.setItem(
         "weakspot3d_graphics",
         String(graphicsLevel)
+      );
+      localStorage.setItem(
+        "weakspot3d_hitboxes",
+        hitboxOn ? "1" : "0"
       );
     } catch (err) {
       /* ignore */
@@ -7607,7 +7642,11 @@
   }
 
   function settingsSoundRect() {
-    return { x: W / 2 - 100, y: 476, w: 200, h: 28 };
+    return { x: W / 2 - 200, y: 476, w: 190, h: 28 };
+  }
+
+  function settingsHitboxRect() {
+    return { x: W / 2 + 10, y: 476, w: 190, h: 28 };
   }
 
   function drawSettings() {
@@ -7682,7 +7721,7 @@
     octx.fillStyle = "#4a5a6e";
     octx.font = "11px " + FONT;
     octx.fillText(
-      "GRAPHICS 2 AT 2000 KILLS   ·   GRAPHICS 3 AT 5000 KILLS",
+      "GRAPHICS 2 AT 2000 KILLS · GRAPHICS 3 AT 5000 KILLS · HITBOXES AT 3000 KILLS",
       W / 2,
       464
     );
@@ -7691,6 +7730,15 @@
       settingsSoundRect(),
       "SOUND: " + (soundOn ? "ON" : "OFF"),
       soundOn ? "#9fe8a8" : "#ff8a8a"
+    );
+
+    const hbUnlocked = hitboxesUnlocked();
+    drawMiniButton(
+      settingsHitboxRect(),
+      hbUnlocked
+        ? "HITBOXES: " + (hitboxOn ? "ON" : "OFF")
+        : "HITBOXES: 3000 KILLS",
+      hbUnlocked ? (hitboxOn ? "#9fe8a8" : "#ff8a8a") : "#4a5a6e"
     );
 
     const bb = GARAGE_BACK_RECT;
@@ -8300,10 +8348,99 @@
     octx.textAlign = "left";
   }
 
+  function drawGroundCircle(x, z, r, color, lw) {
+    const segs = 20;
+    octx.beginPath();
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * TAU;
+      const q = projectTo(x + Math.cos(a) * r, 0.05, z + Math.sin(a) * r);
+      if (i === 0) octx.moveTo(q.x, q.y);
+      else octx.lineTo(q.x, q.y);
+    }
+    octx.strokeStyle = color;
+    octx.lineWidth = lw || 1.5;
+    octx.stroke();
+  }
+
+  function drawGroundRect(minX, minZ, maxX, maxZ, color) {
+    const a = projectTo(minX, 0.05, minZ);
+    const ax = a.x;
+    const ay = a.y;
+    const b = projectTo(maxX, 0.05, minZ);
+    const bx = b.x;
+    const by = b.y;
+    const c = projectTo(maxX, 0.05, maxZ);
+    const cx = c.x;
+    const cy = c.y;
+    const d = projectTo(minX, 0.05, maxZ);
+    const dx = d.x;
+    const dy = d.y;
+    octx.beginPath();
+    octx.moveTo(ax, ay);
+    octx.lineTo(bx, by);
+    octx.lineTo(cx, cy);
+    octx.lineTo(dx, dy);
+    octx.closePath();
+    octx.strokeStyle = color || "rgba(150,170,190,0.6)";
+    octx.lineWidth = 1;
+    octx.stroke();
+  }
+
+  function drawHitboxes() {
+    const pxPer = W / (CAM_HALF_W * 2);
+    drawGroundRect(-HALF_W, -HALF_D, HALF_W, HALF_D);
+    for (let i = 0; i < INNER_WALLS.length; i++) {
+      const wl = INNER_WALLS[i];
+      drawGroundRect(wl.minX, wl.minZ, wl.maxX, wl.maxZ);
+    }
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      drawGroundCircle(e.x, e.z, e.r, "rgba(255,70,70,0.9)");
+      if (e.weakR && e.orbit) {
+        const wx = e.x + Math.cos(e.weakAngle || 0) * e.orbit;
+        const wz = e.z + Math.sin(e.weakAngle || 0) * e.orbit;
+        drawGroundCircle(wx, wz, e.weakR, "rgba(255,180,60,0.9)");
+      }
+    }
+    if (player.alive) {
+      drawGroundCircle(player.x, player.z, player.r, "rgba(80,255,130,0.95)", 2);
+    }
+    for (let i = 0; i < minions.length; i++) {
+      const mm = minions[i];
+      if (mm.dead) continue;
+      drawGroundCircle(mm.x, mm.z, mm.r, "rgba(110,231,160,0.8)");
+    }
+    if (turret) {
+      drawGroundCircle(turret.x, turret.z, turret.r || 1.2, "rgba(110,231,160,0.8)");
+    }
+    for (let i = 0; i < pbullets.length; i++) {
+      const b = pbullets[i];
+      if (b.dead) continue;
+      const bp = projectTo(b.x, BULLET_Y, b.z);
+      octx.strokeStyle = "rgba(120,220,255,0.85)";
+      octx.lineWidth = 1;
+      octx.beginPath();
+      octx.arc(bp.x, bp.y, Math.max(1.5, (b.r || 0.15) * pxPer), 0, TAU);
+      octx.stroke();
+    }
+    for (let i = 0; i < ebullets.length; i++) {
+      const b = ebullets[i];
+      if (b.dead) continue;
+      const bp = projectTo(b.x, BULLET_Y, b.z);
+      octx.strokeStyle = "rgba(255,120,120,0.9)";
+      octx.lineWidth = 1;
+      octx.beginPath();
+      octx.arc(bp.x, bp.y, Math.max(1.5, (b.r || 0.15) * pxPer), 0, TAU);
+      octx.stroke();
+    }
+  }
+
   function drawWorldAnnotations() {
     const m = mouseScreen();
 
     if (state === "playing" && !paused) {
+      if (hitboxVisible()) drawHitboxes();
       const p = projectTo(player.x, BULLET_Y, player.z);
       const px = p.x;
       const py = p.y;
