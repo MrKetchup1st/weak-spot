@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r131";
+  const BUILD = "20261127r132";
 
   const C = {
     text: "#e8f3ff",
@@ -2798,9 +2798,14 @@
         staff: false,
         homing: false,
         staffMod: true,
-        heatFrac: 0.4,
-        fireRate: 1.3,
-        stun: 0.5,
+        pellets: 1,
+        fireRate: 0.1,
+        heat: 0.04,
+        range: 14,
+        cone: Math.PI / 5,
+        damage: 0.5,
+        slow: 0.5,
+        slowDur: 1,
       });
     }
     if (selectedWeapon === "tome") {
@@ -3808,6 +3813,15 @@
     e.burnT = Math.max(e.burnT || 0, dur);
   }
 
+  function applySlow(e, dur, mul) {
+    if (!(dur > 0)) return;
+    mul = mul != null ? mul : 0.85;
+    if (!(e.slowT > 0) || mul < (e.slowMul != null ? e.slowMul : 0.85)) {
+      e.slowMul = mul;
+    }
+    e.slowT = Math.max(e.slowT || 0, dur);
+  }
+
   function damageTypeMul(e, type) {
     if (cardsActive && cardIgnoreResist) return 1;
     if (e.type === "elitelead") {
@@ -4233,128 +4247,105 @@
     b.vz = Math.sin(a) * speed;
   }
 
-  function performStaffMod(w) {
-    const range = 120;
+  function spawnIceFx(w) {
     const base = Math.atan2(player.aimZ, player.aimX);
-    const cone = w.spread || (20 * Math.PI) / 180;
-    const half = cone / 2;
-    const cosHalf = Math.cos(half);
-    const pvp = mode === "pvp";
-    const coopClient = mode === "coop" && onlineRole === "client";
-    const stun = w.stun || 0.5;
-    const burnDur = 4;
-    tone("laser");
+    const cone = w.cone || Math.PI / 5;
+    const rangeScale = (w.range || 14) / 14;
+    for (let i = 0; i < 7; i++) {
+      if (particles.length >= particleCap) break;
+      const a = base + (Math.random() - 0.5) * cone * 0.95;
+      const s = rand(16, 28) * rangeScale;
+      const life = rand(0.3, 0.6);
+      const roll = Math.random();
+      const color = roll < 0.4 ? "#eaffff" : roll < 0.75 ? "#8fe6ff" : "#3aa8ff";
+      particles.push({
+        x: player.x + Math.cos(a) * (player.r + 0.2 + Math.random() * 0.5),
+        y: BULLET_Y + rand(-0.1, 0.25),
+        z: player.z + Math.sin(a) * (player.r + 0.2 + Math.random() * 0.5),
+        vx: Math.cos(a) * s,
+        vz: Math.sin(a) * s,
+        vy: rand(1.2, 3.2),
+        life,
+        max: life,
+        size: rand(4, 11),
+        color,
+        flame: true,
+        dead: false,
+      });
+    }
+  }
 
-    if (pvp) {
+  function performStaffMod(w) {
+    const ax = player.aimX;
+    const az = player.aimZ;
+    const range = w.range || 14;
+    const cone = w.cone || Math.PI / 5;
+    const cosHalf = Math.cos(cone / 2);
+    const damage = w.damage;
+    const coopClient = mode === "coop" && onlineRole === "client";
+    const slowDur = w.slowDur || 1;
+    const slowMul = w.slow != null ? w.slow : 0.5;
+    tone("laser");
+    spawnIceFx(w);
+
+    if (mode === "pvp") {
       for (const id in onlineRemote) {
         const r = onlineRemote[id];
         if (!r || r.alive === false) continue;
         const dx = r.x - player.x;
         const dz = r.z - player.z;
         const d = Math.hypot(dx, dz) || 1;
-        if (d > range) continue;
-        if ((dx * player.aimX + dz * player.aimZ) / d < cosHalf) continue;
-        if (segWallHit(player.x, player.z, r.x, r.z, 0.05)) continue;
-        sendPvpHit(id, false, w.damage);
+        if (d > range + PVP_BODY_R) continue;
+        if ((dx * ax + dz * az) / d < cosHalf) continue;
+        if (segWallHit(player.x, player.z, r.x, r.z, 0.1)) continue;
+        sendPvpHit(id, false, damage * flameFalloff(d, range));
       }
-    } else {
-      const targets = enemies.slice();
-      for (let i = 0; i < targets.length; i++) {
-        const e = targets[i];
-        if (!e || e.dead) continue;
-        const dx = e.x - player.x;
-        const dz = e.z - player.z;
-        const d = Math.hypot(dx, dz) || 1;
-        if (d > range) continue;
-        if ((dx * player.aimX + dz * player.aimZ) / d < cosHalf) continue;
-        if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
-        let blocked = false;
-        for (let k = 0; k < enemies.length; k++) {
-          const s = enemies[k];
-          if (s === e || s.dead || !hasDirShield(s) || s.shieldHp <= 0) {
-            continue;
-          }
-          if (!shieldFacesPoint(s, player.x, player.z)) continue;
-          if (shieldBlocksBullet(s, player.x, player.z, e.x, e.z)) {
-            blocked = true;
-            break;
-          }
-        }
-        if (blocked) continue;
-        if (
-          hasDirShield(e) &&
-          e.shieldHp > 0 &&
-          shieldFacesPoint(e, player.x, player.z)
-        ) {
-          if (coopClient) {
-            sendCoopEnemyHit(
-              e,
-              false,
-              w.damage,
-              null,
-              false,
-              true,
-              "laser",
-              0,
-              0,
-              stun
-            );
-          } else {
-            damageShield(e, w.damage, "laser");
-            applyEnemyStun(e, stun);
-          }
-          const sc = shieldCenter(e);
-          burst(sc.x, 1.05, sc.z, "#b06bff", 2, 7, 5);
-        } else {
-          if (coopClient) {
-            sendCoopEnemyHit(
-              e,
-              false,
-              w.damage,
-              null,
-              false,
-              false,
-              "laser",
-              0,
-              burnDur,
-              stun
-            );
-          } else {
-            damageEnemyBody(e, w.damage, "laser");
-            applyEnemyStun(e, stun);
-            applyBurn(e, burnDur);
-          }
-          burst(e.x, BULLET_Y, e.z, "#ff8a3a", 3, 9, 7);
-          burst(e.x, BULLET_Y, e.z, "#b06bff", 2, 6, 4);
-        }
-      }
+      return;
     }
 
-    const beams = 5;
-    for (let n = 0; n < beams; n++) {
-      const a = base - half + (cone * n) / (beams - 1);
-      const ax = Math.cos(a);
-      const az = Math.sin(a);
-      let ex = player.x + ax * range;
-      let ez = player.z + az * range;
-      if (!pvp) {
-        const data = laserCandidates(ax, az, range, false, false);
-        for (let i = 0; i < data.list.length; i++) {
-          const c = data.list[i];
-          if (!c.shield && !c.e) continue;
-          ex = player.x + ax * c.t;
-          ez = player.z + az * c.t;
-          break;
-        }
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const dx = e.x - player.x;
+      const dz = e.z - player.z;
+      const d = Math.hypot(dx, dz) || 1;
+      if (d > range + e.r) continue;
+      if ((dx * ax + dz * az) / d < cosHalf) continue;
+      if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
+      if (flameBlockedByShield(player.x, player.z, e.x, e.z, e)) continue;
+      const dmg = damage * flameFalloff(d, range);
+      const hasShieldUp = hasDirShield(e) && e.shieldHp > 0;
+      const shield =
+        hasShieldUp && shieldFacesPoint(e, player.x, player.z);
+      if (coopClient) {
+        sendCoopEnemyHit(
+          e,
+          false,
+          dmg,
+          null,
+          false,
+          shield,
+          "laser",
+          hasShieldUp ? 0 : slowDur,
+          0,
+          0,
+          slowMul
+        );
+      } else if (shield) {
+        damageShield(e, dmg, "laser");
+      } else {
+        const applied = damageEnemyBody(e, dmg, "laser");
+        if (applied > 0 && !hasShieldUp) applySlow(e, slowDur, slowMul);
       }
-      staffBeams.push({
-        x1: player.x,
-        z1: player.z,
-        x2: ex,
-        z2: ez,
-        t: 0.09,
-        max: 0.09,
-      });
+      burst(
+        e.x,
+        BULLET_Y,
+        e.z,
+        shield ? "#a9e8ff" : "#8fe6ff",
+        2,
+        6,
+        2
+      );
     }
   }
 
@@ -5551,14 +5542,16 @@
           shield,
           "fire",
           slowDur,
-          burnDur
+          burnDur,
+          0,
+          w.slow
         );
       } else if (shield) {
         damageShield(e, dmg, "fire");
       } else {
         const applied = damageEnemyBody(e, dmg, "fire");
         if (applied > 0) {
-          if (slowDur) e.slowT = Math.max(e.slowT || 0, slowDur);
+          if (slowDur) applySlow(e, slowDur, w.slow);
           applyBurn(e, burnDur);
         }
       }
@@ -5829,7 +5822,8 @@
     const nz = dz / d;
 
     if (e.slowT > 0) e.slowT = Math.max(0, e.slowT - dt);
-    const slowMul = e.slowT > 0 ? 0.85 : 1;
+    const slowMul =
+      e.slowT > 0 ? clamp(e.slowMul != null ? e.slowMul : 0.85, 0, 1) : 1;
     let spd = e.speed * slowMul;
     if (e.type === "shield" && hasNearbyBulwark(e, 8)) spd *= 1.5;
 
@@ -9527,7 +9521,19 @@
     });
   }
 
-  function sendCoopEnemyHit(e, weak, dmg, b, hitscan, shield, type, slow, burn, stun) {
+  function sendCoopEnemyHit(
+    e,
+    weak,
+    dmg,
+    b,
+    hitscan,
+    shield,
+    type,
+    slow,
+    burn,
+    stun,
+    slowMul
+  ) {
     if (onlineRole !== "client" || !onlineHostConn || !e.netId) return;
     sendTo(onlineHostConn, {
       t: "ehit",
@@ -9540,6 +9546,7 @@
       bt: b ? b.blastTotal || 0 : 0,
       type: type || "bullet",
       slow: slow || 0,
+      slowMul: slowMul || 0,
       burn: burn || 0,
       stun: stun || 0,
     });
@@ -9567,7 +9574,7 @@
     const applied = damageEnemyBody(e, msg.dmg || 1, type);
     if (type === "bullet" && e.type === "lead") leadSparks(e.x, e.z);
     if (applied > 0) {
-      if (msg.slow) e.slowT = Math.max(e.slowT || 0, msg.slow);
+      if (msg.slow) applySlow(e, msg.slow, msg.slowMul || 0.85);
       if (msg.burn) applyBurn(e, msg.burn);
       if (msg.sniper) {
         if (LOW_HP_TYPES.has(e.type)) {
