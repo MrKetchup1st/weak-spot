@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r137";
+  const BUILD = "20261127r138";
 
   const C = {
     text: "#e8f3ff",
@@ -212,11 +212,11 @@
     staff: {
       name: "STAFF",
       blurb: "Laser · slow homing bolts",
-      stats: ["LASER · HOMING", "2 BOLTS · DMG 1.5", "SLOW · NO WEAK"],
+      stats: ["LASER · HOMING", "4 BOLTS · DMG 1.5", "SLOW · NO WEAK"],
       sfx: "laser",
       fireRate: 0.85,
       heat: 0.16,
-      pellets: 2,
+      pellets: 4,
       spread: 0.12,
       speed: 13,
       damage: 1.5,
@@ -2906,8 +2906,8 @@
         pellets: 1,
         fireRate: 0.1,
         heat: 0.04,
-        range: 14,
-        cone: Math.PI / 5,
+        range: base.speed * base.life,
+        cone: base.spread,
         damage: 0.5,
         slow: 0.5,
         slowDur: 1,
@@ -4957,7 +4957,18 @@
           if (Math.hypot(dx, dz) > 6) dest = { x: player.x, z: player.z };
         }
       } else if (locked) {
-        // stand still for a moment after attacking (normal skeletons)
+        // normally stand still after attacking, but back off instantly if crowded
+        if (best) {
+          const dx = best.x - m.x;
+          const dz = best.z - m.z;
+          const d = Math.hypot(dx, dz) || 1;
+          if (d < SWORD_BACKOFF) {
+            m.faceX = dx / d;
+            m.faceZ = dz / d;
+            const rd = retreatDir(m, best);
+            dest = { x: m.x + rd.x * 4, z: m.z + rd.z * 4 };
+          }
+        }
       } else if (best) {
         const dx = best.x - m.x;
         const dz = best.z - m.z;
