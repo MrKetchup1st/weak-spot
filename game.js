@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r153";
+  const BUILD = "20261203r154";
 
   const C = {
     text: "#e8f3ff",
@@ -9124,6 +9124,44 @@
       octx.beginPath();
       octx.arc(9, -13, 3, 0, TAU);
       octx.stroke();
+    } else if (key === "molotov") {
+      octx.lineWidth = 2;
+      // Bottle with a narrow neck.
+      octx.beginPath();
+      octx.moveTo(-4, -7);
+      octx.lineTo(-4, -2);
+      octx.lineTo(-9, 3);
+      octx.lineTo(-9, 14);
+      octx.quadraticCurveTo(-9, 17, -6, 17);
+      octx.lineTo(6, 17);
+      octx.quadraticCurveTo(9, 17, 9, 14);
+      octx.lineTo(9, 3);
+      octx.lineTo(4, -2);
+      octx.lineTo(4, -7);
+      octx.closePath();
+      octx.stroke();
+      // Flame on the wick, leaning like a real one.
+      octx.beginPath();
+      octx.moveTo(-3, -8);
+      octx.quadraticCurveTo(-6, -14, -1, -21);
+      octx.quadraticCurveTo(1, -17, 4, -13);
+      octx.quadraticCurveTo(3, -9, -3, -8);
+      octx.stroke();
+    } else if (key === "napalm") {
+      octx.lineWidth = 2;
+      // Burning ground: a scorched line with three flames on it.
+      octx.beginPath();
+      octx.moveTo(-18, 15);
+      octx.lineTo(18, 15);
+      octx.stroke();
+      for (let i = -1; i <= 1; i++) {
+        const fx = i * 10;
+        octx.beginPath();
+        octx.moveTo(fx, 11);
+        octx.bezierCurveTo(fx - 5, 6, fx - 3, -2, fx, -8);
+        octx.bezierCurveTo(fx + 3, -2, fx + 5, 6, fx, 11);
+        octx.stroke();
+      }
     } else {
       octx.beginPath();
       octx.arc(0, 0, 16, 0, TAU);
