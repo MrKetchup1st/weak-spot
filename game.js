@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r145";
+  const BUILD = "20261203r147";
 
   const C = {
     text: "#e8f3ff",
@@ -49,6 +49,8 @@
     bulwark: { r: 1.6, speed: 2.0, weakR: 0.5, orbit: 2.3, orbitSpd: 0.6, color: "#6f8fa8", score: 550, spin: 0.2, hp: 20, barY: 2.9, shieldHp: 40 },
     general: { r: 1.1, speed: 4, weakR: 0.38, orbit: 1.55, orbitSpd: 1.4, color: "#c95d4c", score: 600, spin: 0, hp: 5, barY: 2.4 },
     ghost: { r: 0.95, speed: 4.2, weakR: 0.38, orbit: 1.5, orbitSpd: 1.6, color: "#b8c9dd", score: 250, spin: 0, hp: 6, barY: 2.0 },
+    splitter: { r: 1.15, speed: 3.6, weakR: 0.4, orbit: 1.7, orbitSpd: 1.3, color: "#7b93d9", score: 260, spin: 0.7, hp: 10, barY: 2.2 },
+    breaker: { r: 1.6, speed: 2.9, weakR: 0.5, orbit: 2.3, orbitSpd: 0.9, color: "#ff8fc4", score: 620, spin: 0.5, hp: 26, barY: 2.75, resist: { bullet: 0.85 } },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -72,6 +74,7 @@
         "A hit reveals it for 1s. Its core can't be hit while hidden.",
       ],
     },
+    { type: "splitter", role: "NONE", desc: "Splits into a grunt when it dies." },
     { type: "runner", role: "SWARM", desc: "Very fast and fragile; rushes straight in." },
     { type: "charger", role: "SWARM", desc: "Winds up, then charges across the arena." },
     { type: "rusher", role: "SWARM", desc: "One-shot shield. Very fast until it pops, then slows." },
@@ -85,6 +88,7 @@
     { type: "healer", role: "SUPPORT", desc: "Heals nearby damaged enemies. Flees from you. Max 1 per wave." },
     { type: "elitelead", role: "ELITE", desc: "20 shield; resist scales with shield HP. Core protected until broken." },
     { type: "ravager", role: "ELITE", desc: "Elite rusher: 2 HP shield. Breaks into a stunned, slower form." },
+    { type: "breaker", role: "ELITE", desc: "Elite splitter: breaks into 3 splitters. 15% bullet resist." },
   ];
 
   const HEAT_COOL = 0.5;
@@ -267,7 +271,7 @@
 
   // Molotov ability: a thrown flask that shatters into a burning pool.
   const MOLOTOV_CD = 8;
-  const MOLOTOV_SPEED = 18;
+  const MOLOTOV_SPEED = 60;
   const MOLOTOV_RADIUS = 4;
   const MOLOTOV_LIFE = 4;
   const MOLOTOV_TICK = 0.3;
@@ -846,6 +850,8 @@
     bulwark: new THREE.CylinderGeometry(1.4, 1.6, 1.8, 6),
     general: new THREE.BoxGeometry(1.3, 1.8, 1.1),
     ghost: new THREE.CylinderGeometry(0.5, 0.95, 1.9, 6),
+    splitter: new THREE.OctahedronGeometry(1.1, 0),
+    breaker: new THREE.OctahedronGeometry(1.45, 0),
   };
 
   const ENEMY_MAT = {
@@ -871,6 +877,14 @@
       emissive: 0x2c3f5c,
       transparent: true,
       opacity: 0.78,
+    }),
+    splitter: new THREE.MeshLambertMaterial({
+      color: 0x7b93d9,
+      emissive: 0x121a33,
+    }),
+    breaker: new THREE.MeshLambertMaterial({
+      color: 0xff8fc4,
+      emissive: 0x3a1024,
     }),
   };
   const ELITE_LEAD_BROKEN_MAT = new THREE.MeshLambertMaterial({
@@ -966,7 +980,7 @@
   const TURRET_BARREL_GEO = new THREE.BoxGeometry(0.18, 0.18, 0.9);
   const TURRET_BARREL_MAT = new THREE.MeshLambertMaterial({ color: 0xdfefff });
 
-  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75, healer: 0.8, bulwark: 0.9, general: 0.9, ghost: 0.95 };
+  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75, healer: 0.8, bulwark: 0.9, general: 0.9, ghost: 0.95, splitter: 0.9, breaker: 1.1 };
 
   const shadowGeo = new THREE.CircleGeometry(1, 14);
   const shadowMat = new THREE.MeshBasicMaterial({
@@ -3087,10 +3101,10 @@
         staffMod: true,
         pellets: 1,
         fireRate: 0.1,
-        heat: 0.04,
+        heat: 0.04 * 1.3, // +0.3x heat
         range: base.speed * base.life,
         cone: base.spread,
-        damage: 0.5,
+        damage: 0.25, // half of the old 0.5
         slow: 0.5,
         slowDur: 1,
       });
@@ -3681,6 +3695,9 @@
     if (w >= 6) pool.push("healer");
     if (w >= 4) pool.push("ghost");
     if (w >= 9) pool.push("ghost");
+    if (w >= 5) pool.push("splitter");
+    if (w >= 8) pool.push("splitter");
+    if (w >= 9) pool.push("breaker");
     return pool[(Math.random() * pool.length) | 0];
   }
 
@@ -5741,7 +5758,9 @@
   const molotovs = [];
   const fires = [];
 
-  function throwMolotov(tx, tz) {
+  function throwMolotov(targetX, targetZ) {
+    const tx = clamp(targetX, -HALF_W + 0.6, HALF_W - 0.6);
+    const tz = clamp(targetZ, -HALF_D + 0.6, HALF_D - 0.6);
     const ox = player.x + player.aimX * (player.r + 0.35);
     const oz = player.z + player.aimZ * (player.r + 0.35);
     const dx = tx - ox;
@@ -5761,6 +5780,8 @@
       vz: uz * MOLOTOV_SPEED,
       r: 0.26,
       fuse: Math.max(0.05, dist / MOLOTOV_SPEED),
+      landX: tx,
+      landZ: tz,
       trailT: 0,
       mesh: mesh,
       dead: false,
@@ -5835,13 +5856,22 @@
       m.x += m.vx * dt;
       m.z += m.vz * dt;
       m.mesh.position.set(m.x, 0.5, m.z);
+      m.fuse -= dt;
       m.trailT -= dt;
       if (m.trailT <= 0) {
         m.trailT = 0.05;
         burst(m.x, 0.5, m.z, "#ff9a3a", 1.4, 4, 2);
       }
 
-      let shatter = m.fuse <= 0;
+      let shatter = false;
+      if (m.fuse <= 0) {
+        // Land exactly where the cursor was, rather than wherever this frame
+        // happened to reach.
+        m.x = m.landX;
+        m.z = m.landZ;
+        m.mesh.position.set(m.x, 0.5, m.z);
+        shatter = true;
+      }
       if (
         !shatter &&
         (m.x < -HALF_W + m.r ||
@@ -6400,6 +6430,23 @@
           x: clamp(e.x + (k ? 0.9 : -0.9), -HALF_W + 1, HALF_W - 1),
           z: clamp(e.z + (k ? 0.6 : -0.6), -HALF_D + 1, HALF_D - 1),
           type: "runner",
+          timer: 0.5,
+        });
+      }
+    } else if (e.type === "splitter") {
+      markers.push({
+        x: clamp(e.x, -HALF_W + 1, HALF_W - 1),
+        z: clamp(e.z, -HALF_D + 1, HALF_D - 1),
+        type: "grunt",
+        timer: 0.5,
+      });
+    } else if (e.type === "breaker") {
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * TAU;
+        markers.push({
+          x: clamp(e.x + Math.cos(a) * 1.2, -HALF_W + 1, HALF_W - 1),
+          z: clamp(e.z + Math.sin(a) * 1.2, -HALF_D + 1, HALF_D - 1),
+          type: "splitter",
           timer: 0.5,
         });
       }
@@ -9035,7 +9082,13 @@
     octx.strokeStyle = "rgba(232,243,255,0.45)";
     octx.lineWidth = 2;
     octx.beginPath();
-    if (type === "runner" || type === "rusher" || type === "ravager") {
+    if (
+      type === "runner" ||
+      type === "rusher" ||
+      type === "ravager" ||
+      type === "splitter" ||
+      type === "breaker"
+    ) {
       octx.moveTo(0, -16);
       octx.lineTo(14, 0);
       octx.lineTo(0, 16);
