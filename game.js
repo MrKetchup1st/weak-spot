@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r157";
+  const BUILD = "20261203r158";
 
   const C = {
     text: "#e8f3ff",
@@ -270,6 +270,8 @@
   // Ghosts stay invisible until they are this close, and a hit reveals them.
   const GHOST_REVEAL_RANGE = WEAPONS.flame.range * 0.75;
   const GHOST_REVEAL_TIME = 1;
+  // At most this many ghosts per wave, however often the type is rolled.
+  const GHOST_WAVE_CAP = 2;
 
   // Molotov ability: a thrown flask that shatters into a burning pool.
   const MOLOTOV_CD = 6;
@@ -3787,6 +3789,7 @@
     let gunnerCount = 0;
     let rusherCount = 0;
     let healerUsed = false;
+    let ghostCount = 0;
     for (let i = 0; i < n; i++) {
       const p = edgePos();
       let type = pickType(w);
@@ -3800,6 +3803,9 @@
       } else if (type === "healer") {
         if (healerUsed) type = "grunt";
         else healerUsed = true;
+      } else if (type === "ghost") {
+        if (ghostCount >= GHOST_WAVE_CAP) type = "grunt";
+        else ghostCount++;
       }
       if (type === "rusher") rusherCount++;
       markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
