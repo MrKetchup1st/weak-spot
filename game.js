@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r154";
+  const BUILD = "20261203r155";
 
   const C = {
     text: "#e8f3ff",
@@ -262,6 +262,7 @@
   const TURRET_COOLDOWN = 30;
   const TURRET_IFRAME = 0.5;
   const TURRET_HIT_DAMAGE = 10;
+  const AIRSTRIKE_CD = 12;
   const HEAL_RADIUS = 8;
   const HEAL_INTERVAL = 2;
 
@@ -362,7 +363,7 @@
     airstrike: {
       name: "AIRSTRIKE",
       blurb: "Bomb the cursor · 11 bombs",
-      stats: ["ABILITY", "11 BOMBS · DMG 1", "R 4.8 · 10s CD"],
+      stats: ["ABILITY", "11 BOMBS · DMG 1", "R 4.8 · " + AIRSTRIKE_CD + "s CD"],
       coolBonus: 1,
     },
     molotov: {
@@ -4414,7 +4415,7 @@
       return;
     }
     if (airstrikeCd > 0) return;
-    airstrikeCd = 10;
+    airstrikeCd = AIRSTRIKE_CD;
     callPlayerAirstrike(aimPoint.x, aimPoint.z);
   }
 
