@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r156";
+  const BUILD = "20261203r157";
 
   const C = {
     text: "#e8f3ff",
@@ -7109,6 +7109,7 @@
         }
       } else if (
         SWARM_TYPES[e.type] ||
+        e.type === "ravager" ||
         e.type === "ghost" ||
         e.type === "splitter" ||
         e.type === "breaker"
