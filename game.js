@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r148";
+  const BUILD = "20261203r149";
 
   const C = {
     text: "#e8f3ff",
@@ -3125,7 +3125,7 @@
         staffMod: true,
         pellets: 1,
         fireRate: 0.1,
-        heat: 0.04 * 1.3, // +0.3x heat
+        heat: 0.0104, // 20% of the previous 0.052 (much less heat)
         range: base.speed * base.life,
         cone: base.spread,
         damage: 0.25, // half of the old 0.5
