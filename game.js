@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r155";
+  const BUILD = "20261203r156";
 
   const C = {
     text: "#e8f3ff",
@@ -263,6 +263,7 @@
   const TURRET_IFRAME = 0.5;
   const TURRET_HIT_DAMAGE = 10;
   const AIRSTRIKE_CD = 12;
+  const AIRSTRIKE_BOMBS = 10;
   const HEAL_RADIUS = 8;
   const HEAL_INTERVAL = 2;
 
@@ -362,8 +363,8 @@
     },
     airstrike: {
       name: "AIRSTRIKE",
-      blurb: "Bomb the cursor · 11 bombs",
-      stats: ["ABILITY", "11 BOMBS · DMG 1", "R 4.8 · " + AIRSTRIKE_CD + "s CD"],
+      blurb: "Bomb the cursor · " + AIRSTRIKE_BOMBS + " bombs",
+      stats: ["ABILITY", AIRSTRIKE_BOMBS + " BOMBS · DMG 1", "R 4.8 · " + AIRSTRIKE_CD + "s CD"],
       coolBonus: 1,
     },
     molotov: {
@@ -5648,7 +5649,7 @@
   function callPlayerAirstrike(cx, cz) {
     const radius = 4.8;
     const scatter = 6.4;
-    const count = 11;
+    const count = AIRSTRIKE_BOMBS;
     let lastFuse = 0;
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * TAU;
