@@ -2,7 +2,7 @@
   "use strict";
 
   // ---------------------------------------------------------------------------
-  // WEAK SPOT â€” low-poly three.js wave shooter.
+  // WEAK SPOT — low-poly three.js wave shooter.
   // Gameplay runs on the XZ ground plane; the camera is a fixed 3/4 ortho view.
   // No cards, no power-ups: aim at the glowing cores, dodge everything.
   // ---------------------------------------------------------------------------
@@ -108,8 +108,8 @@
   const WEAPONS = {
     rifle: {
       name: "RIFLE",
-      blurb: "Bullet Â· fast Â· wide spread",
-      stats: ["BULLET Â· DMG 1", "AUTO", "WIDE SPREAD"],
+      blurb: "Bullet · fast · wide spread",
+      stats: ["BULLET · DMG 1", "AUTO", "WIDE SPREAD"],
       sfx: "shoot",
       fireRate: 0.15,
       heat: 0.075,
@@ -122,8 +122,8 @@
     },
     shotgun: {
       name: "SHOTGUN",
-      blurb: "Bullet Â· full-hit one-shot",
-      stats: ["BULLET Â· DMG 0.6 x7", "SEMI-AUTO", "FULL-HIT KILL"],
+      blurb: "Bullet · full-hit one-shot",
+      stats: ["BULLET · DMG 0.6 x7", "SEMI-AUTO", "FULL-HIT KILL"],
       semi: true,
       sfx: "shotgun",
       fireRate: 0.75,
@@ -137,8 +137,8 @@
     },
     sniper: {
       name: "SNIPER",
-      blurb: "Bullet Â· perfect accuracy",
-      stats: ["BULLET Â· DMG 3.75", "SEMI-AUTO", "100% ACC"],
+      blurb: "Bullet · perfect accuracy",
+      stats: ["BULLET · DMG 3.75", "SEMI-AUTO", "100% ACC"],
       semi: true,
       cooldownBar: true,
       sfx: "sniper",
@@ -153,8 +153,8 @@
     },
     railgun: {
       name: "RAILGUN",
-      blurb: "Bullet Â· pierces one enemy",
-      stats: ["BULLET Â· PIERCE 1", "SEMI 2-BURST", "NO WALLS"],
+      blurb: "Bullet · pierces one enemy",
+      stats: ["BULLET · PIERCE 1", "SEMI 2-BURST", "NO WALLS"],
       semi: true,
       burst: 2,
       burstDelay: 0.12,
@@ -171,8 +171,8 @@
     },
     sword: {
       name: "SWORD",
-      blurb: "Laser Â· semi-auto cone sweep",
-      stats: ["LASER Â· DMG 3.75", "SEMI-AUTO Â· 0.5s", "150Â° Â· 8.4 Â· NO HEAT"],
+      blurb: "Laser · semi-auto cone sweep",
+      stats: ["LASER · DMG 3.75", "SEMI-AUTO · 0.5s", "150° · 8.4 · NO HEAT"],
       sfx: "sword",
       melee: true,
       semi: true,
@@ -184,8 +184,8 @@
     },
     laser: {
       name: "LASER",
-      blurb: "Laser Â· hitscan Â· one target",
-      stats: ["LASER Â· DMG 0.75", "100% ACC", "0.2s Â· HEAT .10"],
+      blurb: "Laser · hitscan · one target",
+      stats: ["LASER · DMG 0.75", "100% ACC", "0.2s · HEAT .10"],
       sfx: "laser",
       fireRate: 0.2,
       heat: 0.1,
@@ -197,8 +197,8 @@
     },
     grenade: {
       name: "GRENADE",
-      blurb: "Fire Â· slow lob Â· explodes on impact",
-      stats: ["FIRE Â· DMG 3.75", "SPLASH 3.3 Â· COOLDOWN", "NO WEAK SPOT"],
+      blurb: "Fire · slow lob · explodes on impact",
+      stats: ["FIRE · DMG 3.75", "SPLASH 3.3 · COOLDOWN", "NO WEAK SPOT"],
       sfx: "grenade",
       semi: true,
       cooldownBar: true,
@@ -211,8 +211,8 @@
     },
     flame: {
       name: "FLAMETHROWER",
-      blurb: "Fire Â· closer = hotter Â· no weak spots",
-      stats: ["FIRE Â· 0.25â€“0.9 DMG", "30Â° CONE Â· PIERCES ALL", "NO WEAK Â· NO WALLS"],
+      blurb: "Fire · closer = hotter · no weak spots",
+      stats: ["FIRE · 0.25–0.9 DMG", "30° CONE · PIERCES ALL", "NO WEAK · NO WALLS"],
       sfx: "flame",
       fireRate: 0.1,
       heat: 0.04,
@@ -224,8 +224,8 @@
     },
     staff: {
       name: "STAFF",
-      blurb: "Laser Â· slow homing bolts",
-      stats: ["LASER Â· HOMING", "4 BOLTS Â· DMG 1.5", "SLOW Â· NO WEAK"],
+      blurb: "Laser · slow homing bolts",
+      stats: ["LASER · HOMING", "4 BOLTS · DMG 1.5", "SLOW · NO WEAK"],
       sfx: "laser",
       fireRate: 0.85,
       heat: 0.16,
@@ -243,8 +243,8 @@
     },
     tome: {
       name: "TOME",
-      blurb: "Necromancy Â· summon skeletons",
-      stats: ["SUMMON 2 SKELETONS", "101 HP Â· CAP 4", "20s COOLDOWN"],
+      blurb: "Necromancy · summon skeletons",
+      stats: ["SUMMON 2 SKELETONS", "101 HP · CAP 4", "20s COOLDOWN"],
       sfx: "summon",
       cooldownBar: true,
       semi: true,
@@ -305,13 +305,13 @@
     },
     dash: {
       name: "DASH",
-      blurb: "Dash Â· brief i-frames",
+      blurb: "Dash · brief i-frames",
       stats: ["ABILITY", "0.15s", "1.1s CD"],
       coolBonus: 1,
     },
     rampage: {
       name: "RAMPAGE",
-      blurb: "2x fire Â· fire aura",
+      blurb: "2x fire · fire aura",
       stats: ["ABILITY", "6s DUR", "18s CD"],
       coolBonus: 1,
     },
@@ -323,18 +323,18 @@
     },
     magazine: {
       name: "BIGGER MAGAZINE",
-      blurb: "2x heat capacity Â· 2 cooldown shots",
+      blurb: "2x heat capacity · 2 cooldown shots",
       stats: ["HEAT CAP 2x", "CD WEAPONS: 2 SHOTS", "EACH RELOADS ALONE"],
       coolBonus: 1,
       heatCap: 2,
     },
     shockwave: {
       name: "SHOCKWAVE",
-      blurb: "360Â° burst Â· pierces shields & walls",
+      blurb: "360° burst · pierces shields & walls",
       stats: [
         "ABILITY",
-        "360Â° Â· R " + SHOCKWAVE_RADIUS.toFixed(1),
-        "DMG " + SHOCKWAVE_DAMAGE.toFixed(2) + " Â· " + SHOCKWAVE_COOLDOWN + "s CD",
+        "360° · R " + SHOCKWAVE_RADIUS.toFixed(1),
+        "DMG " + SHOCKWAVE_DAMAGE.toFixed(2) + " · " + SHOCKWAVE_COOLDOWN + "s CD",
       ],
       coolBonus: 1,
     },
@@ -347,26 +347,26 @@
     turret: {
       name: "TURRET",
       blurb: "Deploy a 100 HP rifle turret",
-      stats: ["ABILITY", "100 HP Â· 40s", "30s CD"],
+      stats: ["ABILITY", "100 HP · 40s", "30s CD"],
       coolBonus: 1,
     },
     grenadeturret: {
       name: "GRENADE TURRET",
       blurb: "Deploy a 100 HP grenade turret",
-      stats: ["ABILITY", "100 HP Â· 40s", "30s CD"],
+      stats: ["ABILITY", "100 HP · 40s", "30s CD"],
       coolBonus: 1,
     },
     airstrike: {
       name: "AIRSTRIKE",
-      blurb: "Bomb the cursor Â· 11 bombs",
-      stats: ["ABILITY", "11 BOMBS Â· DMG 1", "R 4.8 Â· 10s CD"],
+      blurb: "Bomb the cursor · 11 bombs",
+      stats: ["ABILITY", "11 BOMBS · DMG 1", "R 4.8 · 10s CD"],
       coolBonus: 1,
     },
     molotov: {
       name: "MOLOTOV",
-      blurb: "Fire Â· burning pool on the ground",
+      blurb: "Fire · burning pool on the ground",
       stats: [
-        "FIRE Â· POOL R " + MOLOTOV_RADIUS.toFixed(1),
+        "FIRE · POOL R " + MOLOTOV_RADIUS.toFixed(1),
         "BURN " + MOLOTOV_BURN + "s",
         "PIERCES HELD SHIELDS",
       ],
@@ -374,10 +374,10 @@
     },
     napalm: {
       name: "NAPALM STRIKE",
-      blurb: NAPALM_BOMBS + " incendiary bombs Â· fire pools",
+      blurb: NAPALM_BOMBS + " incendiary bombs · fire pools",
       stats: [
-        NAPALM_BOMBS + " BOMBS Â· DMG " + NAPALM_DMG,
-        "POOLS R " + NAPALM_FIRE_R.toFixed(1) + " Â· " + NAPALM_FIRE_LIFE + "s",
+        NAPALM_BOMBS + " BOMBS · DMG " + NAPALM_DMG,
+        "POOLS R " + NAPALM_FIRE_R.toFixed(1) + " · " + NAPALM_FIRE_LIFE + "s",
         NAPALM_CD + "s CD",
       ],
       coolBonus: 1,
@@ -579,7 +579,7 @@
     return t;
   }
 
-  // Grass field â€” the alternate "map" theme. Only shown on graphics 2 and 3.
+  // Grass field — the alternate "map" theme. Only shown on graphics 2 and 3.
   function makeGrassTexture() {
     const S = 256;
     const c = document.createElement("canvas");
@@ -3685,8 +3685,8 @@
     );
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("Z/C ENEMY Â· J/K CARD Â· N/V UNIT Â· U SUMMON", x + 14, y + 182);
-    octx.fillText("B PANEL Â· G CARD Â· 1-0 WEAPONS", x + 14, y + 198);
+    octx.fillText("Z/C ENEMY · J/K CARD · N/V UNIT · U SUMMON", x + 14, y + 182);
+    octx.fillText("B PANEL · G CARD · 1-0 WEAPONS", x + 14, y + 198);
     octx.fillText(
       "DMG x" +
         cardDamageMul.toFixed(2) +
@@ -3823,7 +3823,7 @@
     }
 
     banner = {
-      text: "WAVE " + w + (coop && players > 1 ? "  Â·  " + players + " PLAYERS" : ""),
+      text: "WAVE " + w + (coop && players > 1 ? "  ·  " + players + " PLAYERS" : ""),
       timer: 1.5,
       color: C.text,
     };
@@ -7972,7 +7972,7 @@
         if (cardsActive && wave >= 3 && wave % 3 === 0) {
           cardChoice = { options: rollCards(3) };
           banner = {
-            text: "WAVE CLEAR  Â·  CHOOSE A CARD",
+            text: "WAVE CLEAR  ·  CHOOSE A CARD",
             timer: 2.2,
             color: C.gold,
           };
@@ -8270,7 +8270,7 @@
         label = "RAMPAGE CD " + rampageCd.toFixed(1) + "s";
         col = "#7e8ea6";
       } else {
-        label = keyLabel(bindings.ability) + " Â· RAMPAGE READY";
+        label = keyLabel(bindings.ability) + " · RAMPAGE READY";
         col = "#ffb24a";
       }
       octx.fillStyle = col;
@@ -8285,7 +8285,7 @@
         label = "SHOCKWAVE CD " + shockwaveCd.toFixed(1) + "s";
         col = "#7e8ea6";
       } else {
-        label = keyLabel(bindings.ability) + " Â· SHOCKWAVE READY";
+        label = keyLabel(bindings.ability) + " · SHOCKWAVE READY";
         col = "#7be6ff";
       }
       octx.fillStyle = col;
@@ -8310,7 +8310,7 @@
           tn +
           " " +
           Math.max(0, Math.ceil(turret.life)) +
-          "s Â· " +
+          "s · " +
           Math.max(0, Math.ceil(turret.hp)) +
           " HP";
         col = "#9fe8a8";
@@ -8318,7 +8318,7 @@
         label = name + " CD " + cd.toFixed(1) + "s";
         col = "#7e8ea6";
       } else {
-        label = keyLabel(bindings.ability) + " Â· " + name + " READY";
+        label = keyLabel(bindings.ability) + " · " + name + " READY";
         col = "#9fe8a8";
       }
       octx.fillStyle = col;
@@ -8333,7 +8333,7 @@
         label = "AIRSTRIKE CD " + airstrikeCd.toFixed(1) + "s";
         col = "#7e8ea6";
       } else {
-        label = keyLabel(bindings.ability) + " Â· AIRSTRIKE READY";
+        label = keyLabel(bindings.ability) + " · AIRSTRIKE READY";
         col = "#ffb24a";
       }
       octx.fillStyle = col;
@@ -8348,7 +8348,7 @@
         label = "MOLOTOV CD " + molotovCd.toFixed(1) + "s";
         col = "#7e8ea6";
       } else {
-        label = keyLabel(bindings.ability) + " Â· MOLOTOV READY";
+        label = keyLabel(bindings.ability) + " · MOLOTOV READY";
         col = "#ff8a3a";
       }
       octx.fillStyle = col;
@@ -8363,7 +8363,7 @@
         label = "NAPALM CD " + napalmCd.toFixed(1) + "s";
         col = "#7e8ea6";
       } else {
-        label = keyLabel(bindings.ability) + " Â· NAPALM READY";
+        label = keyLabel(bindings.ability) + " · NAPALM READY";
         col = "#ff9a3a";
       }
       octx.fillStyle = col;
@@ -8554,7 +8554,7 @@
     octx.fillStyle = C.dim;
     octx.font = "13px " + FONT;
     octx.fillText(
-      bindingEdit ? "PRESS A KEY  Â·  ESC CANCELS" : "CLICK A CONTROL, THEN PRESS A KEY",
+      bindingEdit ? "PRESS A KEY  ·  ESC CANCELS" : "CLICK A CONTROL, THEN PRESS A KEY",
       W / 2,
       122
     );
@@ -8590,7 +8590,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("MOUSE AIM / FIRE  Â·  ESC TO GO BACK", W / 2, 505);
+    octx.fillText("MOUSE AIM / FIRE  ·  ESC TO GO BACK", W / 2, 505);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -8656,9 +8656,9 @@
     octx.fillText(
       "TOTAL KILLS " +
         totalKills +
-        "   Â·   HIGHEST WAVE " +
+        "   ·   HIGHEST WAVE " +
         bestWave +
-        "   Â·   BEST KILLS " +
+        "   ·   BEST KILLS " +
         best,
       W / 2,
       205
@@ -8851,7 +8851,7 @@
     octx.fillStyle = "#4a5a6e";
     octx.font = "11px " + FONT;
     octx.fillText(
-      "GRAPHICS 2 AT 2000 KILLS Â· GRAPHICS 3 AT 5000 KILLS Â· HITBOXES AT 3000 KILLS",
+      "GRAPHICS 2 AT 2000 KILLS · GRAPHICS 3 AT 5000 KILLS · HITBOXES AT 3000 KILLS",
       W / 2,
       464
     );
@@ -8963,7 +8963,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  Â·  CLICK TO SELECT  Â·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  CLICK TO SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -9206,7 +9206,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  Â·  CLICK TO SELECT  Â·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  CLICK TO SELECT  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -9429,7 +9429,7 @@
     octx.textAlign = "center";
     octx.fillStyle = "#4a5a6e";
     octx.font = "10px " + FONT;
-    octx.fillText("SCROLL  Â·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
+    octx.fillText("SCROLL  ·  " + keyLabel(bindings.menu) + " / ESC BACK", W / 2, 506);
 
     const bb = GARAGE_BACK_RECT;
     octx.fillStyle = "rgba(255,217,94,0.12)";
@@ -9465,7 +9465,7 @@
 
     octx.fillStyle = C.gold;
     octx.font = "bold 18px " + FONT;
-    octx.fillText("CLICK / R RETRY   Â·   " + keyLabel(bindings.menu) + " MENU", W / 2, 420);
+    octx.fillText("CLICK / R RETRY   ·   " + keyLabel(bindings.menu) + " MENU", W / 2, 420);
 
     octx.textAlign = "left";
   }
@@ -9487,7 +9487,7 @@
       H / 2 + 34
     );
     octx.fillText(
-      keyLabel(bindings.menu) + " Â· RETURN TO MENU",
+      keyLabel(bindings.menu) + " · RETURN TO MENU",
       W / 2,
       H / 2 + 60
     );
@@ -10024,7 +10024,7 @@
       if (conn._pid) removeRemoteModel(conn._pid);
       if (onlineRole === "host") {
         onlineStatus =
-          "ROOM " + onlineCode + "  Â·  players " + (onlineConns.length + 1);
+          "ROOM " + onlineCode + "  ·  players " + (onlineConns.length + 1);
       }
     });
     conn.on("error", () => {});
@@ -10037,7 +10037,7 @@
       if (msg.t === "hello") {
         conn._pid = msg.id;
         onlineStatus =
-          "ROOM " + onlineCode + "  Â·  players " + (onlineConns.length + 1);
+          "ROOM " + onlineCode + "  ·  players " + (onlineConns.length + 1);
         if (onlineStarted) {
           sendTo(conn, {
             t: "start",
@@ -10076,7 +10076,7 @@
     } else {
       if (msg.t === "welcome") {
         if (msg.mode) onlinePlayMode = msg.mode;
-        onlineStatus = "JOINED ROOM " + onlineCode + "  Â·  waiting for host";
+        onlineStatus = "JOINED ROOM " + onlineCode + "  ·  waiting for host";
       } else if (msg.t === "state") {
         if (msg.id !== onlineMyId) onlineRemote[msg.id] = msg;
       } else if (msg.t === "hit") {
@@ -10135,7 +10135,7 @@
           text:
             "WAVE " +
             msg.w +
-            (coopPlayers > 1 ? "  Â·  " + coopPlayers + " PLAYERS" : ""),
+            (coopPlayers > 1 ? "  ·  " + coopPlayers + " PLAYERS" : ""),
           timer: 1.5,
           color: C.text,
         };
@@ -10165,7 +10165,7 @@
       return;
     }
     onlinePeer.on("open", () => {
-      onlineStatus = "ROOM " + onlineCode + "  Â·  players 1";
+      onlineStatus = "ROOM " + onlineCode + "  ·  players 1";
     });
     onlinePeer.on("error", (err) => {
       onlineStatus = "ERROR: " + (err && err.type ? err.type : "network");
@@ -10184,7 +10184,7 @@
           });
         }
         onlineStatus =
-          "ROOM " + onlineCode + "  Â·  players " + (onlineConns.length + 1);
+          "ROOM " + onlineCode + "  ·  players " + (onlineConns.length + 1);
       });
     });
   }
@@ -10216,7 +10216,7 @@
       conn.on("open", () => {
         sendTo(conn, { t: "hello", id: onlineMyId });
       });
-      onlineStatus = "JOINED ROOM " + code + "  Â·  waiting for host";
+      onlineStatus = "JOINED ROOM " + code + "  ·  waiting for host";
     });
     onlinePeer.on("error", (err) => {
       onlineStatus = "ERROR: " + (err && err.type ? err.type : "network");
@@ -11672,7 +11672,7 @@
     broadcastNet({ t: "gameover", sc: score, w: wave });
     state = "online";
     onlineStarted = false;
-    onlineStatus = "TEAM WIPED  Â·  KILLS " + score;
+    onlineStatus = "TEAM WIPED  ·  KILLS " + score;
     clearCombatForPvp();
     player.alive = false;
     playerGroup.visible = false;
@@ -11688,7 +11688,7 @@
     coopLives = 0;
     if (typeof msg.sc === "number") score = msg.sc;
     if (typeof msg.w === "number") wave = msg.w;
-    onlineStatus = "TEAM WIPED  Â·  KILLS " + score;
+    onlineStatus = "TEAM WIPED  ·  KILLS " + score;
     clearCombatForPvp();
     player.alive = false;
     playerGroup.visible = false;
@@ -11857,7 +11857,7 @@
 
     octx.fillStyle = C.dim;
     octx.font = "13px " + FONT;
-    octx.fillText("PVP OR CO-OP  Â·  HOST OR JOIN A ROOM", W / 2, 144);
+    octx.fillText("PVP OR CO-OP  ·  HOST OR JOIN A ROOM", W / 2, 144);
 
     if (!onlineRole) {
       const mp = MODE_PVP_BTN;
@@ -11944,7 +11944,7 @@
       octx.fillStyle = "#8fd8ff";
       octx.font = "bold 13px " + FONT;
       octx.fillText(
-        "MODE  Â·  " + onlinePlayMode.toUpperCase(),
+        "MODE  ·  " + onlinePlayMode.toUpperCase(),
         W / 2,
         196
       );
