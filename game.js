@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r143";
+  const BUILD = "20261203r145";
 
   const C = {
     text: "#e8f3ff",
@@ -265,6 +265,15 @@
   const GHOST_REVEAL_RANGE = WEAPONS.flame.range * 0.75;
   const GHOST_REVEAL_TIME = 1;
 
+  // Molotov ability: a thrown flask that shatters into a burning pool.
+  const MOLOTOV_CD = 8;
+  const MOLOTOV_SPEED = 18;
+  const MOLOTOV_RADIUS = 4;
+  const MOLOTOV_LIFE = 4;
+  const MOLOTOV_TICK = 0.3;
+  const MOLOTOV_DMG = 0.5;
+  const MOLOTOV_BURN = 2;
+
   const ABILITIES = {
     none: {
       name: "NONE",
@@ -333,14 +342,24 @@
     },
     airstrike: {
       name: "AIRSTRIKE",
-      blurb: "Bomb the cursor · 7 bombs",
-      stats: ["ABILITY", "7 BOMBS · DMG 1.5", "R 4.8 · 10s CD"],
+      blurb: "Bomb the cursor · 11 bombs",
+      stats: ["ABILITY", "11 BOMBS · DMG 1", "R 4.8 · 10s CD"],
+      coolBonus: 1,
+    },
+    molotov: {
+      name: "MOLOTOV",
+      blurb: "Fire · burning pool on the ground",
+      stats: [
+        "FIRE · POOL R " + MOLOTOV_RADIUS.toFixed(1),
+        "BURN " + MOLOTOV_BURN + "s",
+        "PIERCES HELD SHIELDS",
+      ],
       coolBonus: 1,
     },
   };
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame", "staff", "tome"];
-  const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "airstrike"];
+  const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "airstrike", "molotov"];
   const MINION_KINDS = [
     { kind: "normal", name: "SWORD SKELETON" },
     { kind: "basic", name: "SKELETON" },
@@ -1240,6 +1259,7 @@
   const grenades = [];
   const shockwaves = [];
   const bombs = [];
+  let strikeMark = null;
   const staffBeams = [];
   const minions = [];
   const MINION_CAP = 7;
@@ -1349,6 +1369,7 @@
   let turretCd = 0;
   let grenadeTurretCd = 0;
   let airstrikeCd = 0;
+  let molotovCd = 0;
   let sandboxGod = false;
   let sandboxEnemyIdx = 0;
   let sandboxCardIdx = 0;
@@ -2946,6 +2967,7 @@
     turretCd = 0;
     grenadeTurretCd = 0;
     airstrikeCd = 0;
+    molotovCd = 0;
     burstShots = 0;
     burstTimer = 0;
     hitscanBeamT = 0;
@@ -3125,6 +3147,7 @@
     turretCd = 0;
     grenadeTurretCd = 0;
     airstrikeCd = 0;
+    molotovCd = 0;
     burstShots = 0;
     burstTimer = 0;
     hitscanBeamT = 0;
@@ -4333,6 +4356,7 @@
     else if (selectedAbility === "turret") tryTurret("rifle");
     else if (selectedAbility === "grenadeturret") tryTurret("grenade");
     else if (selectedAbility === "airstrike") tryAirstrike();
+    else if (selectedAbility === "molotov") tryMolotov();
   }
 
   function tryAirstrike() {
@@ -5383,6 +5407,7 @@
       shockwaves[i].mat.dispose();
     }
     shockwaves.length = 0;
+    clearMolotovs();
   }
 
   function spawnShockwave(x, z, radius, color, dur) {
@@ -5575,20 +5600,26 @@
 
   function callPlayerAirstrike(cx, cz) {
     const radius = 4.8;
-    const scatter = 4.8;
-    for (let i = 0; i < 7; i++) {
+    const scatter = 6.4;
+    const count = 11;
+    let lastFuse = 0;
+    for (let i = 0; i < count; i++) {
       const ang = Math.random() * TAU;
-      const rad = Math.pow(Math.random(), 2.2) * scatter;
+      const rad = Math.pow(Math.random(), 1.9) * scatter;
+      const fuse = rand(1.3, 2.0);
+      if (fuse > lastFuse) lastFuse = fuse;
       bombs.push({
         x: clamp(cx + Math.cos(ang) * rad, -HALF_W + 1, HALF_W - 1),
         z: clamp(cz + Math.sin(ang) * rad, -HALF_D + 1, HALF_D - 1),
-        fuse: rand(0.6, 0.9),
+        fuse: fuse,
         radius: radius,
-        damage: 1.5,
+        damage: 1,
         hostile: false,
         dead: false,
       });
     }
+    // One marker for the whole strike instead of one per bomb.
+    strikeMark = { x: cx, z: cz, t: lastFuse, total: lastFuse, radius: radius };
     spawnPlaneShadow(cx, cz);
     tone("airstrike");
   }
@@ -5672,7 +5703,15 @@
   }
 
   function updateBombs(dt) {
-    if (state !== "playing" || bombs.length === 0) return;
+    if (state !== "playing") {
+      strikeMark = null;
+      return;
+    }
+    if (strikeMark) {
+      strikeMark.t -= dt;
+      if (strikeMark.t <= 0) strikeMark = null;
+    }
+    if (bombs.length === 0) return;
     for (let i = 0; i < bombs.length; i++) {
       const b = bombs[i];
       if (b.dead) continue;
@@ -5687,6 +5726,207 @@
       if (!bombs[i].dead) bombs[j++] = bombs[i];
     }
     bombs.length = j;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Molotov: a thrown flask that shatters into a burning pool.
+  // Fire ignores held shields (bulwark, shield, warden) because it burns on the
+  // ground, but shield HEALTH (armoured, elitelead) still absorbs it.
+  // ---------------------------------------------------------------------------
+
+  const molotovGeo = new THREE.SphereGeometry(0.26, 6, 4);
+  const molotovMat = new THREE.MeshBasicMaterial({ color: 0xffb24a });
+  const fireGeo = new THREE.CircleGeometry(1, 24);
+
+  const molotovs = [];
+  const fires = [];
+
+  function throwMolotov(tx, tz) {
+    const ox = player.x + player.aimX * (player.r + 0.35);
+    const oz = player.z + player.aimZ * (player.r + 0.35);
+    const dx = tx - ox;
+    const dz = tz - oz;
+    const dist = Math.hypot(dx, dz);
+    const ux = dist > 0.001 ? dx / dist : player.aimX;
+    const uz = dist > 0.001 ? dz / dist : player.aimZ;
+    const mesh = new THREE.Mesh(molotovGeo, molotovMat);
+    mesh.position.set(ox, 0.5, oz);
+    scene.add(mesh);
+    molotovs.push({
+      x: ox,
+      z: oz,
+      px: ox,
+      pz: oz,
+      vx: ux * MOLOTOV_SPEED,
+      vz: uz * MOLOTOV_SPEED,
+      r: 0.26,
+      fuse: Math.max(0.05, dist / MOLOTOV_SPEED),
+      trailT: 0,
+      mesh: mesh,
+      dead: false,
+    });
+    tone("grenade");
+  }
+
+  function tryMolotov() {
+    if (selectedAbility !== "molotov" || player.stun > 0 || !player.alive) {
+      return;
+    }
+    if (molotovCd > 0) return;
+    molotovCd = MOLOTOV_CD;
+    throwMolotov(aimPoint.x, aimPoint.z);
+  }
+
+  function igniteGround(x, z) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xff7a2a,
+      transparent: true,
+      opacity: 0.5,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(fireGeo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0.03, z);
+    mesh.scale.setScalar(MOLOTOV_RADIUS);
+    scene.add(mesh);
+    fires.push({
+      x: x,
+      z: z,
+      radius: MOLOTOV_RADIUS,
+      t: MOLOTOV_LIFE,
+      tickT: 0,
+      mesh: mesh,
+      mat: mat,
+      dead: false,
+    });
+    burst(x, 0.4, z, "#ff8a3a", 4, 10, 12);
+    burst(x, 0.4, z, "#ffd95e", 3, 8, 8);
+    tone("explode");
+  }
+
+  function shatterMolotov(m) {
+    if (m.dead) return;
+    m.dead = true;
+    scene.remove(m.mesh);
+    igniteGround(m.x, m.z);
+  }
+
+  function clearMolotovs() {
+    for (let i = 0; i < molotovs.length; i++) scene.remove(molotovs[i].mesh);
+    molotovs.length = 0;
+    for (let i = 0; i < fires.length; i++) {
+      scene.remove(fires[i].mesh);
+      fires[i].mat.dispose();
+    }
+    fires.length = 0;
+  }
+
+  function updateMolotovs(dt) {
+    if (state !== "playing") {
+      clearMolotovs();
+      return;
+    }
+    for (let i = 0; i < molotovs.length; i++) {
+      const m = molotovs[i];
+      if (m.dead) continue;
+      m.px = m.x;
+      m.pz = m.z;
+      m.x += m.vx * dt;
+      m.z += m.vz * dt;
+      m.mesh.position.set(m.x, 0.5, m.z);
+      m.trailT -= dt;
+      if (m.trailT <= 0) {
+        m.trailT = 0.05;
+        burst(m.x, 0.5, m.z, "#ff9a3a", 1.4, 4, 2);
+      }
+
+      let shatter = m.fuse <= 0;
+      if (
+        !shatter &&
+        (m.x < -HALF_W + m.r ||
+          m.x > HALF_W - m.r ||
+          m.z < -HALF_D + m.r ||
+          m.z > HALF_D - m.r)
+      ) {
+        shatter = true;
+      }
+      if (!shatter && segWallHit(m.px, m.pz, m.x, m.z, m.r)) shatter = true;
+      if (!shatter) {
+        // Break early on the first enemy it touches.
+        for (let k = 0; k < enemies.length; k++) {
+          const e = enemies[k];
+          if (e.dead) continue;
+          const rr = e.r + m.r;
+          const ex = e.x - m.x;
+          const ez = e.z - m.z;
+          if (ex * ex + ez * ez < rr * rr) {
+            shatter = true;
+            break;
+          }
+        }
+      }
+      if (shatter) shatterMolotov(m);
+    }
+    let j = 0;
+    for (let i = 0; i < molotovs.length; i++) {
+      if (!molotovs[i].dead) molotovs[j++] = molotovs[i];
+    }
+    molotovs.length = j;
+  }
+
+  function updateFires(dt) {
+    if (state !== "playing") {
+      clearMolotovs();
+      return;
+    }
+    const coopClient = mode === "coop" && onlineRole === "client";
+    for (let i = 0; i < fires.length; i++) {
+      const f = fires[i];
+      if (f.dead) continue;
+      f.t -= dt;
+      if (f.t <= 0) {
+        f.dead = true;
+        scene.remove(f.mesh);
+        f.mat.dispose();
+        continue;
+      }
+      f.tickT -= dt;
+      if (f.tickT <= 0) {
+        f.tickT += MOLOTOV_TICK;
+        burst(
+          f.x + rand(-f.radius * 0.6, f.radius * 0.6),
+          0.3,
+          f.z + rand(-f.radius * 0.6, f.radius * 0.6),
+          "#ff7a2a",
+          1.3,
+          4,
+          2
+        );
+        for (let k = 0; k < enemies.length; k++) {
+          const e = enemies[k];
+          if (e.dead) continue;
+          const dx = e.x - f.x;
+          const dz = e.z - f.z;
+          const rr = f.radius + e.r * 0.5;
+          if (dx * dx + dz * dz > rr * rr) continue;
+          if (coopClient) {
+            sendCoopEnemyHit(e, false, MOLOTOV_DMG, null, false, false, "fire");
+          } else {
+            damageEnemyBody(e, MOLOTOV_DMG, "fire");
+          }
+          applyBurn(e, MOLOTOV_BURN);
+        }
+      }
+      const lifeFrac = clamp(f.t / MOLOTOV_LIFE, 0, 1);
+      f.mat.opacity =
+        0.5 * (0.55 + 0.45 * lifeFrac) * (0.85 + 0.15 * Math.sin(time * 12));
+    }
+    let j = 0;
+    for (let i = 0; i < fires.length; i++) {
+      if (!fires[i].dead) fires[j++] = fires[i];
+    }
+    fires.length = j;
   }
 
   function laserCandidates(ax, az, range, usePvp, pierceShield) {
@@ -6453,7 +6693,8 @@
   // ---------------------------------------------------------------------------
 
   const PLANE_SPEED = 58;
-  const PLANE_LEAD = 43; // started this far back, so it is overhead in ~0.75s
+  const PLANE_DELAY = 1; // shows up a second after the ability is used
+  const PLANE_LEAD = 28; // then reaches the strike point in ~0.5s
   const PLANE_TAIL = 62;
   const planeShadowMat = new THREE.MeshBasicMaterial({
     color: 0x04060a,
@@ -6485,9 +6726,14 @@
   scene.add(planeShadow);
 
   let planeFlight = null;
+  let planePending = null;
 
   function spawnPlaneShadow(cx, cz) {
     if (graphicsLevel < 2) return;
+    planePending = { x: cx, z: cz, t: PLANE_DELAY };
+  }
+
+  function startPlaneFlight(cx, cz) {
     const ang = Math.random() * TAU;
     const dx = Math.cos(ang);
     const dz = Math.sin(ang);
@@ -6505,13 +6751,21 @@
   }
 
   function updatePlaneShadow(dt) {
-    if (!planeFlight) {
-      if (planeShadow.visible) planeShadow.visible = false;
-      return;
-    }
     if (state !== "playing" || paused || graphicsLevel < 2) {
+      planePending = null;
       planeFlight = null;
       planeShadow.visible = false;
+      return;
+    }
+    if (planePending) {
+      planePending.t -= dt;
+      if (planePending.t <= 0) {
+        startPlaneFlight(planePending.x, planePending.z);
+        planePending = null;
+      }
+    }
+    if (!planeFlight) {
+      if (planeShadow.visible) planeShadow.visible = false;
       return;
     }
     const f = planeFlight;
@@ -7592,6 +7846,9 @@
     if (airstrikeCd > 0) {
       airstrikeCd = Math.max(0, airstrikeCd - dt);
     }
+    if (molotovCd > 0) {
+      molotovCd = Math.max(0, molotovCd - dt);
+    }
     if (screenFlash > 0) screenFlash = Math.max(0, screenFlash - dt * 1.6);
     if (gunRecoil > 0) {
       gunRecoil *= Math.exp(-dt * 15);
@@ -7615,6 +7872,8 @@
     updateGrenades(dt);
     updateShockwaves(dt);
     updateBombs(dt);
+    updateMolotovs(dt);
+    updateFires(dt);
     compact(particles);
   }
 
@@ -7897,6 +8156,21 @@
       } else {
         label = keyLabel(bindings.ability) + " · AIRSTRIKE READY";
         col = "#ffb24a";
+      }
+      octx.fillStyle = col;
+      octx.font = "11px " + FONT;
+      octx.fillText(label, statusX, H - 66);
+    }
+
+    if (selectedAbility === "molotov") {
+      let label;
+      let col;
+      if (molotovCd > 0) {
+        label = "MOLOTOV CD " + molotovCd.toFixed(1) + "s";
+        col = "#7e8ea6";
+      } else {
+        label = keyLabel(bindings.ability) + " · MOLOTOV READY";
+        col = "#ff8a3a";
       }
       octx.fillStyle = col;
       octx.font = "11px " + FONT;
@@ -9277,9 +9551,48 @@
         octx.stroke();
       }
 
+      // The player's airstrike shows one large strike marker instead of one
+      // ring per bomb; hostile (enemy) strikes keep their per-bomb warnings.
+      if (strikeMark) {
+        const sm = strikeMark;
+        const p = projectTo(sm.x, 0.04, sm.z);
+        const pxPer = W / (CAM_HALF_W * 2);
+        const rad = Math.max(20, sm.radius * pxPer);
+        const pulse = 0.5 + 0.5 * Math.sin(time * 9);
+        const fade = clamp(sm.t / 0.45, 0, 1);
+        octx.fillStyle =
+          "rgba(255,92,84," + ((0.09 + 0.07 * pulse) * fade).toFixed(3) + ")";
+        octx.beginPath();
+        octx.arc(p.x, p.y, rad, 0, TAU);
+        octx.fill();
+        octx.strokeStyle =
+          "rgba(255,120,96," + ((0.45 + 0.3 * pulse) * fade).toFixed(3) + ")";
+        octx.lineWidth = 2;
+        octx.beginPath();
+        octx.arc(p.x, p.y, rad, 0, TAU);
+        octx.stroke();
+        octx.beginPath();
+        octx.arc(p.x, p.y, rad * 0.55, 0, TAU);
+        octx.stroke();
+        octx.beginPath();
+        for (let k = 0; k < 4; k++) {
+          const a = k * (TAU / 4);
+          octx.moveTo(
+            p.x + Math.cos(a) * rad * 0.72,
+            p.y + Math.sin(a) * rad * 0.72
+          );
+          octx.lineTo(
+            p.x + Math.cos(a) * rad * 1.18,
+            p.y + Math.sin(a) * rad * 1.18
+          );
+        }
+        octx.stroke();
+      }
+
       for (let i = 0; i < bombs.length; i++) {
         const b = bombs[i];
         if (b.dead) continue;
+        if (!b.hostile) continue;
         const p = projectTo(b.x, 0.04, b.z);
         const pulse = 0.5 + 0.5 * Math.sin(time * 16 + b.x * 0.3);
         const r = 10 + 3 * pulse;
