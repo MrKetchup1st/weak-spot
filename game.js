@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261127r138";
+  const BUILD = "20261203r139";
 
   const C = {
     text: "#e8f3ff",
@@ -521,18 +521,95 @@
     return t;
   }
 
+  // Grass field — the alternate "map" theme. Only shown on graphics 2 and 3.
+  function makeGrassTexture() {
+    const S = 256;
+    const c = document.createElement("canvas");
+    c.width = S;
+    c.height = S;
+    const g = c.getContext("2d");
+    g.fillStyle = "#2f6b26";
+    g.fillRect(0, 0, S, S);
+
+    // Wrapped copies keep the tile seamless on its four edges.
+    function wrapDot(x, y, r, fill) {
+      g.fillStyle = fill;
+      for (let ox = -1; ox <= 1; ox++) {
+        const px = x + ox * S;
+        if (px < -r || px > S + r) continue;
+        for (let oy = -1; oy <= 1; oy++) {
+          const py = y + oy * S;
+          if (py < -r || py > S + r) continue;
+          g.beginPath();
+          g.arc(px, py, r, 0, TAU);
+          g.fill();
+        }
+      }
+    }
+
+    // Broad tonal patches.
+    for (let i = 0; i < 168; i++) {
+      wrapDot(
+        Math.random() * S,
+        Math.random() * S,
+        6 + Math.random() * 13,
+        Math.random() < 0.5 ? "#357430" : "#2a5f22"
+      );
+    }
+    // Fine speckle.
+    const speck = ["#3f8036", "#488f3c", "#367a2c", "#295a20", "#54a044"];
+    for (let i = 0; i < 2400; i++) {
+      wrapDot(
+        Math.random() * S,
+        Math.random() * S,
+        0.6 + Math.random() * 1.1,
+        speck[(Math.random() * speck.length) | 0]
+      );
+    }
+    // Blades, kept off the tile edge so the repeat does not tear.
+    g.lineWidth = 1;
+    for (let i = 0; i < 940; i++) {
+      const x = 5 + Math.random() * (S - 10);
+      const y = 7 + Math.random() * (S - 14);
+      const h = 3 + Math.random() * 5;
+      const lean = (Math.random() - 0.5) * 3;
+      g.strokeStyle = Math.random() < 0.5 ? "#5aab48" : "#3d8a32";
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + lean * 0.5, y - h * 0.6, x + lean, y - h);
+      g.stroke();
+    }
+
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set((HALF_W * 2) / 8, (HALF_D * 2) / 8);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 1;
+    return t;
+  }
+
+  const floorMatGrid = new THREE.MeshLambertMaterial({
+    map: makeGridTexture(),
+  });
+  const floorMatGrass = new THREE.MeshLambertMaterial({
+    map: makeGrassTexture(),
+  });
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(HALF_W * 2, HALF_D * 2),
-    new THREE.MeshLambertMaterial({ map: makeGridTexture() })
+    floorMatGrid
   );
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
 
   const wallMat = new THREE.MeshLambertMaterial({ color: 0x1a2433 });
+  const wallMatGrass = new THREE.MeshLambertMaterial({ color: 0x74c247 });
+  const wallMeshes = [];
 
   function addWall(w, h, d, x, z) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
     m.position.set(x, h / 2, z);
+    wallMeshes.push(m);
     scene.add(m);
   }
 
@@ -548,6 +625,8 @@
     { x: 0, z: -14, w: 1.2, d: 6 },
   ];
   const innerWallMat = new THREE.MeshLambertMaterial({ color: 0x2a3a52 });
+  const innerWallMatGrass = new THREE.MeshLambertMaterial({ color: 0x9ade63 });
+  const innerWallMeshes = [];
   for (let i = 0; i < INNER_WALLS.length; i++) {
     const wl = INNER_WALLS[i];
     wl.minX = wl.x - wl.w / 2;
@@ -556,8 +635,50 @@
     wl.maxZ = wl.z + wl.d / 2;
     const m = new THREE.Mesh(new THREE.BoxGeometry(wl.w, 1.6, wl.d), innerWallMat);
     m.position.set(wl.x, 0.8, wl.z);
+    innerWallMeshes.push(m);
     scene.add(m);
   }
+
+  // Scattered grass tufts, part of the same map theme. One instanced draw.
+  const TUFT_COUNT = 200;
+  const tuftGeo = new THREE.ConeGeometry(0.11, 0.5, 3);
+  const tuftMat = new THREE.MeshLambertMaterial({ color: 0x3f8a2e });
+  const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, TUFT_COUNT);
+  {
+    const dummy = new THREE.Object3D();
+    let placed = 0;
+    let guard = 0;
+    while (placed < TUFT_COUNT && guard < TUFT_COUNT * 40) {
+      guard++;
+      const x = rand(-HALF_W + 1.5, HALF_W - 1.5);
+      const z = rand(-HALF_D + 1.5, HALF_D - 1.5);
+      let blocked = false;
+      for (let i = 0; i < INNER_WALLS.length; i++) {
+        const wl = INNER_WALLS[i];
+        if (
+          x > wl.minX - 1.1 &&
+          x < wl.maxX + 1.1 &&
+          z > wl.minZ - 1.1 &&
+          z < wl.maxZ + 1.1
+        ) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+      dummy.position.set(x, 0.2, z);
+      dummy.rotation.set(0, Math.random() * TAU, 0);
+      const s = rand(0.7, 1.35);
+      dummy.scale.set(s, rand(0.8, 1.4), s);
+      dummy.updateMatrix();
+      tufts.setMatrixAt(placed, dummy.matrix);
+      placed++;
+    }
+    tufts.count = placed;
+    tufts.instanceMatrix.needsUpdate = true;
+  }
+  tufts.visible = false;
+  scene.add(tufts);
 
   const NAV_CS = 1;
   const NAV_COLS = Math.round((HALF_W * 2) / NAV_CS);
@@ -1298,6 +1419,24 @@
     return hitboxOn && hitboxesUnlocked();
   }
 
+  // The grass map is part of the graphics-2/3 presentation only: at graph-1 the
+  // arena stays exactly as it was (dark grid, dark walls).
+  function syncArenaTheme() {
+    const grass = graphicsLevel >= 2;
+    floor.material = grass ? floorMatGrass : floorMatGrid;
+    for (let i = 0; i < wallMeshes.length; i++) {
+      wallMeshes[i].material = grass ? wallMatGrass : wallMat;
+    }
+    for (let i = 0; i < innerWallMeshes.length; i++) {
+      innerWallMeshes[i].material = grass ? innerWallMatGrass : innerWallMat;
+    }
+    tufts.visible = grass;
+    const bg = grass ? 0x0e1a12 : 0x0b0f16;
+    scene.background.set(bg);
+    scene.fog.color.set(bg);
+    renderer.setClearColor(bg, 1);
+  }
+
   function applyGraphics() {
     graphicsLevel = Math.max(
       1,
@@ -1314,6 +1453,7 @@
     renderer.setSize(W, H, false);
     particleCap =
       graphicsLevel >= 3 ? 480 : graphicsLevel >= 2 ? 340 : 240;
+    syncArenaTheme();
     try {
       localStorage.setItem(
         "weakspot3d_graphics",
@@ -6092,6 +6232,185 @@
       });
     }
     tone("espit");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Enemy drift: kicked-up leaves and grass
+  //
+  // Moving enemies displace a little green debris: small quads (leaves and
+  // blades) that drift, spin and fade out. One shared non-indexed quad soup
+  // with per-vertex alpha, and deliberately faint so it reads as disturbed
+  // ground rather than as a bright effect.
+  // ---------------------------------------------------------------------------
+
+  const DRIFT_MAX = 640;
+  const DRIFT_VERTS = DRIFT_MAX * 6;
+  const DRIFT_ALPHA = 0.3;
+  const DRIFT_Y = 0.014;
+  const DRIFT_SPAWN_INTERVAL = 0.055;
+  const DRIFT_GREENS = ["#4f9c3c", "#5aa844", "#6fc04a", "#7ccb57", "#3f8a34"];
+  const DRIFT_RGB = DRIFT_GREENS.map(function (hex) {
+    return [
+      parseInt(hex.slice(1, 3), 16) / 255,
+      parseInt(hex.slice(3, 5), 16) / 255,
+      parseInt(hex.slice(5, 7), 16) / 255,
+    ];
+  });
+  const driftPos = new Float32Array(DRIFT_VERTS * 3);
+  const driftCol = new Float32Array(DRIFT_VERTS * 4);
+  const driftPosAttr = new THREE.BufferAttribute(driftPos, 3);
+  const driftColAttr = new THREE.BufferAttribute(driftCol, 4);
+  driftPosAttr.setUsage(THREE.DynamicDrawUsage);
+  driftColAttr.setUsage(THREE.DynamicDrawUsage);
+  const driftGeo = new THREE.BufferGeometry();
+  driftGeo.setAttribute("position", driftPosAttr);
+  driftGeo.setAttribute("color", driftColAttr);
+  driftGeo.setDrawRange(0, 0);
+  const driftMesh = new THREE.Mesh(
+    driftGeo,
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  driftMesh.frustumCulled = false;
+  scene.add(driftMesh);
+
+  const drift = [];
+
+  function spawnDrift(e, dx, dz) {
+    if (drift.length >= DRIFT_MAX) return;
+    const len = Math.hypot(dx, dz);
+    const backX = len > 0.0001 ? -dx / len : 0;
+    const backZ = len > 0.0001 ? -dz / len : 0;
+    const perpX = -backZ;
+    const perpZ = backX;
+    const side = rand(-0.9, 0.9);
+    drift.push({
+      x: e.x + backX * e.r * 0.75 + perpX * side * 0.25,
+      z: e.z + backZ * e.r * 0.75 + perpZ * side * 0.25,
+      vx: backX * rand(0.8, 2.4) + perpX * side,
+      vz: backZ * rand(0.8, 2.4) + perpZ * side,
+      rot: Math.random() * TAU,
+      rotV: rand(-2.4, 2.4),
+      w: rand(0.07, 0.15),
+      h: rand(0.13, 0.3),
+      life: rand(0.6, 1.1),
+      age: 0,
+      rgb: DRIFT_RGB[(Math.random() * DRIFT_RGB.length) | 0],
+    });
+  }
+
+  function clearDrift() {
+    if (drift.length) drift.length = 0;
+    if (driftGeo.drawRange.count) driftGeo.setDrawRange(0, 0);
+  }
+
+  function updateEnemyDrift(dt) {
+    if (state !== "playing" || paused) {
+      clearDrift();
+      return;
+    }
+
+    // Emit only while an enemy is actually moving.
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      if (e.driftPX === undefined) {
+        e.driftPX = e.x;
+        e.driftPZ = e.z;
+        e.driftT = 0;
+      }
+      const dx = e.x - e.driftPX;
+      const dz = e.z - e.driftPZ;
+      e.driftPX = e.x;
+      e.driftPZ = e.z;
+      const inv = 1 / Math.max(dt, 0.0001);
+      const speed2 = (dx * dx + dz * dz) * inv * inv;
+      if (speed2 > 0.3) {
+        e.driftT -= dt;
+        let guard = 0;
+        while (e.driftT <= 0 && guard++ < 4) {
+          spawnDrift(e, dx, dz);
+          e.driftT += DRIFT_SPAWN_INTERVAL;
+        }
+      } else {
+        e.driftT = 0;
+      }
+    }
+
+    for (let i = drift.length - 1; i >= 0; i--) {
+      const d = drift[i];
+      d.age += dt;
+      if (d.age >= d.life) {
+        drift.splice(i, 1);
+        continue;
+      }
+      d.x += d.vx * dt;
+      d.z += d.vz * dt;
+      const drag = 1 - Math.min(1, dt * 3.2);
+      d.vx *= drag;
+      d.vz *= drag;
+      d.rot += d.rotV * dt;
+    }
+
+    let verts = 0;
+    for (let i = 0; i < drift.length; i++) {
+      if (verts + 6 > DRIFT_VERTS) break;
+      const d = drift[i];
+      const fade = 1 - d.age / d.life;
+      const a = DRIFT_ALPHA * fade * fade;
+      if (a <= 0.003) continue;
+      const c = Math.cos(d.rot);
+      const s = Math.sin(d.rot);
+      const ax = c * d.w * 0.5;
+      const az = s * d.w * 0.5;
+      const bx = -s * d.h * 0.5;
+      const bz = c * d.h * 0.5;
+      const x1 = d.x + ax + bx;
+      const z1 = d.z + az + bz;
+      const x2 = d.x - ax + bx;
+      const z2 = d.z - az + bz;
+      const x3 = d.x - ax - bx;
+      const z3 = d.z - az - bz;
+      const x4 = d.x + ax - bx;
+      const z4 = d.z + az - bz;
+      const p = verts * 3;
+      const q = verts * 4;
+      // triangle 1: 1,2,3
+      driftPos[p] = x1;
+      driftPos[p + 1] = DRIFT_Y;
+      driftPos[p + 2] = z1;
+      driftPos[p + 3] = x2;
+      driftPos[p + 4] = DRIFT_Y;
+      driftPos[p + 5] = z2;
+      driftPos[p + 6] = x3;
+      driftPos[p + 7] = DRIFT_Y;
+      driftPos[p + 8] = z3;
+      // triangle 2: 1,3,4
+      driftPos[p + 9] = x1;
+      driftPos[p + 10] = DRIFT_Y;
+      driftPos[p + 11] = z1;
+      driftPos[p + 12] = x3;
+      driftPos[p + 13] = DRIFT_Y;
+      driftPos[p + 14] = z3;
+      driftPos[p + 15] = x4;
+      driftPos[p + 16] = DRIFT_Y;
+      driftPos[p + 17] = z4;
+      for (let k = 0; k < 6; k++) {
+        driftCol[q + k * 4] = d.rgb[0];
+        driftCol[q + k * 4 + 1] = d.rgb[1];
+        driftCol[q + k * 4 + 2] = d.rgb[2];
+        driftCol[q + k * 4 + 3] = a;
+      }
+      verts += 6;
+    }
+
+    driftGeo.setDrawRange(0, verts);
+    driftPosAttr.needsUpdate = true;
+    driftColAttr.needsUpdate = true;
   }
 
   // ---------------------------------------------------------------------------
@@ -11080,6 +11399,7 @@
 
     if (state === "playing" && !paused) update(dt);
     if (!paused) updateFx(dt);
+    updateEnemyDrift(dt);
 
     syncPlayerMesh();
     renderer.render(scene, camera);
