@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r149";
+  const BUILD = "20261203r150";
 
   const C = {
     text: "#e8f3ff",
@@ -49,7 +49,7 @@
     bulwark: { r: 1.6, speed: 2.0, weakR: 0.5, orbit: 2.3, orbitSpd: 0.6, color: "#6f8fa8", score: 550, spin: 0.2, hp: 20, barY: 2.9, shieldHp: 40 },
     general: { r: 1.1, speed: 4, weakR: 0.38, orbit: 1.55, orbitSpd: 1.4, color: "#c95d4c", score: 600, spin: 0, hp: 5, barY: 2.4 },
     ghost: { r: 0.95, speed: 4.2, weakR: 0.38, orbit: 1.5, orbitSpd: 1.6, color: "#b8c9dd", score: 250, spin: 0, hp: 6, barY: 2.0 },
-    splitter: { r: 1.15, speed: 3.6, weakR: 0.4, orbit: 1.7, orbitSpd: 1.3, color: "#7b93d9", score: 260, spin: 0.7, hp: 10, barY: 2.2 },
+    splitter: { r: 1.15, speed: 3.6, weakR: 0.4, orbit: 1.7, orbitSpd: 1.3, color: "#5a3f26", score: 260, spin: 0.7, hp: 10, barY: 2.2 },
     breaker: { r: 1.6, speed: 2.9, weakR: 0.5, orbit: 2.3, orbitSpd: 0.9, color: "#ff8fc4", score: 620, spin: 0.5, hp: 26, barY: 2.75, resist: { bullet: 0.85 } },
   };
 
@@ -901,8 +901,8 @@
       opacity: 0.78,
     }),
     splitter: new THREE.MeshLambertMaterial({
-      color: 0x7b93d9,
-      emissive: 0x121a33,
+      color: 0x5a3f26,
+      emissive: 0x1a1208,
     }),
     breaker: new THREE.MeshLambertMaterial({
       color: 0xff8fc4,
@@ -6514,6 +6514,10 @@
         });
       }
     } else if (e.type === "splitter") {
+      // dirt kicked up as the shell breaks apart
+      burst(e.x, 0.45, e.z, "#6b4a2a", 2, 7, 10);
+      burst(e.x, 0.45, e.z, "#8a6a44", 1.5, 5, 8);
+      burst(e.x, 0.6, e.z, "#c9b79a", 1, 4, 6);
       markers.push({
         x: clamp(e.x, -HALF_W + 1, HALF_W - 1),
         z: clamp(e.z, -HALF_D + 1, HALF_D - 1),
@@ -6521,6 +6525,17 @@
         timer: 0.5,
       });
     } else if (e.type === "breaker") {
+      // confetti
+      const confetti = [
+        "#ff8fc4",
+        "#ffe873",
+        "#7be6ff",
+        "#9fe8a8",
+        "#c08bff",
+      ];
+      for (let c = 0; c < confetti.length; c++) {
+        burst(e.x, 0.9, e.z, confetti[c], 2, 8, 8);
+      }
       for (let k = 0; k < 3; k++) {
         const a = (k / 3) * TAU;
         markers.push({
@@ -7008,7 +7023,9 @@
       e.type === "elitelead" ||
       e.type === "ravager" ||
       e.type === "bulwark" ||
-      e.type === "ghost"
+      e.type === "ghost" ||
+      e.type === "splitter" ||
+      e.type === "breaker"
     ) {
       const steer = navDir(e, tx, tz, targetId);
       let sx = steer ? steer.x : nx;
@@ -7036,7 +7053,12 @@
         if (e.bulwarkHiding) {
           cover = findAnyTankCover(e);
         }
-      } else if (SWARM_TYPES[e.type] || e.type === "ghost") {
+      } else if (
+        SWARM_TYPES[e.type] ||
+        e.type === "ghost" ||
+        e.type === "splitter" ||
+        e.type === "breaker"
+      ) {
         e.coverHide = false;
         e.coverTarget = null;
       } else {
