@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r147";
+  const BUILD = "20261203r148";
 
   const C = {
     text: "#e8f3ff",
@@ -278,6 +278,18 @@
   const MOLOTOV_DMG = 0.5;
   const MOLOTOV_BURN = 2;
 
+  // Napalm strike: a cluster of small incendiary bombs, each leaving a
+  // short-lived pool that behaves like a miniature molotov.
+  const NAPALM_CD = 12;
+  const NAPALM_BOMBS = 8;
+  const NAPALM_DMG = 0.2;
+  const NAPALM_BLAST = 2.2;
+  const NAPALM_SCATTER = 7;
+  const NAPALM_FIRE_R = 2.2;
+  const NAPALM_FIRE_LIFE = 2.6;
+  const NAPALM_TICK_DMG = 0.35;
+  const NAPALM_BURN = 2;
+
   const ABILITIES = {
     none: {
       name: "NONE",
@@ -360,10 +372,20 @@
       ],
       coolBonus: 1,
     },
+    napalm: {
+      name: "NAPALM STRIKE",
+      blurb: "8 incendiary bombs · fire pools",
+      stats: [
+        "8 BOMBS · DMG " + NAPALM_DMG,
+        "POOLS R " + NAPALM_FIRE_R.toFixed(1) + " · " + NAPALM_FIRE_LIFE + "s",
+        NAPALM_CD + "s CD",
+      ],
+      coolBonus: 1,
+    },
   };
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame", "staff", "tome"];
-  const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "airstrike", "molotov"];
+  const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "airstrike", "molotov", "napalm"];
   const MINION_KINDS = [
     { kind: "normal", name: "SWORD SKELETON" },
     { kind: "basic", name: "SKELETON" },
@@ -1384,6 +1406,7 @@
   let grenadeTurretCd = 0;
   let airstrikeCd = 0;
   let molotovCd = 0;
+  let napalmCd = 0;
   let sandboxGod = false;
   let sandboxEnemyIdx = 0;
   let sandboxCardIdx = 0;
@@ -2982,6 +3005,7 @@
     grenadeTurretCd = 0;
     airstrikeCd = 0;
     molotovCd = 0;
+    napalmCd = 0;
     burstShots = 0;
     burstTimer = 0;
     hitscanBeamT = 0;
@@ -3162,6 +3186,7 @@
     grenadeTurretCd = 0;
     airstrikeCd = 0;
     molotovCd = 0;
+    napalmCd = 0;
     burstShots = 0;
     burstTimer = 0;
     hitscanBeamT = 0;
@@ -4374,6 +4399,7 @@
     else if (selectedAbility === "grenadeturret") tryTurret("grenade");
     else if (selectedAbility === "airstrike") tryAirstrike();
     else if (selectedAbility === "molotov") tryMolotov();
+    else if (selectedAbility === "napalm") tryNapalm();
   }
 
   function tryAirstrike() {
@@ -5717,6 +5743,16 @@
         }
       }
     }
+    if (b.napalm) {
+      igniteGround(
+        b.x,
+        b.z,
+        NAPALM_FIRE_R,
+        NAPALM_FIRE_LIFE,
+        NAPALM_TICK_DMG,
+        NAPALM_BURN
+      );
+    }
   }
 
   function updateBombs(dt) {
@@ -5789,6 +5825,45 @@
     tone("grenade");
   }
 
+
+  function tryNapalm() {
+    if (selectedAbility !== "napalm" || player.stun > 0 || !player.alive) {
+      return;
+    }
+    if (napalmCd > 0) return;
+    napalmCd = NAPALM_CD;
+    callPlayerNapalm(aimPoint.x, aimPoint.z);
+  }
+
+  function callPlayerNapalm(cx, cz) {
+    let lastFuse = 0;
+    for (let i = 0; i < NAPALM_BOMBS; i++) {
+      const ang = Math.random() * TAU;
+      const rad = Math.pow(Math.random(), 0.9) * NAPALM_SCATTER;
+      const fuse = rand(1.1, 1.5);
+      if (fuse > lastFuse) lastFuse = fuse;
+      bombs.push({
+        x: clamp(cx + Math.cos(ang) * rad, -HALF_W + 1, HALF_W - 1),
+        z: clamp(cz + Math.sin(ang) * rad, -HALF_D + 1, HALF_D - 1),
+        fuse: fuse,
+        radius: NAPALM_BLAST,
+        damage: NAPALM_DMG,
+        napalm: true,
+        hostile: false,
+        dead: false,
+      });
+    }
+    strikeMark = {
+      x: cx,
+      z: cz,
+      t: lastFuse,
+      total: lastFuse,
+      radius: NAPALM_SCATTER,
+    };
+    spawnPlaneShadow(cx, cz);
+    tone("airstrike");
+  }
+
   function tryMolotov() {
     if (selectedAbility !== "molotov" || player.stun > 0 || !player.alive) {
       return;
@@ -5798,7 +5873,9 @@
     throwMolotov(aimPoint.x, aimPoint.z);
   }
 
-  function igniteGround(x, z) {
+  function igniteGround(x, z, radius, life, tickDmg, burnDur) {
+    const rad = radius || MOLOTOV_RADIUS;
+    const dur = life || MOLOTOV_LIFE;
     const mat = new THREE.MeshBasicMaterial({
       color: 0xff7a2a,
       transparent: true,
@@ -5809,13 +5886,16 @@
     const mesh = new THREE.Mesh(fireGeo, mat);
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x, 0.03, z);
-    mesh.scale.setScalar(MOLOTOV_RADIUS);
+    mesh.scale.setScalar(rad);
     scene.add(mesh);
     fires.push({
       x: x,
       z: z,
-      radius: MOLOTOV_RADIUS,
-      t: MOLOTOV_LIFE,
+      radius: rad,
+      t: dur,
+      life: dur,
+      dmg: tickDmg || MOLOTOV_DMG,
+      burnDur: burnDur || MOLOTOV_BURN,
       tickT: 0,
       mesh: mesh,
       mat: mat,
@@ -5941,14 +6021,14 @@
           const rr = f.radius + e.r * 0.5;
           if (dx * dx + dz * dz > rr * rr) continue;
           if (coopClient) {
-            sendCoopEnemyHit(e, false, MOLOTOV_DMG, null, false, false, "fire");
+            sendCoopEnemyHit(e, false, f.dmg, null, false, false, "fire");
           } else {
-            damageEnemyBody(e, MOLOTOV_DMG, "fire");
+            damageEnemyBody(e, f.dmg, "fire");
           }
-          applyBurn(e, MOLOTOV_BURN);
+          applyBurn(e, f.burnDur);
         }
       }
-      const lifeFrac = clamp(f.t / MOLOTOV_LIFE, 0, 1);
+      const lifeFrac = clamp(f.t / f.life, 0, 1);
       f.mat.opacity =
         0.5 * (0.55 + 0.45 * lifeFrac) * (0.85 + 0.15 * Math.sin(time * 12));
     }
@@ -7896,6 +7976,9 @@
     if (molotovCd > 0) {
       molotovCd = Math.max(0, molotovCd - dt);
     }
+    if (napalmCd > 0) {
+      napalmCd = Math.max(0, napalmCd - dt);
+    }
     if (screenFlash > 0) screenFlash = Math.max(0, screenFlash - dt * 1.6);
     if (gunRecoil > 0) {
       gunRecoil *= Math.exp(-dt * 15);
@@ -8218,6 +8301,21 @@
       } else {
         label = keyLabel(bindings.ability) + " · MOLOTOV READY";
         col = "#ff8a3a";
+      }
+      octx.fillStyle = col;
+      octx.font = "11px " + FONT;
+      octx.fillText(label, statusX, H - 66);
+    }
+
+    if (selectedAbility === "napalm") {
+      let label;
+      let col;
+      if (napalmCd > 0) {
+        label = "NAPALM CD " + napalmCd.toFixed(1) + "s";
+        col = "#7e8ea6";
+      } else {
+        label = keyLabel(bindings.ability) + " · NAPALM READY";
+        col = "#ff9a3a";
       }
       octx.fillStyle = col;
       octx.font = "11px " + FONT;
