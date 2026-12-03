@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r140";
+  const BUILD = "20261203r141";
 
   const C = {
     text: "#e8f3ff",
@@ -64,6 +64,14 @@
     { type: "spitter", role: "NONE", desc: "Keeps its distance and spits projectiles." },
     { type: "warden", role: "SUPPORT", desc: "Baton cone; off-cooldown hits are lethal." },
     { type: "gunner", role: "NONE", desc: "Sweeping 5-shot bursts. Its bullets stun." },
+    {
+      type: "ghost",
+      role: "NONE",
+      desc: [
+        "Invisible until it closes to 75% flamethrower range.",
+        "A hit reveals it for 1s. Its core can't be hit while hidden.",
+      ],
+    },
     { type: "runner", role: "SWARM", desc: "Very fast and fragile; rushes straight in." },
     { type: "charger", role: "SWARM", desc: "Winds up, then charges across the arena." },
     { type: "rusher", role: "SWARM", desc: "One-shot shield. Very fast until it pops, then slows." },
@@ -77,7 +85,6 @@
     { type: "healer", role: "SUPPORT", desc: "Heals nearby damaged enemies. Flees from you. Max 1 per wave." },
     { type: "elitelead", role: "ELITE", desc: "20 shield; resist scales with shield HP. Core protected until broken." },
     { type: "ravager", role: "ELITE", desc: "Elite rusher: 2 HP shield. Breaks into a stunned, slower form." },
-    { type: "ghost", role: "ELITE", desc: "Invisible until it closes to 75% flamethrower range. A hit reveals it for 1s. Its core cannot be hit while it is hidden." },
   ];
 
   const HEAT_COOL = 0.5;
@@ -8803,8 +8810,18 @@
       octx.fillText(item.role, x + 96, y + 54);
 
       octx.fillStyle = C.dim;
-      octx.font = "12px " + FONT;
-      octx.fillText(item.desc, x + 96, y + 76);
+      // A long description can be given as an array of lines to keep it inside
+      // the row instead of running past the box.
+      const descLines = Array.isArray(item.desc) ? item.desc : [item.desc];
+      if (descLines.length > 1) {
+        octx.font = "11px " + FONT;
+        for (let d = 0; d < descLines.length; d++) {
+          octx.fillText(descLines[d], x + 96, y + 68 + d * 14);
+        }
+      } else {
+        octx.font = "12px " + FONT;
+        octx.fillText(descLines[0], x + 96, y + 76);
+      }
 
       octx.textAlign = "right";
       octx.fillStyle = "#9fb0c6";
