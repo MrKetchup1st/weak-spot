@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r152";
+  const BUILD = "20261203r153";
 
   const C = {
     text: "#e8f3ff",
@@ -285,6 +285,9 @@
   const NAPALM_DMG = 0.2;
   const NAPALM_BLAST = 2.2;
   const NAPALM_SCATTER = 7;
+  // Minimum gap between the bombs' landing points, so one strike cannot stack
+  // its fire pools on the same square of ground.
+  const NAPALM_MIN_GAP = 3.2;
   const NAPALM_FIRE_R = 2.2;
   const NAPALM_FIRE_LIFE = 2.6;
   const NAPALM_TICK_DMG = 0.35;
@@ -5844,14 +5847,36 @@
 
   function callPlayerNapalm(cx, cz) {
     let lastFuse = 0;
+    const spots = [];
     for (let i = 0; i < NAPALM_BOMBS; i++) {
-      const ang = Math.random() * TAU;
-      const rad = Math.pow(Math.random(), 0.9) * NAPALM_SCATTER;
+      // Rejection-sample a landing point that keeps clear of the bombs already
+      // placed; if the strike is too cramped, take the roomiest candidate.
+      let pickX = cx;
+      let pickZ = cz;
+      let pickGap = -1;
+      for (let attempt = 0; attempt < 24; attempt++) {
+        const ang = Math.random() * TAU;
+        const rad = Math.pow(Math.random(), 0.9) * NAPALM_SCATTER;
+        const x = clamp(cx + Math.cos(ang) * rad, -HALF_W + 1, HALF_W - 1);
+        const z = clamp(cz + Math.sin(ang) * rad, -HALF_D + 1, HALF_D - 1);
+        let gap = Infinity;
+        for (let k = 0; k < spots.length; k++) {
+          const d = Math.hypot(x - spots[k].x, z - spots[k].z);
+          if (d < gap) gap = d;
+        }
+        if (gap > pickGap) {
+          pickGap = gap;
+          pickX = x;
+          pickZ = z;
+        }
+        if (gap >= NAPALM_MIN_GAP) break;
+      }
+      spots.push({ x: pickX, z: pickZ });
       const fuse = rand(1.1, 1.5);
       if (fuse > lastFuse) lastFuse = fuse;
       bombs.push({
-        x: clamp(cx + Math.cos(ang) * rad, -HALF_W + 1, HALF_W - 1),
-        z: clamp(cz + Math.sin(ang) * rad, -HALF_D + 1, HALF_D - 1),
+        x: pickX,
+        z: pickZ,
         fuse: fuse,
         radius: NAPALM_BLAST,
         damage: NAPALM_DMG,
