@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r150";
+  const BUILD = "20261203r151";
 
   const C = {
     text: "#e8f3ff",
@@ -270,7 +270,7 @@
   const GHOST_REVEAL_TIME = 1;
 
   // Molotov ability: a thrown flask that shatters into a burning pool.
-  const MOLOTOV_CD = 8;
+  const MOLOTOV_CD = 6;
   const MOLOTOV_SPEED = 60;
   const MOLOTOV_RADIUS = 4;
   const MOLOTOV_LIFE = 4;
@@ -5791,6 +5791,13 @@
   const molotovMat = new THREE.MeshBasicMaterial({ color: 0xffb24a });
   const fireGeo = new THREE.CircleGeometry(1, 24);
 
+  // Burning pools are a graphics-tier presentation: level 1 is the plain dark
+  // scorch patch with no particles at all, level 2 adds a few sparks, level 3
+  // keeps the full glowing pool. Gameplay is identical at every tier.
+  function fireFxTier() {
+    return graphicsLevel >= 3 ? 3 : graphicsLevel >= 2 ? 2 : 1;
+  }
+
   const molotovs = [];
   const fires = [];
 
@@ -5876,11 +5883,13 @@
   function igniteGround(x, z, radius, life, tickDmg, burnDur) {
     const rad = radius || MOLOTOV_RADIUS;
     const dur = life || MOLOTOV_LIFE;
+    const tier = fireFxTier();
+    const glowing = tier >= 2;
     const mat = new THREE.MeshBasicMaterial({
-      color: 0xff7a2a,
+      color: glowing ? 0xff7a2a : 0xb4531f,
       transparent: true,
-      opacity: 0.5,
-      blending: THREE.AdditiveBlending,
+      opacity: glowing ? 0.5 : 0.24,
+      blending: glowing ? THREE.AdditiveBlending : THREE.NormalBlending,
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(fireGeo, mat);
@@ -5897,12 +5906,18 @@
       dmg: tickDmg || MOLOTOV_DMG,
       burnDur: burnDur || MOLOTOV_BURN,
       tickT: 0,
+      fx: tier,
+      baseOpacity: glowing ? 0.5 : 0.24,
       mesh: mesh,
       mat: mat,
       dead: false,
     });
-    burst(x, 0.4, z, "#ff8a3a", 4, 10, 12);
-    burst(x, 0.4, z, "#ffd95e", 3, 8, 8);
+    if (tier >= 3) {
+      burst(x, 0.4, z, "#ff8a3a", 4, 10, 12);
+      burst(x, 0.4, z, "#ffd95e", 3, 8, 8);
+    } else if (tier === 2) {
+      burst(x, 0.35, z, "#ff8a3a", 2, 5, 3);
+    }
     tone("explode");
   }
 
@@ -6004,15 +6019,27 @@
       f.tickT -= dt;
       if (f.tickT <= 0) {
         f.tickT += MOLOTOV_TICK;
-        burst(
-          f.x + rand(-f.radius * 0.6, f.radius * 0.6),
-          0.3,
-          f.z + rand(-f.radius * 0.6, f.radius * 0.6),
-          "#ff7a2a",
-          1.3,
-          4,
-          2
-        );
+        if (f.fx >= 3) {
+          burst(
+            f.x + rand(-f.radius * 0.6, f.radius * 0.6),
+            0.3,
+            f.z + rand(-f.radius * 0.6, f.radius * 0.6),
+            "#ff7a2a",
+            1.3,
+            4,
+            2
+          );
+        } else if (f.fx === 2) {
+          burst(
+            f.x + rand(-f.radius * 0.6, f.radius * 0.6),
+            0.3,
+            f.z + rand(-f.radius * 0.6, f.radius * 0.6),
+            "#ff7a2a",
+            0.9,
+            2.6,
+            1
+          );
+        }
         for (let k = 0; k < enemies.length; k++) {
           const e = enemies[k];
           if (e.dead) continue;
@@ -6029,8 +6056,8 @@
         }
       }
       const lifeFrac = clamp(f.t / f.life, 0, 1);
-      f.mat.opacity =
-        0.5 * (0.55 + 0.45 * lifeFrac) * (0.85 + 0.15 * Math.sin(time * 12));
+      const flicker = f.fx >= 3 ? 0.85 + 0.15 * Math.sin(time * 12) : 1;
+      f.mat.opacity = f.baseOpacity * (0.55 + 0.45 * lifeFrac) * flicker;
     }
     let j = 0;
     for (let i = 0; i < fires.length; i++) {
