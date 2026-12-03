@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r141";
+  const BUILD = "20261203r143";
 
   const C = {
     text: "#e8f3ff",
@@ -3656,7 +3656,7 @@
     if (w >= 9) pool.push("gunner");
     if (w >= 5) pool.push("rusher");
     if (w >= 6) pool.push("healer");
-    if (w >= 6) pool.push("ghost");
+    if (w >= 4) pool.push("ghost");
     if (w >= 9) pool.push("ghost");
     return pool[(Math.random() * pool.length) | 0];
   }
@@ -5589,6 +5589,7 @@
         dead: false,
       });
     }
+    spawnPlaneShadow(cx, cz);
     tone("airstrike");
   }
 
@@ -6444,6 +6445,89 @@
     driftGeo.setDrawRange(0, verts);
     driftPosAttr.needsUpdate = true;
     driftColAttr.needsUpdate = true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Airstrike flyover: the shadow of a plane crossing the strike point.
+  // Part of the graphics 2/3 presentation, like the grass map.
+  // ---------------------------------------------------------------------------
+
+  const PLANE_SPEED = 58;
+  const PLANE_LEAD = 43; // started this far back, so it is overhead in ~0.75s
+  const PLANE_TAIL = 62;
+  const planeShadowMat = new THREE.MeshBasicMaterial({
+    color: 0x04060a,
+    transparent: true,
+    opacity: 0.26,
+    depthWrite: false,
+  });
+  const planeShadow = new THREE.Group();
+  {
+    const fuselage = new THREE.Mesh(
+      new THREE.BoxGeometry(0.62, 0.02, 4.4),
+      planeShadowMat
+    );
+    planeShadow.add(fuselage);
+    const wings = new THREE.Mesh(
+      new THREE.BoxGeometry(6.6, 0.02, 0.92),
+      planeShadowMat
+    );
+    wings.position.z = 0.25;
+    planeShadow.add(wings);
+    const tail = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 0.02, 0.55),
+      planeShadowMat
+    );
+    tail.position.z = -1.8;
+    planeShadow.add(tail);
+  }
+  planeShadow.visible = false;
+  scene.add(planeShadow);
+
+  let planeFlight = null;
+
+  function spawnPlaneShadow(cx, cz) {
+    if (graphicsLevel < 2) return;
+    const ang = Math.random() * TAU;
+    const dx = Math.cos(ang);
+    const dz = Math.sin(ang);
+    planeFlight = {
+      x: cx - dx * PLANE_LEAD,
+      z: cz - dz * PLANE_LEAD,
+      dx: dx,
+      dz: dz,
+      age: 0,
+      dur: (PLANE_LEAD + PLANE_TAIL) / PLANE_SPEED,
+    };
+    planeShadow.rotation.y = Math.atan2(dx, dz);
+    planeShadow.position.set(planeFlight.x, 0.021, planeFlight.z);
+    planeShadow.visible = true;
+  }
+
+  function updatePlaneShadow(dt) {
+    if (!planeFlight) {
+      if (planeShadow.visible) planeShadow.visible = false;
+      return;
+    }
+    if (state !== "playing" || paused || graphicsLevel < 2) {
+      planeFlight = null;
+      planeShadow.visible = false;
+      return;
+    }
+    const f = planeFlight;
+    f.age += dt;
+    if (f.age >= f.dur) {
+      planeFlight = null;
+      planeShadow.visible = false;
+      return;
+    }
+    f.x += f.dx * PLANE_SPEED * dt;
+    f.z += f.dz * PLANE_SPEED * dt;
+    planeShadow.position.set(f.x, 0.021, f.z);
+    const t = f.age / f.dur;
+    const fade = Math.min(1, t / 0.12, (1 - t) / 0.18);
+    planeShadow.visible = fade > 0;
+    planeShadowMat.opacity = 0.26 * Math.max(0, fade);
   }
 
   // ---------------------------------------------------------------------------
@@ -11469,6 +11553,7 @@
     if (state === "playing" && !paused) update(dt);
     if (!paused) updateFx(dt);
     updateEnemyDrift(dt);
+    updatePlaneShadow(dt);
 
     syncPlayerMesh();
     renderer.render(scene, camera);
