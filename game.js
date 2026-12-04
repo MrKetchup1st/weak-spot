@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r176";
+  const BUILD = "20261203r177";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -158,6 +158,21 @@
       spread: 0.12,
       speed: 49,
       damage: 1,
+      bulletR: 0.17,
+      life: 1.4,
+    },
+    uzi: {
+      name: "UZI",
+      blurb: "Bullet · fast SMG",
+      stats: ["BULLET · DMG 0.5", "AUTO · 0.10s", "WIDE SPREAD"],
+      category: "mainhand",
+      sfx: "shoot",
+      fireRate: 0.1,
+      heat: 0.075,
+      pellets: 1,
+      spread: 0.12,
+      speed: 49,
+      damage: 0.5,
       bulletR: 0.17,
       life: 1.4,
     },
@@ -454,7 +469,7 @@
     },
   };
 
-  const WEAPON_ORDER = ["rifle", "usp", "shotgun", "sniper", "railgun", "sword", "ballisticshield", "laser", "grenade", "flame", "staff", "tome"];
+  const WEAPON_ORDER = ["rifle", "usp", "uzi", "shotgun", "sniper", "railgun", "sword", "ballisticshield", "laser", "grenade", "flame", "staff", "tome"];
 
   // Weapon loadout categories. Everything currently lives in TWO-HAND; the
   // other two tabs are wired up and simply empty for now.
@@ -9426,6 +9441,11 @@
       octx.fillRect(-22, -5, 44, 9);
       octx.fillRect(-20, 4, 11, 13);
       octx.fillRect(10, -9, 6, 4);
+    } else if (key === "uzi") {
+      octx.fillRect(-24, -5, 44, 9);
+      octx.fillRect(-18, 4, 9, 14);
+      octx.fillRect(-4, 1, 12, 11);
+      octx.fillRect(10, -9, 5, 4);
     } else if (key === "sniper") {
       octx.fillRect(-32, -2, 62, 4);
       octx.fillRect(-36, 1, 10, 10);
