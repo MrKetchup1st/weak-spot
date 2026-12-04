@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r173";
+  const BUILD = "20261203r174";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -149,6 +149,7 @@
       blurb: "Bullet · semi-auto pistol",
       stats: ["BULLET · DMG 1", "SEMI-AUTO · 0.23s", "RIFLE ACCURACY"],
       category: "mainhand",
+      categories: ["mainhand", "offhand"],
       semi: true,
       sfx: "shoot",
       fireRate: 0.225,
@@ -464,13 +465,18 @@
   ];
   let weaponCat = "two-hand";
 
-  function weaponCategory(key) {
+  function weaponCategoriesOf(key) {
     const w = WEAPONS[key];
-    return (w && w.category) || "two-hand";
+    if (w && Array.isArray(w.categories)) return w.categories;
+    return [(w && w.category) || "two-hand"];
+  }
+
+  function weaponCategory(key) {
+    return weaponCategoriesOf(key)[0];
   }
 
   function weaponList() {
-    return WEAPON_ORDER.filter((k) => weaponCategory(k) === weaponCat);
+    return WEAPON_ORDER.filter((k) => weaponCategoriesOf(k).indexOf(weaponCat) >= 0);
   }
 
   function weaponCatRects() {
@@ -2353,7 +2359,7 @@
       }
       const key = garageRowAt(p.x, p.y);
       if (key) {
-        if (weaponCategory(key) === "offhand") selectedOffhand = key;
+        if (weaponCat === "offhand") selectedOffhand = key;
         else selectedWeapon = key;
         tone("cool");
         return;
@@ -4813,8 +4819,12 @@
   }
 
   // True when the shield is equipped and the point sits in front of the player.
+  function shieldHeld() {
+    return offhandActive() && selectedOffhand === "ballisticshield";
+  }
+
   function playerShieldBlocks(sx, sz) {
-    if (!player.alive || !offhandActive()) return false;
+    if (!player.alive || !shieldHeld()) return false;
     const dx = sx - player.x;
     const dz = sz - player.z;
     const d = Math.hypot(dx, dz) || 1;
@@ -4826,23 +4836,35 @@
 
   function offhandReady() {
     return (
-      selectedWeapon !== selectedOffhand &&
       WEAPONS[selectedWeapon] !== undefined &&
       weaponCategory(selectedWeapon) !== "two-hand"
     );
   }
 
   function offhandActive() {
-    return offhandReady() && selectedOffhand === "ballisticshield";
+    return offhandReady() && WEAPONS[selectedOffhand] !== undefined;
   }
 
   function offhandAttack() {
     if (state !== "playing" || paused || !player.alive) return;
     if (!offhandActive() || offhandCool > 0) return;
     const w = WEAPONS[selectedOffhand];
-    if (!w || !w.melee) return;
+    if (!w) return;
     offhandCool = w.fireRate || 0.5;
-    swingSword(w);
+    if (w.melee) {
+      swingSword(w);
+      return;
+    }
+    // Fire the offhand weapon through the normal shot path.
+    const prev = activeWeapon;
+    activeWeapon = w;
+    try {
+      shoot();
+    } finally {
+      activeWeapon = prev;
+    }
+    gunRecoil = Math.min(2.4, gunRecoil + 0.6);
+    shotHold = 0.06;
   }
 
   function swingSword(wArg) {
@@ -8904,7 +8926,7 @@
       gunMesh.position.set(0, 0.95 + r * 0.10, 0.55 - r * 0.26);
       gunMesh.rotation.x = -r * 0.35;
     }
-    ballisticGroup.visible = offhandActive();
+    ballisticGroup.visible = shieldHeld();
     if (ballisticGroup.visible) {
       swetPlane.visible = graphicsLevel >= 2;
       ballisticGroup.rotation.y = 0;
@@ -9127,8 +9149,10 @@
       const ready = 1 - clamp(offhandCool / owMax, 0, 1);
       const isReady = offhandCool <= 0;
       octx.font = "11px " + FONT;
+      const oName =
+        ow && ow.name === "BALLISTIC SHIELD" ? "SHIELD" : ow ? ow.name : "OFFHAND";
       octx.fillStyle = isReady ? "#7be6a5" : C.dim;
-      octx.fillText("SHIELD" + (isReady ? " READY" : " CD"), ox, hbY - 6);
+      octx.fillText(oName + (isReady ? " READY" : " CD"), ox, hbY - 6);
       octx.fillStyle = "#151d29";
       octx.fillRect(ox, hbY, owW, hbH);
       octx.fillStyle = isReady ? "#6ee7a0" : "#4a90c0";
@@ -9819,9 +9843,7 @@
         continue;
       }
       const sel =
-        weaponCategory(key) === "offhand"
-          ? selectedOffhand === key
-          : selectedWeapon === key;
+        weaponCat === "offhand" ? selectedOffhand === key : selectedWeapon === key;
 
       octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.82)";
       octx.fillRect(x, y, ABILITY_ROW_W, ABILITY_ROW_H);
