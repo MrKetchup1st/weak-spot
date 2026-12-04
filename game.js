@@ -19,7 +19,20 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r158";
+  const BUILD = "20261203r159";
+
+  // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
+  // summoned by startWave(15) or by typing its id into the sandbox console.
+  const BOSS_TYPE = "boss1";
+  const BOSS_HP = 260;
+  const BOSS_SPEED = 2.3;
+  const BOSS_RUSH_SPEED = 11;
+  const BOSS_RUSH_FRACTION = 0.1;
+  const BOSS_ABILITY_GAP = 3.4;
+  const BOSS_LASER_WINDUP = 2;
+  const BOSS_LASER_RANGE = 30;
+  const BOSS_SHOCK_SPEED = 38;
+  const BOSS_SHOCK_STUN = 0.5;
 
   const C = {
     text: "#e8f3ff",
@@ -51,6 +64,7 @@
     ghost: { r: 0.95, speed: 4.2, weakR: 0.38, orbit: 1.5, orbitSpd: 1.6, color: "#b8c9dd", score: 250, spin: 0, hp: 6, barY: 2.0 },
     splitter: { r: 1.15, speed: 3.6, weakR: 0.4, orbit: 1.7, orbitSpd: 1.3, color: "#5a3f26", score: 260, spin: 0.7, hp: 10, barY: 2.2 },
     breaker: { r: 1.6, speed: 2.9, weakR: 0.5, orbit: 2.3, orbitSpd: 0.9, color: "#ff8fc4", score: 620, spin: 0.5, hp: 26, barY: 2.75, resist: { bullet: 0.85 } },
+    boss1: { r: 3.0, speed: BOSS_SPEED, weakR: 0.9, orbit: 2.9, orbitSpd: 0.5, color: "#4f8fff", score: 2500, spin: 0.15, hp: BOSS_HP, barY: 6.4 },
   };
 
   const LOW_HP_TYPES = new Set(
@@ -860,6 +874,17 @@
   ravagerGeo.scale(1, 0.85, 1);
   const eliteLeadGeo = new THREE.CylinderGeometry(1.25, 1.25, 1.5, 8);
 
+  const bossGeo = new THREE.IcosahedronGeometry(2.5, 0);
+  const bossMat = new THREE.MeshLambertMaterial({
+    color: 0x2f6fe0,
+    emissive: 0x0c2158,
+  });
+  const BOSS_CROWN_GEO = new THREE.TorusGeometry(2.0, 0.22, 6, 18);
+  const BOSS_CROWN_MAT = new THREE.MeshLambertMaterial({
+    color: 0x7fb4ff,
+    emissive: 0x1c3f8f,
+  });
+
   const ENEMY_GEO = {
     grunt: new THREE.BoxGeometry(1.7, 1.5, 1.7),
     runner: runnerGeo,
@@ -881,6 +906,7 @@
     ghost: new THREE.CylinderGeometry(0.5, 0.95, 1.9, 6),
     splitter: new THREE.OctahedronGeometry(1.1, 0),
     breaker: new THREE.OctahedronGeometry(1.45, 0),
+    boss1: bossGeo,
   };
 
   const ENEMY_MAT = {
@@ -915,6 +941,7 @@
       color: 0xff8fc4,
       emissive: 0x3a1024,
     }),
+    boss1: bossMat,
   };
   const ELITE_LEAD_BROKEN_MAT = new THREE.MeshLambertMaterial({
     color: 0x8a4b33,
@@ -1009,7 +1036,7 @@
   const TURRET_BARREL_GEO = new THREE.BoxGeometry(0.18, 0.18, 0.9);
   const TURRET_BARREL_MAT = new THREE.MeshLambertMaterial({ color: 0xdfefff });
 
-  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75, healer: 0.8, bulwark: 0.9, general: 0.9, ghost: 0.95, splitter: 0.9, breaker: 1.1 };
+  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75, healer: 0.8, bulwark: 0.9, general: 0.9, ghost: 0.95, splitter: 0.9, breaker: 1.1, boss1: 2.7 };
 
   const shadowGeo = new THREE.CircleGeometry(1, 14);
   const shadowMat = new THREE.MeshBasicMaterial({
@@ -1419,6 +1446,11 @@
   let sandboxCardIdx = 0;
   let sandboxUnitIdx = 0;
   let sandboxPanelOpen = true;
+  // Sandbox console: type an enemy id (for example boss1) and press Enter.
+  let sandboxCmd = "";
+  let sandboxCmdFocus = false;
+  let sandboxMsg = "";
+  let sandboxMsgT = 0;
 
   let best = 0;
   let totalKills = 0;
@@ -1880,6 +1912,30 @@
   window.addEventListener("resize", refreshRect);
 
   window.addEventListener("keydown", (e) => {
+    if (sandboxMode && sandboxCmdFocus && state === "playing") {
+      if (e.key === "Backspace") {
+        sandboxCmd = sandboxCmd.slice(0, -1);
+        e.preventDefault();
+        return;
+      }
+      if (e.key === "Enter") {
+        sandboxRunCmd();
+        e.preventDefault();
+        return;
+      }
+      if (e.key === "Escape") {
+        sandboxCmdFocus = false;
+        e.preventDefault();
+        return;
+      }
+      if (e.key.length === 1 && /[a-zA-Z0-9_]/.test(e.key)) {
+        if (sandboxCmd.length < 20) sandboxCmd += e.key.toLowerCase();
+        e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      return;
+    }
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
     keys.add(e.code);
     if (e.repeat) return;
@@ -2348,6 +2404,18 @@
           if (pointInRect(p.x, p.y, b.god)) {
             sandboxGod = !sandboxGod;
             tone("cool");
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.cmdBox)) {
+            sandboxCmdFocus = true;
+            return;
+          }
+          if (pointInRect(p.x, p.y, b.run)) {
+            sandboxRunCmd();
+            return;
+          }
+          if (pointInRect(p.x, p.y, sandboxPanelRect())) {
+            sandboxCmdFocus = false;
             return;
           }
         }
@@ -3518,7 +3586,7 @@
   }
 
   function sandboxPanelRect() {
-    return { x: W - 390, y: H - 270, w: 372, h: 236 };
+    return { x: W - 390, y: H - 336, w: 372, h: 296 };
   }
 
   function sandboxToggleRect() {
@@ -3526,10 +3594,11 @@
   }
 
   function sandboxButtons() {
-    const x = W - 390;
-    const y = H - 270;
+    const r = sandboxPanelRect();
+    const x = r.x;
+    const y = r.y;
     return {
-      close: { x: x + 372 - 30, y: y + 6, w: 22, h: 18 },
+      close: { x: x + r.w - 30, y: y + 6, w: 22, h: 18 },
       enemyPrev: { x: x + 228, y: y + 34, w: 26, h: 22 },
       enemyNext: { x: x + 258, y: y + 34, w: 26, h: 22 },
       spawn: { x: x + 290, y: y + 34, w: 68, h: 22 },
@@ -3541,7 +3610,34 @@
       summon: { x: x + 290, y: y + 86, w: 68, h: 22 },
       clear: { x: x + 250, y: y + 112, w: 108, h: 22 },
       god: { x: x + 250, y: y + 138, w: 108, h: 22 },
+      cmdBox: { x: x + 14, y: y + 244, w: 268, h: 24 },
+      run: { x: x + 290, y: y + 244, w: 68, h: 24 },
     };
+  }
+
+  function sandboxRunCmd() {
+    const id = sandboxCmd.trim().toLowerCase();
+    if (!id) {
+      tone("hurt");
+      return;
+    }
+    if (!TYPES[id]) {
+      sandboxMsg = "UNKNOWN ID: " + id.toUpperCase();
+      sandboxMsgT = 1.8;
+      tone("hurt");
+      return;
+    }
+    sandboxCmdFocus = false;
+    let x = clamp(aimPoint.x, -HALF_W + 2, HALF_W - 2);
+    let z = clamp(aimPoint.z, -HALF_D + 2, HALF_D - 2);
+    if (circleWallHit(x, z, 1.2)) {
+      x = clamp(player.x + 3, -HALF_W + 2, HALF_W - 2);
+      z = clamp(player.z, -HALF_D + 2, HALF_D - 2);
+    }
+    spawnEnemy(id, x, z);
+    sandboxMsg = "SUMMONED " + id.toUpperCase();
+    sandboxMsgT = 1.8;
+    tone("cool");
   }
 
   function sandboxSummon() {
@@ -3704,6 +3800,32 @@
       x + 14,
       y + 218
     );
+
+    // Enemy-id console: type boss1 (or any TYPES key) and press Enter.
+    octx.fillStyle = "#9fb0c6";
+    octx.font = "10px " + FONT;
+    octx.fillText("ENEMY ID", x + 14, y + 240);
+    octx.fillStyle = sandboxCmdFocus ? "rgba(30,70,110,0.9)" : "rgba(14,22,32,0.9)";
+    octx.fillRect(b.cmdBox.x, b.cmdBox.y, b.cmdBox.w, b.cmdBox.h);
+    octx.strokeStyle = sandboxCmdFocus ? "#9fe8ff" : "#3c5670";
+    octx.lineWidth = 1;
+    octx.strokeRect(
+      b.cmdBox.x + 0.5,
+      b.cmdBox.y + 0.5,
+      b.cmdBox.w - 1,
+      b.cmdBox.h - 1
+    );
+    octx.fillStyle = "#dbe9ff";
+    octx.font = "12px " + FONT;
+    const caret =
+      sandboxCmdFocus && Math.floor(time * 2) % 2 === 0 ? "|" : "";
+    octx.fillText(sandboxCmd + caret, b.cmdBox.x + 8, b.cmdBox.y + 16);
+    drawMiniButton(b.run, "SUMMON", "#9fe8a8");
+    if (sandboxMsgT > 0) {
+      octx.fillStyle = "#9fe8a8";
+      octx.font = "10px " + FONT;
+      octx.fillText(sandboxMsg, x + 14, y + 284);
+    }
     octx.textAlign = "left";
   }
 
@@ -3811,6 +3933,12 @@
       markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
     }
 
+    // Wave 15 brings one boss on top of the normal wave.
+    if (w === 15) {
+      const bpos = edgePos();
+      markers.push({ x: bpos.x, z: bpos.z, type: BOSS_TYPE, timer: 2.2 });
+    }
+
     const elitePairs = [
       { base: "rusher", elite: "ravager" },
       { base: "lead", elite: "elitelead" },
@@ -3844,14 +3972,15 @@
 
   function spawnEnemy(type, x, z) {
     const t = TYPES[type];
-    const sizeScale = type === "runner" ? 1 : ENEMY_SCALE;
+    const sizeScale = type === "runner" || type === BOSS_TYPE ? 1 : ENEMY_SCALE;
     const speedScale =
       type === "runner" ||
       type === "rusher" ||
       type === "elitelead" ||
       type === "ravager" ||
       type === "healer" ||
-      type === "general"
+      type === "general" ||
+      type === BOSS_TYPE
         ? 1
         : ENEMY_SPEED_SCALE;
     const r = t.r * sizeScale;
@@ -3945,6 +4074,14 @@
       shieldBubble.position.y = BODY_Y[type] * sizeScale;
       shieldBubble.scale.setScalar(r * 1.2);
       g.add(shieldBubble);
+    }
+
+    // Boss: a floating crown ring that marks it out from the rank and file.
+    if (type === BOSS_TYPE) {
+      const crown = new THREE.Mesh(BOSS_CROWN_GEO, BOSS_CROWN_MAT);
+      crown.rotation.x = -Math.PI / 2;
+      crown.position.y = 5.2;
+      g.add(crown);
     }
 
     // A ghost starts hidden: it only shows itself by proximity or by being hit.
@@ -4048,6 +4185,10 @@
       body,
       weakMesh: weak,
       baton: batonMesh,
+      bossAtk: type === BOSS_TYPE ? 2.2 : 0,
+      bossCycle: 0,
+      bossEnraged: false,
+      bossFlashT: 0,
       dead: false,
     };
 
@@ -4352,6 +4493,11 @@
   function weakSpotHit(e, dmg, type) {
     if (e.type === "elitelead" && e.shieldHp > 0) {
       damageEnemyBody(e, dmg, type);
+      return false;
+    }
+    if (e.type === BOSS_TYPE) {
+      // The boss cannot be one-shot: a core hit is a big chunk of its health.
+      damageEnemyBody(e, Math.max(dmg, 18), type);
       return false;
     }
     killEnemy(e);
@@ -5462,6 +5608,14 @@
     }
     shockwaves.length = 0;
     clearMolotovs();
+    clearBossLaser();
+    for (let i = 0; i < bossWaves.length; i++) {
+      scene.remove(bossWaves[i].group);
+      bossWaves[i].mat.dispose();
+    }
+    bossWaves.length = 0;
+    bossRed = 0;
+    applyBossScreenFx();
   }
 
   function spawnShockwave(x, z, radius, color, dur) {
@@ -5504,8 +5658,304 @@
     }
   }
 
-  function explodeGrenade(g) {
-    if (g.dead) return;
+  // ---------------------------------------------------------------------------
+  // Wave-15 boss: a blue sentinel with a moon-arc shockwave, elite summons, a
+  // telegraphed wall-blocked laser and a last-stand rush at 10% health.
+  // ---------------------------------------------------------------------------
+
+  const bossWaveGeo = new THREE.TorusGeometry(2.3, 0.3, 8, 28, Math.PI * 1.2);
+  const bossWaves = [];
+  const BOSS_RING_GEO = new THREE.RingGeometry(1.6, 2.3, 28);
+  const bossBeamGeo = new THREE.CylinderGeometry(0.4, 0.4, 1, 10, 1, true);
+  let bossLaser = null;
+  let bossRed = 0;
+  let bossBlurShown = -1;
+
+  function liveBoss() {
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e.dead && e.type === BOSS_TYPE) return e;
+    }
+    return null;
+  }
+
+  function spawnBossShockwave(e, ax, az) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x8fc0ff,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const group = new THREE.Group();
+    const mesh = new THREE.Mesh(bossWaveGeo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.rotation.z = -Math.PI * 0.6;
+    group.add(mesh);
+    group.rotation.y = Math.atan2(-az, ax);
+    group.position.set(e.x, 0.5, e.z);
+    scene.add(group);
+    bossWaves.push({
+      group: group,
+      mat: mat,
+      x: e.x,
+      z: e.z,
+      vx: ax * BOSS_SHOCK_SPEED,
+      vz: az * BOSS_SHOCK_SPEED,
+      life: 2.6,
+    });
+    tone("shockwave");
+  }
+
+  function updateBossWaves(dt) {
+    for (let i = bossWaves.length - 1; i >= 0; i--) {
+      const w = bossWaves[i];
+      w.x += w.vx * dt;
+      w.z += w.vz * dt;
+      w.group.position.set(w.x, 0.5, w.z);
+      w.life -= dt;
+      let dead = w.life <= 0;
+      if (
+        !dead &&
+        state === "playing" &&
+        player.alive &&
+        player.invuln <= 0
+      ) {
+        const dx = player.x - w.x;
+        const dz = player.z - w.z;
+        const rr = 2.6 + player.r;
+        if (dx * dx + dz * dz < rr * rr) {
+          player.stun = Math.max(player.stun || 0, BOSS_SHOCK_STUN);
+          burst(player.x, 0.9, player.z, "#8fc0ff", 3, 10, 8);
+          killPlayer();
+          dead = true;
+        }
+      }
+      if (dead) {
+        scene.remove(w.group);
+        w.mat.dispose();
+        bossWaves.splice(i, 1);
+      }
+    }
+  }
+
+  function startBossLaser(e) {
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xff4d4d,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const ring = new THREE.Mesh(BOSS_RING_GEO, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(e.x, 6.6, e.z);
+    scene.add(ring);
+    bossLaser = {
+      e: e,
+      t: 0,
+      aimX: player.x,
+      aimZ: player.z,
+      ring: ring,
+      ringMat: ringMat,
+      fired: false,
+      beam: null,
+      beamMat: null,
+      beamT: 0,
+    };
+    tone("cool");
+  }
+
+  function clearBossLaser() {
+    const L = bossLaser;
+    if (!L) return;
+    if (L.ring) scene.remove(L.ring);
+    if (L.ringMat) L.ringMat.dispose();
+    if (L.beam) scene.remove(L.beam);
+    if (L.beamMat) L.beamMat.dispose();
+    bossLaser = null;
+  }
+
+  function updateBossLaser(dt) {
+    if (!bossLaser) {
+      bossRed = Math.max(0, bossRed - dt * 1.8);
+      return;
+    }
+    const L = bossLaser;
+    const e = L.e;
+    if (e.dead) {
+      clearBossLaser();
+      return;
+    }
+    L.t += dt;
+    if (!L.fired) {
+      L.ring.position.set(e.x, 6.6, e.z);
+      L.ring.rotation.z += dt * 3.2;
+      const k = Math.min(1, L.t / BOSS_LASER_WINDUP);
+      bossRed = Math.max(bossRed, k);
+      if (graphicsLevel >= 2) {
+        L.ringMat.opacity = 0.55 + 0.35 * Math.sin(L.t * 18);
+        if (Math.random() < dt * 14) {
+          burst(
+            e.x + rand(-2.4, 2.4),
+            rand(1.5, 6.0),
+            e.z + rand(-2.4, 2.4),
+            "#ff5a5a",
+            0.8,
+            2.8,
+            1
+          );
+        }
+      }
+      if (L.t >= BOSS_LASER_WINDUP) {
+        L.fired = true;
+        scene.remove(L.ring);
+        L.ringMat.dispose();
+        L.ring = null;
+        const dx = L.aimX - e.x;
+        const dz = L.aimZ - e.z;
+        const len = Math.hypot(dx, dz) || 1;
+        const beamMat = new THREE.MeshBasicMaterial({
+          color: 0xff5a5a,
+          transparent: true,
+          opacity: 0.9,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const beam = new THREE.Mesh(bossBeamGeo, beamMat);
+        beam.scale.set(1, len, 1);
+        beam.position.set(e.x + dx * 0.5, 2.4, e.z + dz * 0.5);
+        beam.quaternion.setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          new THREE.Vector3(dx / len, 0, dz / len)
+        );
+        scene.add(beam);
+        L.beam = beam;
+        L.beamMat = beamMat;
+        L.beamT = 0.35;
+        // Hitscan along the telegraphed line; a wall stops it.
+        const los = !segWallHit(e.x, e.z, player.x, player.z, 0.1);
+        const along = Math.hypot(player.x - e.x, player.z - e.z);
+        const offLine = Math.abs(
+          (player.x - e.x) * (dz / len) - (player.z - e.z) * (dx / len)
+        );
+        if (
+          los &&
+          state === "playing" &&
+          player.alive &&
+          player.invuln <= 0 &&
+          along <= len + 2 &&
+          offLine <= 2.0 + player.r
+        ) {
+          player.stun = Math.max(player.stun || 0, BOSS_SHOCK_STUN);
+          burst(player.x, 1, player.z, "#ff5a5a", 4, 12, 12);
+          killPlayer();
+        } else {
+          burst(L.aimX, 0.8, L.aimZ, "#ff5a5a", 3, 9, 10);
+        }
+        tone("explode");
+      }
+    } else {
+      L.beamT -= dt;
+      if (L.beamMat) L.beamMat.opacity = Math.max(0, (L.beamT / 0.35) * 0.9);
+      bossRed = Math.max(bossRed, 0.75);
+      if (L.beamT <= 0) clearBossLaser();
+    }
+  }
+
+  function applyBossScreenFx() {
+    const blur = bossRed > 0.3 ? Math.min(6, (bossRed - 0.3) * 9) : 0;
+    if (Math.abs(blur - bossBlurShown) < 0.05) return;
+    bossBlurShown = blur;
+    view.style.filter = blur > 0.05 ? "blur(" + blur.toFixed(2) + "px)" : "";
+  }
+
+  function bossSummon(e) {
+    const pool = [
+      "breaker",
+      "splitter",
+      "splitter",
+      "runner",
+      "runner",
+      "grunt",
+      "brute",
+    ];
+    for (let i = 0; i < 2; i++) {
+      const type = pool[(Math.random() * pool.length) | 0];
+      const a = Math.random() * TAU;
+      const rad = rand(3.0, 5.5);
+      markers.push({
+        x: clamp(e.x + Math.cos(a) * rad, -HALF_W + 1.5, HALF_W - 1.5),
+        z: clamp(e.z + Math.sin(a) * rad, -HALF_D + 1.5, HALF_D - 1.5),
+        type: type,
+        timer: 0.45 + i * 0.35,
+      });
+    }
+    burst(e.x, 2, e.z, "#7fb4ff", 3, 9, 12);
+    tone("summon");
+  }
+
+  function updateBossAbilities(e, dt) {
+    if (!e.bossEnraged && e.hp <= e.maxHp * BOSS_RUSH_FRACTION) {
+      e.bossEnraged = true;
+      e.speed = BOSS_RUSH_SPEED;
+      e.bossAtk = Infinity;
+      clearBossLaser();
+      banner = { text: "THE SENTINEL ENRAGES", timer: 1.8, color: "#ff6b7d" };
+      burst(e.x, 2.4, e.z, "#ff5a5a", 5, 16, 26);
+      tone("explode");
+    }
+    if (e.bossEnraged) {
+      e.bossFlashT += dt;
+      const k = 0.5 + 0.5 * Math.sin(e.bossFlashT * 14);
+      bossMat.emissive.setRGB(0.15 + 0.55 * k, 0.02, 0.02);
+      return;
+    }
+    if (bossLaser && bossLaser.e === e) return;
+    e.bossAtk -= dt;
+    if (e.bossAtk > 0) return;
+    e.bossAtk = BOSS_ABILITY_GAP;
+    e.bossCycle += 1;
+    const dx = player.x - e.x;
+    const dz = player.z - e.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const los = !segWallHit(e.x, e.z, player.x, player.z, 0.1);
+    const pick = e.bossCycle % 3;
+    if (pick === 0 && los && d <= BOSS_LASER_RANGE) {
+      startBossLaser(e);
+      return;
+    }
+    if (pick === 2) {
+      bossSummon(e);
+      return;
+    }
+    spawnBossShockwave(e, dx / d, dz / d);
+  }
+
+  function bossExplosion(e) {
+    screenFlash = 1;
+    banner = { text: "SENTINEL DESTROYED", timer: 2.0, color: "#7fb4ff" };
+    spawnShockwave(e.x, e.z, 34, 0x7fb4ff, 0.7);
+    spawnShockwave(e.x, e.z, 22, 0xffffff, 0.55);
+    for (let i = 0; i < 7; i++) {
+      burst(
+        e.x + rand(-2.2, 2.2),
+        rand(0.8, 4.0),
+        e.z + rand(-2.2, 2.2),
+        i % 2 ? "#7fb4ff" : "#ffd95e",
+        4,
+        15,
+        10
+      );
+    }
+    clearBossLaser();
+    bossRed = 0;
+    tone("explode");
+  }
+
+  function explodeGrenade(g) {    if (g.dead) return;
     g.dead = true;
     const x = g.x;
     const z = g.z;
@@ -6605,6 +7055,9 @@
           timer: 0.5,
         });
       }
+    } else if (e.type === BOSS_TYPE) {
+      // Big finish: shockwave rings and a particle burst, no damage at all.
+      bossExplosion(e);
     }
     scene.remove(e.mesh);
     if (mode === "coop" && onlineRole === "host" && e.netId) {
@@ -6670,6 +7123,10 @@
     player.alive = false;
     playerGroup.visible = false;
     playerRing.visible = false;
+    clearBossLaser();
+    bossRed = 0;
+    view.style.filter = "";
+    bossBlurShown = -1;
     burst(player.x, 1, player.z, "#eaf7ff", 3, 12, 22);
     burst(player.x, 1, player.z, "#2b8cff", 2, 9, 8);
     addScore(0);
@@ -7023,6 +7480,7 @@
       e.laserStunT = Math.max(0, e.laserStunT - dt);
       return;
     }
+    if (e.type === BOSS_TYPE) updateBossAbilities(e, dt);
     e.t += dt;
     e.weakAngle += e.weakSpd * dt;
 
@@ -7085,7 +7543,8 @@
       e.type === "bulwark" ||
       e.type === "ghost" ||
       e.type === "splitter" ||
-      e.type === "breaker"
+      e.type === "breaker" ||
+      e.type === BOSS_TYPE
     ) {
       const steer = navDir(e, tx, tz, targetId);
       let sx = steer ? steer.x : nx;
@@ -7116,6 +7575,7 @@
       } else if (
         SWARM_TYPES[e.type] ||
         e.type === "ravager" ||
+        e.type === BOSS_TYPE ||
         e.type === "ghost" ||
         e.type === "splitter" ||
         e.type === "breaker"
@@ -7621,10 +8081,16 @@
     }
     time += dt;
 
+    if (sandboxMsgT > 0) sandboxMsgT = Math.max(0, sandboxMsgT - dt);
+
     if (banner) {
       banner.timer -= dt;
       if (banner.timer <= 0) banner = null;
     }
+
+    updateBossWaves(dt);
+    updateBossLaser(dt);
+    applyBossScreenFx();
 
     if (rampageTime > 0) rampageTime = Math.max(0, rampageTime - dt);
     if (rampageCd > 0) rampageCd = Math.max(0, rampageCd - dt);
@@ -8196,6 +8662,33 @@
       octx.textAlign = "right";
       octx.fillText("BEST " + best, W - 18, 34);
       octx.fillText("HIGHEST WAVE " + bestWave, W - 18, 52);
+      octx.textAlign = "left";
+    }
+
+    // Boss health bar, centred along the top of the stage.
+    const boss = liveBoss();
+    if (boss) {
+      const bw = 460;
+      const bx = W / 2 - bw / 2;
+      const by = 26;
+      octx.fillStyle = "rgba(6,10,16,0.72)";
+      octx.fillRect(bx - 4, by - 4, bw + 8, 30);
+      octx.strokeStyle = boss.bossEnraged ? "#ff5a5a" : "#7fb4ff";
+      octx.lineWidth = 1.5;
+      octx.strokeRect(bx - 3.5, by - 3.5, bw + 7, 29);
+      const frac = clamp(boss.hp / boss.maxHp, 0, 1);
+      octx.fillStyle = "rgba(30,60,110,0.85)";
+      octx.fillRect(bx, by, bw, 12);
+      octx.fillStyle = boss.bossEnraged ? "#ff5a5a" : "#4f8fff";
+      octx.fillRect(bx, by, bw * frac, 12);
+      octx.fillStyle = "#dbe9ff";
+      octx.font = "bold 11px " + FONT;
+      octx.textAlign = "center";
+      octx.fillText(
+        boss.bossEnraged ? "SENTINEL · ENRAGED" : "SENTINEL",
+        W / 2,
+        by + 24
+      );
       octx.textAlign = "left";
     }
     octx.fillStyle = C.alert;
@@ -9942,6 +10435,25 @@
         octx.fillStyle = p.color;
         octx.fillRect(q.x - s / 2, q.y - s / 2, s, s);
       }
+    }
+
+    // Boss laser telegraph: red creeps in from the corners of the stage.
+    if (bossRed > 0.001) {
+      const grad = octx.createRadialGradient(
+        W / 2,
+        H / 2,
+        H * 0.12,
+        W / 2,
+        H / 2,
+        H * 0.78
+      );
+      grad.addColorStop(0, "rgba(255,40,40,0)");
+      grad.addColorStop(
+        1,
+        "rgba(255,24,24," + (0.6 * bossRed).toFixed(3) + ")"
+      );
+      octx.fillStyle = grad;
+      octx.fillRect(0, 0, W, H);
     }
   }
 
