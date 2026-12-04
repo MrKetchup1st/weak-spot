@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r171";
+  const BUILD = "20261203r172";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -224,10 +224,10 @@
     },
     ballisticshield: {
       name: "BALLISTIC SHIELD",
-      blurb: "Melee · 135° bash · blocks bullets",
+      blurb: "Melee · 100° bash · blocks bullets",
       stats: [
-        "MELEE · DMG " + (3.75 * 0.75).toFixed(2),
-        "135° · 8.4 · 0.5s",
+        "MELEE · DMG " + (3.75 * 0.5).toFixed(2),
+        "100° · 8.4 · 0.5s",
         "KNOCKBACK · 50% SLOW",
       ],
       sfx: "sword",
@@ -235,12 +235,12 @@
       semi: true,
       cooldownBar: true,
       fireRate: 0.5,
-      damage: 3.75 * 0.75,
+      damage: 3.75 * 0.5,
       range: 8.4,
-      cone: (105 * Math.PI) / 180,
+      cone: (100 * Math.PI) / 180,
       category: "offhand",
       ballistic: true,
-      knockback: 1.5,
+      knockback: 1.125,
       slowMul: 0.5,
       slowDur: 2,
     },
@@ -4819,7 +4819,9 @@
     const dz = sz - player.z;
     const d = Math.hypot(dx, dz) || 1;
     const dot = (dx * player.aimX + dz * player.aimZ) / d;
-    return dot >= Math.cos((135 * Math.PI) / 360);
+    const off = WEAPONS[selectedOffhand];
+    const cone = off && off.cone ? off.cone : (Math.PI * 2) / 3;
+    return dot >= Math.cos(cone / 2);
   }
 
   function offhandReady() {
