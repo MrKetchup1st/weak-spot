@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r184";
+  const BUILD = "20261203r185";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1543,6 +1543,7 @@
   let offhandHeat = 0;
   let offhandOverheated = false;
   let playerSlowT = 0;
+  let shieldStunT = 0;
   let offhandShot = false;
   let selectedAbility = "dash";
   let activeWeapon = WEAPONS.rifle;
@@ -4875,6 +4876,11 @@
     return offhandActive() && selectedOffhand === "ballisticshield";
   }
 
+  function shieldOnHit() {
+    shieldStunT = shieldStunT > 0 ? shieldStunT + 3 : 4;
+    burst(player.x, 1.2, player.z, "#ff8a8a", 3, 8, 6);
+  }
+
   function shieldRecoil(push) {
     const ax = player.aimX;
     const az = player.aimZ;
@@ -4907,6 +4913,7 @@
   function offhandAttack() {
     if (state !== "playing" || paused || !player.alive) return;
     if (!offhandActive() || offhandCool > 0 || offhandOverheated) return;
+    if (selectedOffhand === "ballisticshield" && shieldStunT > 0) return;
     const w = WEAPONS[selectedOffhand];
     if (!w) return;
     offhandCool = w.fireRate || 0.5;
@@ -6139,6 +6146,7 @@
       firing: false,
       fireT: 0,
       touch: 0,
+      shieldHit: false,
       beam: null,
       beamMat: null,
     };
@@ -6275,6 +6283,10 @@
       }
     } else {
       L.touch = 0;
+      if (los && playerShieldBlocks(e.x, e.z) && !L.shieldHit) {
+        L.shieldHit = true;
+        shieldOnHit();
+      }
       bossRed = Math.max(0, bossRed - dt * 2.2);
     }
     if (L.fireT <= 0) clearBossLaser();
@@ -8588,6 +8600,7 @@
     if (sandboxMsgT > 0) sandboxMsgT = Math.max(0, sandboxMsgT - dt);
     offhandCool = Math.max(0, offhandCool - dt);
     playerSlowT = Math.max(0, playerSlowT - dt);
+    shieldStunT = Math.max(0, shieldStunT - dt);
     if (offhandOverheated) {
       offhandHeat -= OVERHEAT_COOL * dt;
       if (offhandHeat <= OVERHEAT_RESET * heatCapacity()) {
@@ -8835,6 +8848,7 @@
         if (dx * dx + dz * dz < rr * rr) {
           b.dead = true;
           if (playerShieldBlocks(b.x, b.z)) {
+            shieldOnHit();
             burst(b.x, BULLET_Y, b.z, "#dfefff", 2, 6, 5);
             tone("shield");
           } else if (b.stun > 0) {
@@ -9342,6 +9356,16 @@
         octx.strokeStyle = offhandOverheated
           ? "rgba(255,107,125,0.9)"
           : "#2a3a4c";
+      } else if (selectedOffhand === "ballisticshield" && shieldStunT > 0) {
+        octx.fillStyle = C.alert;
+        octx.fillText(
+          "SHIELD STUNNED " + shieldStunT.toFixed(1) + "s",
+          ox,
+          hbY - 6
+        );
+        octx.fillStyle = "rgba(255,107,125,0.5)";
+        octx.fillRect(ox, hbY, owW, hbH);
+        octx.strokeStyle = "rgba(255,107,125,0.9)";
       } else {
         const owMax = (ow && ow.fireRate) || 0.5;
         const ready = 1 - clamp(offhandCool / owMax, 0, 1);
