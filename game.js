@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r177";
+  const BUILD = "20261203r178";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -147,12 +147,12 @@
     usp: {
       name: "USP",
       blurb: "Bullet · semi-auto pistol",
-      stats: ["BULLET · DMG 1", "SEMI-AUTO · 0.23s", "RIFLE ACCURACY"],
+      stats: ["BULLET · DMG 1", "SEMI-AUTO · 0.19s", "RIFLE ACCURACY"],
       category: "mainhand",
       categories: ["mainhand", "offhand"],
       semi: true,
       sfx: "shoot",
-      fireRate: 0.225,
+      fireRate: 0.225 * 0.85,
       heat: 0.075,
       pellets: 1,
       spread: 0.12,
@@ -4841,6 +4841,12 @@
     return offhandActive() && selectedOffhand === "ballisticshield";
   }
 
+  function shieldRecoil(push) {
+    const ax = player.aimX;
+    const az = player.aimZ;
+    moveCircle(player, -ax * push, -az * push, player.r);
+  }
+
   function playerShieldBlocks(sx, sz) {
     if (!player.alive || !shieldHeld()) return false;
     const dx = sx - player.x;
@@ -4948,6 +4954,19 @@
     );
     tone("sword");
 
+    if (
+      w.ballistic &&
+      segWallHit(
+        player.x,
+        player.z,
+        player.x + ax * range,
+        player.z + az * range,
+        0.35
+      )
+    ) {
+      shieldRecoil(0.55);
+    }
+
     if (mode === "pvp") {
       for (const id in onlineRemote) {
         const r = onlineRemote[id];
@@ -5007,6 +5026,7 @@
         shieldFacesPoint(e, player.x, player.z)
       ) {
         damageShield(e, dmg, "laser");
+        if (w.ballistic) shieldRecoil(0.55);
         burst(e.x, BULLET_Y, e.z, "#a9e8ff", 2, 7, 5);
       } else {
         const applied = damageEnemyBody(e, dmg, "laser");
