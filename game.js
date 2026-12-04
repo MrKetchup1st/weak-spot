@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r168";
+  const BUILD = "20261203r169";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -437,6 +437,36 @@
   };
 
   const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "ballisticshield", "laser", "grenade", "flame", "staff", "tome"];
+
+  // Weapon loadout categories. Everything currently lives in TWO-HAND; the
+  // other two tabs are wired up and simply empty for now.
+  const WEAPON_CATS = [
+    { id: "two-hand", label: "TWO-HAND" },
+    { id: "mainhand", label: "MAIN HAND" },
+    { id: "offhand", label: "OFFHAND" },
+  ];
+  let weaponCat = "two-hand";
+
+  function weaponCategory(key) {
+    const w = WEAPONS[key];
+    return (w && w.category) || "two-hand";
+  }
+
+  function weaponList() {
+    return WEAPON_ORDER.filter((k) => weaponCategory(k) === weaponCat);
+  }
+
+  function weaponCatRects() {
+    const bw = 160;
+    const gap = 14;
+    const total = WEAPON_CATS.length * bw + (WEAPON_CATS.length - 1) * gap;
+    const x0 = W / 2 - total / 2;
+    const out = [];
+    for (let i = 0; i < WEAPON_CATS.length; i++) {
+      out.push({ x: x0 + i * (bw + gap), y: 130, w: bw, h: 28 });
+    }
+    return out;
+  }
   const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "airstrike", "molotov", "napalm"];
   const MINION_KINDS = [
     { kind: "normal", name: "SWORD SKELETON" },
@@ -1796,17 +1826,18 @@
     ) {
       return null;
     }
-    for (let i = 0; i < WEAPON_ORDER.length; i++) {
+    const list = weaponList();
+    for (let i = 0; i < list.length; i++) {
       const y =
         ABILITY_ROW_Y0 + i * (ABILITY_ROW_H + ABILITY_ROW_GAP) - garageScroll;
-      if (py >= y && py <= y + ABILITY_ROW_H) return WEAPON_ORDER[i];
+      if (py >= y && py <= y + ABILITY_ROW_H) return list[i];
     }
     return null;
   }
 
   function maxGarageScroll() {
     const content =
-      WEAPON_ORDER.length * (ABILITY_ROW_H + ABILITY_ROW_GAP) - ABILITY_ROW_GAP;
+      weaponList().length * (ABILITY_ROW_H + ABILITY_ROW_GAP) - ABILITY_ROW_GAP;
     return Math.max(0, content - ABILITY_VIEW_H);
   }
 
@@ -2169,7 +2200,7 @@
       if (state === "title") {
         state = "garage";
         garageScroll = 0;
-        ensureGarageVisible(WEAPON_ORDER.indexOf(selectedWeapon));
+        ensureGarageVisible(weaponList().indexOf(selectedWeapon));
         mouseDown = false;
         tone("cool");
       }
@@ -2222,7 +2253,7 @@
       if (pointInRect(p.x, p.y, GARAGE_BTN)) {
         state = "garage";
         garageScroll = 0;
-        ensureGarageVisible(WEAPON_ORDER.indexOf(selectedWeapon));
+        ensureGarageVisible(weaponList().indexOf(selectedWeapon));
         mouseDown = false;
         tone("cool");
         return;
@@ -2283,6 +2314,15 @@
     if (state === "garage") {
       refreshRect();
       const p = mouseScreen();
+      const tabs = weaponCatRects();
+      for (let i = 0; i < tabs.length; i++) {
+        if (pointInRect(p.x, p.y, tabs[i])) {
+          weaponCat = WEAPON_CATS[i].id;
+          garageScroll = 0;
+          tone("cool");
+          return;
+        }
+      }
       const key = garageRowAt(p.x, p.y);
       if (key) {
         selectedWeapon = key;
@@ -9664,17 +9704,30 @@
     octx.font = "bold 42px " + FONT;
     octx.fillText("WEAPON GARAGE", W / 2, 118);
 
-    octx.fillStyle = C.dim;
-    octx.font = "13px " + FONT;
-    octx.fillText("SELECT YOUR LOADOUT", W / 2, 144);
+    const tabs = weaponCatRects();
+    for (let i = 0; i < WEAPON_CATS.length; i++) {
+      const r = tabs[i];
+      const on = weaponCat === WEAPON_CATS[i].id;
+      octx.fillStyle = on ? "rgba(30,80,120,0.65)" : "rgba(10,16,24,0.82)";
+      octx.fillRect(r.x, r.y, r.w, r.h);
+      octx.strokeStyle = on ? "#6fd0ff" : "#2a3a4c";
+      octx.lineWidth = on ? 2 : 1;
+      octx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+      octx.fillStyle = on ? "#bfe9ff" : "#7e8ea6";
+      octx.font = "bold 12px " + FONT;
+      octx.textAlign = "center";
+      octx.fillText(WEAPON_CATS[i].label, r.x + r.w / 2, r.y + 18);
+      octx.textAlign = "left";
+    }
 
     octx.save();
     octx.beginPath();
     octx.rect(ABILITY_VIEW_X, ABILITY_VIEW_Y, ABILITY_VIEW_W, ABILITY_VIEW_H);
     octx.clip();
 
-    for (let i = 0; i < WEAPON_ORDER.length; i++) {
-      const key = WEAPON_ORDER[i];
+    const list = weaponList();
+    for (let i = 0; i < list.length; i++) {
+      const key = list[i];
       const wdef = WEAPONS[key];
       const x = ABILITY_ROW_X;
       const y =
@@ -9715,6 +9768,14 @@
       octx.textAlign = "left";
     }
     octx.restore();
+
+    if (list.length === 0) {
+      octx.fillStyle = C.dim;
+      octx.font = "14px " + FONT;
+      octx.textAlign = "center";
+      octx.fillText("NO WEAPONS IN THIS CATEGORY YET", W / 2, 320);
+      octx.textAlign = "left";
+    }
 
     const maxS = maxGarageScroll();
     if (maxS > 0) {
