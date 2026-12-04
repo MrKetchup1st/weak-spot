@@ -19,12 +19,14 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r159";
+  const BUILD = "20261203r160";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
   const BOSS_TYPE = "boss1";
   const BOSS_HP = 260;
+  // Body shots only land a fifth of their damage; core hits are exempt.
+  const BOSS_DAMAGE_MULT = 0.2;
   const BOSS_SPEED = 2.3;
   const BOSS_RUSH_SPEED = 11;
   const BOSS_RUSH_FRACTION = 0.1;
@@ -4453,9 +4455,11 @@
     burst(e.x, BULLET_Y, e.z, "#8fe6ff", 2, 6, 4);
   }
 
-  function damageEnemyBody(e, dmg, type) {
+  function damageEnemyBody(e, dmg, type, weakSpot) {
     let d =
       dmg * (cardsActive ? cardDamageMul : 1) * damageTypeMul(e, type);
+    // The boss shrugs off 80% of body damage; its core is still a weak spot.
+    if (e.type === BOSS_TYPE && !weakSpot) d *= BOSS_DAMAGE_MULT;
     if (e.type === "ghost" && d > 0) {
       // Reveal on the spot: waiting for the next update would delay the pop-in.
       e.ghostRevealT = GHOST_REVEAL_TIME;
@@ -4497,7 +4501,7 @@
     }
     if (e.type === BOSS_TYPE) {
       // The boss cannot be one-shot: a core hit is a big chunk of its health.
-      damageEnemyBody(e, Math.max(dmg, 18), type);
+      damageEnemyBody(e, Math.max(dmg, 18), type, true);
       return false;
     }
     killEnemy(e);
