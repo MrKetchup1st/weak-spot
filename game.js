@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r174";
+  const BUILD = "20261203r175";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1508,6 +1508,7 @@
   let selectedWeapon = "rifle";
   let selectedOffhand = "ballisticshield";
   let offhandCool = 0;
+  let offhandShot = false;
   let selectedAbility = "dash";
   let activeWeapon = WEAPONS.rifle;
   let rampageTime = 0;
@@ -4851,20 +4852,26 @@
     const w = WEAPONS[selectedOffhand];
     if (!w) return;
     offhandCool = w.fireRate || 0.5;
-    if (w.melee) {
-      swingSword(w);
-      return;
-    }
-    // Fire the offhand weapon through the normal shot path.
-    const prev = activeWeapon;
-    activeWeapon = w;
+    const prevOff = offhandShot;
+    offhandShot = true;
     try {
-      shoot();
+      if (w.melee) {
+        swingSword(w);
+        return;
+      }
+      // Fire the offhand weapon through the normal shot path.
+      const prev = activeWeapon;
+      activeWeapon = w;
+      try {
+        shoot();
+      } finally {
+        activeWeapon = prev;
+      }
+      gunRecoil = Math.min(2.4, gunRecoil + 0.6);
+      shotHold = 0.06;
     } finally {
-      activeWeapon = prev;
+      offhandShot = prevOff;
     }
-    gunRecoil = Math.min(2.4, gunRecoil + 0.6);
-    shotHold = 0.06;
   }
 
   function swingSword(wArg) {
@@ -4886,7 +4893,12 @@
       swordSlashFrom = -half + slashSpan / 2;
       swordSlashTo = half - slashSpan / 2;
     }
-    swordConeGroup.position.set(player.x, 0.04, player.z);
+    const hSide = offhandShot ? -1 : 1;
+    swordConeGroup.position.set(
+      player.x - az * 0.4 * hSide,
+      0.04,
+      player.z + ax * 0.4 * hSide
+    );
     swordConeGroup.rotation.y = Math.atan2(ax, az);
     swordConeGroup.scale.set(coneScale, 1, coneScale);
     swordConeGroup.visible = true;
@@ -5725,9 +5737,14 @@
       castTome(w);
       return;
     }
-    const base = Math.atan2(player.aimZ, player.aimX);
-    const ox = player.x + player.aimX * (player.r + 0.25);
-    const oz = player.z + player.aimZ * (player.r + 0.25);
+    const axA = player.aimX;
+    const azA = player.aimZ;
+    const side = offhandShot ? -1 : 1;
+    const ox =
+      player.x + axA * (player.r + 0.25) - azA * 0.55 * side;
+    const oz =
+      player.z + azA * (player.r + 0.25) + axA * 0.55 * side;
+    const base = Math.atan2(aimPoint.z - oz, aimPoint.x - ox);
     let fired = false;
     const blast =
       w.pellets > 1 && !w.noFullBlast ? { total: 0, hits: new Map() } : null;
