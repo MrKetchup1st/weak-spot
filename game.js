@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r188";
+  const BUILD = "20261203r189";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3333,6 +3333,20 @@
         damage: 1.2,
         burst: 5,
         burstDelay: 0.07,
+      });
+    }
+    if (selectedWeapon === "usp") {
+      return Object.assign({}, base, {
+        damage: base.damage * 2,
+        heat: base.heat * 1.5,
+        fireRate: base.fireRate * 1.3,
+      });
+    }
+    if (selectedWeapon === "uzi") {
+      return Object.assign({}, base, {
+        damage: base.damage * 0.4,
+        heat: base.heat * 0.5,
+        fireRate: base.fireRate / 1.8,
       });
     }
     if (selectedWeapon === "shotgun") {
