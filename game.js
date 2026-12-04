@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r178";
+  const BUILD = "20261203r179";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -804,6 +804,15 @@
   ];
   const innerWallMat = new THREE.MeshLambertMaterial({ color: 0x2a3a52 });
   const innerWallMatGrass = new THREE.MeshLambertMaterial({ color: 0x9ade63 });
+
+  // Graphics level 2 swaps the two looks: the floor goes flat and the walls
+  // carry the grass texture.
+  const wallGrassTex = makeGrassTexture();
+  wallGrassTex.repeat.set(3, 1);
+  const wallMatTextured = new THREE.MeshLambertMaterial({ map: wallGrassTex });
+  const innerWallMatTextured = new THREE.MeshLambertMaterial({
+    map: wallGrassTex,
+  });
   const innerWallMeshes = [];
   for (let i = 0; i < INNER_WALLS.length; i++) {
     const wl = INNER_WALLS[i];
@@ -1676,12 +1685,26 @@
   // arena stays exactly as it was (dark grid, dark walls).
   function syncArenaTheme() {
     const grass = graphicsLevel >= 2;
-    floor.material = grass ? floorMatGrass : floorMatGrid;
+    // Level 2 only: floor and walls trade their looks.
+    const swap = graphicsLevel === 2;
+    floor.material = swap
+      ? wallMatGrass
+      : grass
+      ? floorMatGrass
+      : floorMatGrid;
     for (let i = 0; i < wallMeshes.length; i++) {
-      wallMeshes[i].material = grass ? wallMatGrass : wallMat;
+      wallMeshes[i].material = swap
+        ? wallMatTextured
+        : grass
+        ? wallMatGrass
+        : wallMat;
     }
     for (let i = 0; i < innerWallMeshes.length; i++) {
-      innerWallMeshes[i].material = grass ? innerWallMatGrass : innerWallMat;
+      innerWallMeshes[i].material = swap
+        ? innerWallMatTextured
+        : grass
+        ? innerWallMatGrass
+        : innerWallMat;
     }
     tufts.visible = grass;
     const bg = grass ? 0x0e1a12 : 0x0b0f16;
