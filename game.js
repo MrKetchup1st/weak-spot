@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r161";
+  const BUILD = "20261203r162";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -30,7 +30,9 @@
   const BOSS_RUSH_FRACTION = 0.1;
   const BOSS_ABILITY_GAP = 3.4;
   const BOSS_LASER_WINDUP = 2;
-  const BOSS_LASER_RANGE = 30;
+  // The beam sweeps the whole arena; only a wall blocks it.
+  const BOSS_LASER_DURATION = 7;
+  const BOSS_LASER_MAX_REACH = 80;
   const BOSS_SHOCK_SPEED = 38;
   const BOSS_SHOCK_STUN = 0.5;
 
@@ -5756,14 +5758,13 @@
     bossLaser = {
       e: e,
       t: 0,
-      aimX: player.x,
-      aimZ: player.z,
       ring: ring,
       ringMat: ringMat,
-      fired: false,
+      firing: false,
+      fireT: 0,
+      touch: 0,
       beam: null,
       beamMat: null,
-      beamT: 0,
     };
     tone("cool");
   }
@@ -5778,9 +5779,27 @@
     bossLaser = null;
   }
 
+  function bossBeamReach(e, ax, az) {
+    const step = 0.35;
+    for (let d = 0.7; d <= BOSS_LASER_MAX_REACH; d += step) {
+      const x = e.x + ax * d;
+      const z = e.z + az * d;
+      if (
+        x < -HALF_W + 0.3 ||
+        x > HALF_W - 0.3 ||
+        z < -HALF_D + 0.3 ||
+        z > HALF_D - 0.3 ||
+        circleWallHit(x, z, 0.25)
+      ) {
+        return d;
+      }
+    }
+    return BOSS_LASER_MAX_REACH;
+  }
+
   function updateBossLaser(dt) {
     if (!bossLaser) {
-      bossRed = Math.max(0, bossRed - dt * 1.8);
+      bossRed = Math.max(0, bossRed - dt * 2.2);
       return;
     }
     const L = bossLaser;
@@ -5790,11 +5809,9 @@
       return;
     }
     L.t += dt;
-    if (!L.fired) {
+    if (!L.firing) {
       L.ring.position.set(e.x, 6.6, e.z);
       L.ring.rotation.z += dt * 3.2;
-      const k = Math.min(1, L.t / BOSS_LASER_WINDUP);
-      bossRed = Math.max(bossRed, k);
       if (graphicsLevel >= 2) {
         L.ringMat.opacity = 0.55 + 0.35 * Math.sin(L.t * 18);
         if (Math.random() < dt * 14) {
@@ -5810,13 +5827,11 @@
         }
       }
       if (L.t >= BOSS_LASER_WINDUP) {
-        L.fired = true;
+        L.firing = true;
+        L.fireT = BOSS_LASER_DURATION;
         scene.remove(L.ring);
         L.ringMat.dispose();
         L.ring = null;
-        const dx = L.aimX - e.x;
-        const dz = L.aimZ - e.z;
-        const len = Math.hypot(dx, dz) || 1;
         const beamMat = new THREE.MeshBasicMaterial({
           color: 0xff5a5a,
           transparent: true,
@@ -5825,44 +5840,43 @@
           depthWrite: false,
         });
         const beam = new THREE.Mesh(bossBeamGeo, beamMat);
-        beam.scale.set(1, len, 1);
-        beam.position.set(e.x + dx * 0.5, 2.4, e.z + dz * 0.5);
-        beam.quaternion.setFromUnitVectors(
-          new THREE.Vector3(0, 1, 0),
-          new THREE.Vector3(dx / len, 0, dz / len)
-        );
         scene.add(beam);
         L.beam = beam;
         L.beamMat = beamMat;
-        L.beamT = 0.35;
-        // Hitscan along the telegraphed line; a wall stops it.
-        const los = !segWallHit(e.x, e.z, player.x, player.z, 0.1);
-        const along = Math.hypot(player.x - e.x, player.z - e.z);
-        const offLine = Math.abs(
-          (player.x - e.x) * (dz / len) - (player.z - e.z) * (dx / len)
-        );
-        if (
-          los &&
-          state === "playing" &&
-          player.alive &&
-          player.invuln <= 0 &&
-          along <= len + 2 &&
-          offLine <= 2.0 + player.r
-        ) {
-          player.stun = Math.max(player.stun || 0, BOSS_SHOCK_STUN);
-          burst(player.x, 1, player.z, "#ff5a5a", 4, 12, 12);
-          killPlayer();
-        } else {
-          burst(L.aimX, 0.8, L.aimZ, "#ff5a5a", 3, 9, 10);
-        }
         tone("explode");
       }
-    } else {
-      L.beamT -= dt;
-      if (L.beamMat) L.beamMat.opacity = Math.max(0, (L.beamT / 0.35) * 0.9);
-      bossRed = Math.max(bossRed, 0.75);
-      if (L.beamT <= 0) clearBossLaser();
+      return;
     }
+    // The beam tracks the player and runs to the first wall.
+    L.fireT -= dt;
+    const dx = player.x - e.x;
+    const dz = player.z - e.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const ax = dx / dist;
+    const az = dz / dist;
+    const los = !segWallHit(e.x, e.z, player.x, player.z, 0.1);
+    const reach = los ? Math.max(dist + 2, 6) : bossBeamReach(e, ax, az);
+    L.beam.position.set(e.x + ax * reach * 0.5, 2.2, e.z + az * reach * 0.5);
+    L.beam.scale.set(1, reach, 1);
+    L.beam.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(ax, 0, az)
+    );
+    if (graphicsLevel >= 3) {
+      L.beamMat.opacity = 0.8 + 0.15 * Math.sin(time * 30);
+    }
+    if (los && state === "playing" && player.alive && player.invuln <= 0) {
+      L.touch += dt;
+      bossRed = Math.min(1, L.touch / 0.2);
+      if (L.touch >= 0.2) {
+        burst(player.x, 1, player.z, "#ff5a5a", 4, 12, 14);
+        killPlayer();
+      }
+    } else {
+      L.touch = 0;
+      bossRed = Math.max(0, bossRed - dt * 2.2);
+    }
+    if (L.fireT <= 0) clearBossLaser();
   }
 
   function applyBossScreenFx() {
@@ -5923,7 +5937,8 @@
     const d = Math.hypot(dx, dz) || 1;
     const los = !segWallHit(e.x, e.z, player.x, player.z, 0.1);
     const pick = e.bossCycle % 3;
-    if (pick === 0 && los && d <= BOSS_LASER_RANGE) {
+    if (pick === 0 && los) {
+      // The beam has no range limit, so line of sight is the only gate.
       startBossLaser(e);
       return;
     }
