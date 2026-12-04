@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r191";
+  const BUILD = "20261203r192";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3409,7 +3409,7 @@
         staffMod: true,
         pellets: 1,
         fireRate: 0.1,
-        heat: 0.0104 * 1.5, // 1.5x the previous 0.0104
+        heat: 0.0104 * 5, // 5x the previous 0.0104
         range: base.speed * base.life,
         cone: base.spread,
         damage: 0.25, // half of the old 0.5
