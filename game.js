@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r185";
+  const BUILD = "20261203r186";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -4885,7 +4885,7 @@
     const ax = player.aimX;
     const az = player.aimZ;
     moveCircle(player, -ax * push, -az * push, player.r);
-    playerSlowT = Math.max(playerSlowT, 0.6);
+    playerSlowT = Math.max(playerSlowT, 3);
   }
 
   function playerShieldBlocks(sx, sz) {
@@ -8644,7 +8644,7 @@
       if (actionDown("up")) mz -= 1;
       if (mx || mz) {
         const l = Math.hypot(mx, mz);
-        const moveMul = playerSlowT > 0 ? 0.75 : 1;
+        const moveMul = playerSlowT > 0 ? 0.5 : 1;
         moveCircle(
           player,
           (mx / l) * player.speed * moveMul * dt,
