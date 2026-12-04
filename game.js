@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r164";
+  const BUILD = "20261203r165";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -37,6 +37,12 @@
   const BOSS_LASER_MAX_REACH = 80;
   const BOSS_SHOCK_SPEED = 38;
   const BOSS_SHOCK_STUN = 0.5;
+  // Dash: proximity-gated charge with a one-second telegraph.
+  const BOSS_DASH_RANGE = 26;
+  const BOSS_DASH_WINDUP = 1;
+  const BOSS_DASH_SPEED = 34;
+  const BOSS_DASH_TIME = 0.6;
+  const BOSS_DASH_CD = 5;
 
   const C = {
     text: "#e8f3ff",
@@ -4193,6 +4199,12 @@
       bossCycle: 0,
       bossEnraged: false,
       bossFlashT: 0,
+      dashPhase: 0,
+      dashT: 0,
+      dashCd: type === BOSS_TYPE ? 2.5 : 0,
+      dashDx: 0,
+      dashDz: 1,
+      bossGuarded: false,
       dead: false,
     };
 
@@ -5935,6 +5947,8 @@
   function updateBossAbilities(e, dt) {
     if (!e.bossEnraged && e.hp <= e.maxHp * BOSS_RUSH_FRACTION) {
       e.bossEnraged = true;
+      e.dashPhase = 0;
+      e.mesh.rotation.x = 0;
       e.speed = BOSS_RUSH_SPEED;
       e.bossAtk = Infinity;
       clearBossLaser();
@@ -5948,7 +5962,94 @@
       bossMat.emissive.setRGB(0.15 + 0.55 * k, 0.02, 0.02);
       return;
     }
-    if (bossLaser && bossLaser.e === e) return;
+
+    // A blue core is a protected core: it cannot be cracked while dashing.
+    const guarded = e.dashPhase > 0;
+    if (guarded !== e.bossGuarded) {
+      e.bossGuarded = guarded;
+      e.weakMesh.material = guarded ? weakMatShielded : weakMat;
+    }
+
+    // Laser: the boss plants itself for the telegraph and the whole beam.
+    if (bossLaser && bossLaser.e === e) {
+      e.speed = 0;
+      return;
+    }
+
+    if (e.dashPhase === 1) {
+      e.speed = 0;
+      e.dashT -= dt;
+      e.mesh.rotation.x = -0.18;
+      if (graphicsLevel >= 2 && Math.random() < dt * 20) {
+        burst(
+          e.x + rand(-1.6, 1.6),
+          rand(0.5, 2.5),
+          e.z + rand(-1.6, 1.6),
+          "#8fc0ff",
+          1.2,
+          4,
+          1
+        );
+      }
+      if (e.dashT <= 0) {
+        e.dashPhase = 2;
+        e.dashT = BOSS_DASH_TIME;
+        const dx = player.x - e.x;
+        const dz = player.z - e.z;
+        const d = Math.hypot(dx, dz) || 1;
+        e.dashDx = dx / d;
+        e.dashDz = dz / d;
+        e.mesh.rotation.x = 0;
+        tone("dash");
+      }
+      return;
+    }
+
+    if (e.dashPhase === 2) {
+      e.speed = 0;
+      e.dashT -= dt;
+      const step = BOSS_DASH_SPEED * dt;
+      const nx = e.x + e.dashDx * step;
+      const nz = e.z + e.dashDz * step;
+      if (circleWallHit(nx, nz, e.r * 0.7)) {
+        e.dashPhase = 0;
+        e.dashCd = BOSS_DASH_CD;
+        burst(e.x, 1.4, e.z, "#8fc0ff", 3, 9, 8);
+        tone("hurt");
+        return;
+      }
+      e.x = clamp(nx, -HALF_W + e.r, HALF_W - e.r);
+      e.z = clamp(nz, -HALF_D + e.r, HALF_D - e.r);
+      e.mesh.position.set(e.x, 0, e.z);
+      if (graphicsLevel >= 2) {
+        burst(e.x, 1.2, e.z, "#8fc0ff", 1.5, 5, 1);
+      }
+      if (state === "playing" && player.alive && player.invuln <= 0) {
+        const dx = player.x - e.x;
+        const dz = player.z - e.z;
+        const rr = e.r + player.r;
+        if (dx * dx + dz * dz < rr * rr) {
+          burst(player.x, 1, player.z, "#8fc0ff", 4, 12, 12);
+          killPlayer();
+        }
+      }
+      if (e.dashT <= 0) {
+        e.dashPhase = 0;
+        e.dashCd = BOSS_DASH_CD;
+      }
+      return;
+    }
+
+    e.dashCd = Math.max(0, (e.dashCd || 0) - dt);
+    e.speed = BOSS_SPEED;
+    const dist = Math.hypot(player.x - e.x, player.z - e.z);
+    if (e.dashCd <= 0 && dist <= BOSS_DASH_RANGE * 0.5) {
+      e.dashPhase = 1;
+      e.dashT = BOSS_DASH_WINDUP;
+      tone("cool");
+      return;
+    }
+
     e.bossAtk -= dt;
     if (e.bossAtk > 0) return;
     e.bossAtk = BOSS_ABILITY_GAP;
@@ -5959,7 +6060,6 @@
     const los = !segWallHit(e.x, e.z, player.x, player.z, 0.1);
     const pick = e.bossCycle % 3;
     if (pick === 0 && los) {
-      // The beam has no range limit, so line of sight is the only gate.
       startBossLaser(e);
       return;
     }
