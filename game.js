@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r186";
+  const BUILD = "20261203r187";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -132,9 +132,10 @@
   const RAMPAGE_HEAT_DRAIN = 2;
   const BURN_DAMAGE = 0.1;
   const BURN_TICK = 0.15;
-  const CHILL_PER_TICK = 0.05;
+  const CHILL_PER_TICK = 0.025;
   const CHILL_FREEZE = 0.6;
-  const CHILL_DECAY = 0.12;
+  // 1% chill bleeds off every 0.15s once a second has passed without new chill.
+  const CHILL_DECAY = 0.01 / 0.15;
   const FREEZE_DURATION = 3;
 
   const WEAPONS = {
@@ -4354,6 +4355,7 @@
       slowT: 0,
       slowMul: 0.85,
       chill: 0,
+      chillNoHitT: 0,
       freezeT: 0,
       iceCube: null,
       burnT: 0,
@@ -4569,6 +4571,7 @@
   function applyChill(e, amount) {
     if (!e || e.dead || e.freezeT > 0) return;
     e.chill = clamp((e.chill || 0) + amount, 0, 1);
+    e.chillNoHitT = 1;
     if (e.chill >= CHILL_FREEZE) freezeEnemy(e);
   }
 
@@ -8007,10 +8010,14 @@
     const nz = dz / d;
 
     if (e.slowT > 0) e.slowT = Math.max(0, e.slowT - dt);
-    if (e.chill > 0) e.chill = Math.max(0, e.chill - CHILL_DECAY * dt);
+    if (e.chillNoHitT > 0) {
+      e.chillNoHitT = Math.max(0, e.chillNoHitT - dt);
+    } else if (e.chill > 0) {
+      e.chill = Math.max(0, e.chill - CHILL_DECAY * dt);
+    }
     const slowMul =
       e.slowT > 0 ? clamp(e.slowMul != null ? e.slowMul : 0.85, 0, 1) : 1;
-    let spd = e.speed * slowMul;
+    let spd = e.speed * slowMul * (1 - clamp(e.chill || 0, 0, 1));
     if (e.type === "shield" && hasNearbyBulwark(e, 8)) spd *= 1.5;
 
     if (!e.dead && e.burnT > 0) {
@@ -12110,6 +12117,7 @@
       slowT: 0,
       slowMul: 0.85,
       chill: 0,
+      chillNoHitT: 0,
       freezeT: 0,
       iceCube: null,
       mesh: g,
