@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r189";
+  const BUILD = "20261203r190";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -4916,6 +4916,35 @@
     return dot >= Math.cos(cone / 2);
   }
 
+  function offhandWeaponDef() {
+    const key = selectedOffhand;
+    const base = WEAPONS[key];
+    if (!base) return null;
+    if (selectedAbility !== "mods") return base;
+    if (key === "ballisticshield") {
+      return Object.assign({}, base, {
+        damage: 0,
+        knockback: base.knockback * 2,
+        slowDur: base.slowDur * 2,
+      });
+    }
+    if (key === "usp") {
+      return Object.assign({}, base, {
+        damage: base.damage * 2,
+        heat: base.heat * 1.5,
+        fireRate: base.fireRate * 1.3,
+      });
+    }
+    if (key === "uzi") {
+      return Object.assign({}, base, {
+        damage: base.damage * 0.4,
+        heat: base.heat * 0.5,
+        fireRate: base.fireRate / 1.8,
+      });
+    }
+    return base;
+  }
+
   function offhandReady() {
     return (
       WEAPONS[selectedWeapon] !== undefined &&
@@ -4931,7 +4960,7 @@
     if (state !== "playing" || paused || !player.alive) return;
     if (!offhandActive() || offhandCool > 0 || offhandOverheated) return;
     if (selectedOffhand === "ballisticshield" && shieldStunT > 0) return;
-    const w = WEAPONS[selectedOffhand];
+    const w = offhandWeaponDef();
     if (!w) return;
     offhandCool = w.fireRate || 0.5;
     if (w.heat != null) {
@@ -9353,7 +9382,7 @@
 
     // Offhand bar: heat for heat weapons, cooldown for the rest.
     if (offhandActive()) {
-      const ow = WEAPONS[selectedOffhand];
+      const ow = offhandWeaponDef();
       const ox = hbX + hbW + 12;
       const owW = 110;
       const oName =
