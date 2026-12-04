@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r170";
+  const BUILD = "20261203r171";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2560,6 +2560,11 @@
 
   let lastPrimaryDown = -1;
   window.addEventListener("pointerdown", (e) => {
+    if (e.button === 2) {
+      e.preventDefault();
+      offhandAttack();
+      return;
+    }
     if (e.button !== 0) return;
     lastPrimaryDown = performance.now();
     e.preventDefault();
