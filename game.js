@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r172";
+  const BUILD = "20261203r173";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -9116,6 +9116,26 @@
       octx.strokeStyle = player.overheated ? "rgba(255,107,125,0.9)" : "#2a3a4c";
       octx.lineWidth = 1;
       octx.strokeRect(hbX + 0.5, hbY + 0.5, hbW - 1, hbH - 1);
+    }
+
+    // Offhand cooldown bar, beside the main weapon's heat bar.
+    if (offhandActive()) {
+      const ow = WEAPONS[selectedOffhand];
+      const owMax = (ow && ow.fireRate) || 0.5;
+      const ox = hbX + hbW + 12;
+      const owW = 110;
+      const ready = 1 - clamp(offhandCool / owMax, 0, 1);
+      const isReady = offhandCool <= 0;
+      octx.font = "11px " + FONT;
+      octx.fillStyle = isReady ? "#7be6a5" : C.dim;
+      octx.fillText("SHIELD" + (isReady ? " READY" : " CD"), ox, hbY - 6);
+      octx.fillStyle = "#151d29";
+      octx.fillRect(ox, hbY, owW, hbH);
+      octx.fillStyle = isReady ? "#6ee7a0" : "#4a90c0";
+      octx.fillRect(ox, hbY, owW * ready, hbH);
+      octx.strokeStyle = "#2a3a4c";
+      octx.lineWidth = 1;
+      octx.strokeRect(ox + 0.5, hbY + 0.5, owW - 1, hbH - 1);
     }
 
     if (selectedAbility === "rampage") {
