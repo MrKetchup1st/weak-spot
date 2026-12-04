@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r166";
+  const BUILD = "20261203r167";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -10236,89 +10236,147 @@
     octx.stroke();
   }
 
-  function drawHitboxes() {
-    const pxPer = W / (CAM_HALF_W * 2);
-    drawGroundRect(-HALF_W, -HALF_D, HALF_W, HALF_D);
+  const hbSphereGeo = new THREE.SphereGeometry(1, 12, 8);
+  const hbBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const hbBodyMat = new THREE.MeshBasicMaterial({
+    color: 0xff4444,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+  });
+  const hbWeakMat = new THREE.MeshBasicMaterial({
+    color: 0xffb43c,
+    transparent: true,
+    opacity: 0.32,
+    depthWrite: false,
+  });
+  const hbShieldMat = new THREE.MeshBasicMaterial({
+    color: 0xff4444,
+    transparent: true,
+    opacity: 0.26,
+    depthWrite: false,
+  });
+  const hbWallMat = new THREE.MeshBasicMaterial({
+    color: 0x6688ff,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+  });
+  const hbPlayerMat = new THREE.MeshBasicMaterial({
+    color: 0x50ff82,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  });
+
+  let hbRoot = null;
+  const hbMeshes = [];
+  let hbCursor = 0;
+
+  function hbPlace(geo, mat, x, y, z, sx, sy, sz, rotY) {
+    let m = hbMeshes[hbCursor];
+    if (!m) {
+      m = new THREE.Mesh(geo, mat);
+      m.visible = false;
+      hbRoot.add(m);
+      hbMeshes.push(m);
+    }
+    hbCursor++;
+    m.geometry = geo;
+    m.material = mat;
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.y = rotY || 0;
+    m.visible = true;
+  }
+
+  function updateHitboxes() {
+    hbCursor = 0;
+    if (!hitboxVisible() || state !== "playing") {
+      for (let i = 0; i < hbMeshes.length; i++) hbMeshes[i].visible = false;
+      return;
+    }
+    if (!hbRoot) {
+      hbRoot = new THREE.Group();
+      scene.add(hbRoot);
+    }
+    const wallH = 1.8;
     for (let i = 0; i < INNER_WALLS.length; i++) {
       const wl = INNER_WALLS[i];
-      drawGroundRect(wl.minX, wl.minZ, wl.maxX, wl.maxZ);
+      hbPlace(
+        hbBoxGeo,
+        hbWallMat,
+        (wl.minX + wl.maxX) * 0.5,
+        wallH * 0.5,
+        (wl.minZ + wl.maxZ) * 0.5,
+        wl.maxX - wl.minX,
+        wallH,
+        wl.maxZ - wl.minZ,
+        0
+      );
     }
+    const border = 0.5;
+    hbPlace(hbBoxGeo, hbWallMat, 0, wallH * 0.5, -HALF_D, HALF_W * 2, wallH, border, 0);
+    hbPlace(hbBoxGeo, hbWallMat, 0, wallH * 0.5, HALF_D, HALF_W * 2, wallH, border, 0);
+    hbPlace(hbBoxGeo, hbWallMat, -HALF_W, wallH * 0.5, 0, border, wallH, HALF_D * 2, 0);
+    hbPlace(hbBoxGeo, hbWallMat, HALF_W, wallH * 0.5, 0, border, wallH, HALF_D * 2, 0);
+
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.dead) continue;
       if (e.type === "ghost" && !e.ghostVisible) continue;
-      drawGroundCircle(e.x, e.z, e.r, "rgba(255,70,70,0.9)");
+      const bodyY = e.body ? e.body.position.y : 1;
+      hbPlace(hbSphereGeo, hbBodyMat, e.x, bodyY, e.z, e.r, e.r, e.r, 0);
       if (e.weakR && e.orbit) {
         const wx = e.x + Math.cos(e.weakAngle || 0) * e.orbit;
         const wz = e.z + Math.sin(e.weakAngle || 0) * e.orbit;
-        drawGroundCircle(wx, wz, e.weakR, "rgba(255,180,60,0.9)");
+        hbPlace(hbSphereGeo, hbWeakMat, wx, WEAK_Y, wz, e.weakR, e.weakR, e.weakR, 0);
       }
-      // Directional shield hitbox: the rectangle a bullet must cross to block.
+      // Directional shield: the red box a bullet has to cross to be blocked.
       if (hasDirShield(e) && e.shieldHp > 0) {
         const c = shieldCenter(e);
         const hw = shieldHalfWidth(e);
-        const lx = c.fz;
-        const lz = -c.fx;
-        const quad = [
-          [-0.4, -hw],
-          [1.8, -hw],
-          [1.8, hw],
-          [-0.4, hw],
-        ];
-        octx.beginPath();
-        for (let k = 0; k < quad.length; k++) {
-          const q = projectTo(
-            c.x + c.fx * quad[k][0] + lx * quad[k][1],
-            0.05,
-            c.z + c.fz * quad[k][0] + lz * quad[k][1]
-          );
-          if (k === 0) octx.moveTo(q.x, q.y);
-          else octx.lineTo(q.x, q.y);
-        }
-        octx.closePath();
-        octx.strokeStyle = "rgba(120,205,255,0.95)";
-        octx.lineWidth = 1.6;
-        octx.stroke();
+        hbPlace(
+          hbBoxGeo,
+          hbShieldMat,
+          c.x + c.fx * 0.7,
+          1.1,
+          c.z + c.fz * 0.7,
+          hw * 2,
+          2.2,
+          2.2,
+          Math.atan2(c.fx, c.fz)
+        );
       }
     }
     if (player.alive) {
-      drawGroundCircle(player.x, player.z, player.r, "rgba(80,255,130,0.95)", 2);
+      hbPlace(
+        hbSphereGeo,
+        hbPlayerMat,
+        player.x,
+        0.9,
+        player.z,
+        player.r,
+        player.r,
+        player.r,
+        0
+      );
     }
     for (let i = 0; i < minions.length; i++) {
       const mm = minions[i];
       if (mm.dead) continue;
-      drawGroundCircle(mm.x, mm.z, mm.r, "rgba(110,231,160,0.8)");
+      hbPlace(hbSphereGeo, hbPlayerMat, mm.x, 0.9, mm.z, mm.r, mm.r, mm.r, 0);
     }
     if (turret) {
-      drawGroundCircle(turret.x, turret.z, turret.r || 1.2, "rgba(110,231,160,0.8)");
+      hbPlace(hbSphereGeo, hbPlayerMat, turret.x, 1, turret.z, 1.2, 1.2, 1.2, 0);
     }
-    for (let i = 0; i < pbullets.length; i++) {
-      const b = pbullets[i];
-      if (b.dead) continue;
-      const bp = projectTo(b.x, BULLET_Y, b.z);
-      octx.strokeStyle = "rgba(120,220,255,0.85)";
-      octx.lineWidth = 1;
-      octx.beginPath();
-      octx.arc(bp.x, bp.y, Math.max(1.5, (b.r || 0.15) * pxPer), 0, TAU);
-      octx.stroke();
-    }
-    for (let i = 0; i < ebullets.length; i++) {
-      const b = ebullets[i];
-      if (b.dead) continue;
-      const bp = projectTo(b.x, BULLET_Y, b.z);
-      octx.strokeStyle = "rgba(255,120,120,0.9)";
-      octx.lineWidth = 1;
-      octx.beginPath();
-      octx.arc(bp.x, bp.y, Math.max(1.5, (b.r || 0.15) * pxPer), 0, TAU);
-      octx.stroke();
-    }
+    for (let i = hbCursor; i < hbMeshes.length; i++) hbMeshes[i].visible = false;
   }
 
   function drawWorldAnnotations() {
     const m = mouseScreen();
 
     if (state === "playing" && !paused) {
-      if (hitboxVisible()) drawHitboxes();
       const p = projectTo(player.x, BULLET_Y, player.z);
       const px = p.x;
       const py = p.y;
@@ -12819,6 +12877,7 @@
     updatePlaneShadow(dt);
 
     syncPlayerMesh();
+    updateHitboxes();
     renderer.render(scene, camera);
     drawOverlay();
 
