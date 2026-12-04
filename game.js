@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r179";
+  const BUILD = "20261203r180";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -4988,6 +4988,22 @@
       )
     ) {
       shieldRecoil(0.55);
+    }
+
+    // A shield bash swats incoming bullets out of the air.
+    if (w.ballistic) {
+      for (let i = 0; i < ebullets.length; i++) {
+        const b = ebullets[i];
+        if (b.dead) continue;
+        const bdx = b.x - player.x;
+        const bdz = b.z - player.z;
+        const bd = Math.hypot(bdx, bdz) || 1;
+        if (bd > range) continue;
+        if ((bdx * ax + bdz * az) / bd < cosHalf) continue;
+        if (segWallHit(player.x, player.z, b.x, b.z, 0.1)) continue;
+        b.dead = true;
+        burst(b.x, BULLET_Y, b.z, "#dfefff", 2, 6, 5);
+      }
     }
 
     if (mode === "pvp") {
