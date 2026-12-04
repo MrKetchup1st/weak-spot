@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r175";
+  const BUILD = "20261203r176";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1508,6 +1508,8 @@
   let selectedWeapon = "rifle";
   let selectedOffhand = "ballisticshield";
   let offhandCool = 0;
+  let offhandHeat = 0;
+  let offhandOverheated = false;
   let offhandShot = false;
   let selectedAbility = "dash";
   let activeWeapon = WEAPONS.rifle;
@@ -4848,10 +4850,18 @@
 
   function offhandAttack() {
     if (state !== "playing" || paused || !player.alive) return;
-    if (!offhandActive() || offhandCool > 0) return;
+    if (!offhandActive() || offhandCool > 0 || offhandOverheated) return;
     const w = WEAPONS[selectedOffhand];
     if (!w) return;
     offhandCool = w.fireRate || 0.5;
+    if (w.heat != null) {
+      const oCap = heatCapacity();
+      offhandHeat += w.heat;
+      if (offhandHeat >= oCap) {
+        offhandHeat = oCap;
+        offhandOverheated = true;
+      }
+    }
     const prevOff = offhandShot;
     offhandShot = true;
     try {
@@ -8444,6 +8454,15 @@
 
     if (sandboxMsgT > 0) sandboxMsgT = Math.max(0, sandboxMsgT - dt);
     offhandCool = Math.max(0, offhandCool - dt);
+    if (offhandOverheated) {
+      offhandHeat -= OVERHEAT_COOL * dt;
+      if (offhandHeat <= OVERHEAT_RESET * heatCapacity()) {
+        offhandHeat = 0;
+        offhandOverheated = false;
+      }
+    } else if (offhandHeat > 0) {
+      offhandHeat = Math.max(0, offhandHeat - HEAT_COOL * dt);
+    }
 
     if (banner) {
       banner.timer -= dt;
@@ -9157,24 +9176,42 @@
       octx.strokeRect(hbX + 0.5, hbY + 0.5, hbW - 1, hbH - 1);
     }
 
-    // Offhand cooldown bar, beside the main weapon's heat bar.
+    // Offhand bar: heat for heat weapons, cooldown for the rest.
     if (offhandActive()) {
       const ow = WEAPONS[selectedOffhand];
-      const owMax = (ow && ow.fireRate) || 0.5;
       const ox = hbX + hbW + 12;
       const owW = 110;
-      const ready = 1 - clamp(offhandCool / owMax, 0, 1);
-      const isReady = offhandCool <= 0;
-      octx.font = "11px " + FONT;
       const oName =
         ow && ow.name === "BALLISTIC SHIELD" ? "SHIELD" : ow ? ow.name : "OFFHAND";
-      octx.fillStyle = isReady ? "#7be6a5" : C.dim;
-      octx.fillText(oName + (isReady ? " READY" : " CD"), ox, hbY - 6);
+      octx.font = "11px " + FONT;
       octx.fillStyle = "#151d29";
       octx.fillRect(ox, hbY, owW, hbH);
-      octx.fillStyle = isReady ? "#6ee7a0" : "#4a90c0";
-      octx.fillRect(ox, hbY, owW * ready, hbH);
-      octx.strokeStyle = "#2a3a4c";
+      if (ow && ow.heat != null) {
+        const oh = clamp(offhandHeat / heatCapacity(), 0, 1);
+        if (offhandOverheated) {
+          octx.globalAlpha = 0.55 + 0.45 * Math.sin(time * 18);
+          octx.fillStyle = C.alert;
+          octx.fillText("OVERHEATED", ox, hbY - 6);
+          octx.globalAlpha = 1;
+        } else {
+          octx.fillStyle = C.dim;
+          octx.fillText(oName + " HEAT", ox, hbY - 6);
+        }
+        octx.fillStyle = "hsl(" + (190 * (1 - oh)).toFixed(0) + ", 90%, 55%)";
+        octx.fillRect(ox, hbY, owW * oh, hbH);
+        octx.strokeStyle = offhandOverheated
+          ? "rgba(255,107,125,0.9)"
+          : "#2a3a4c";
+      } else {
+        const owMax = (ow && ow.fireRate) || 0.5;
+        const ready = 1 - clamp(offhandCool / owMax, 0, 1);
+        const isReady = offhandCool <= 0;
+        octx.fillStyle = isReady ? "#7be6a5" : C.dim;
+        octx.fillText(oName + (isReady ? " READY" : " CD"), ox, hbY - 6);
+        octx.fillStyle = isReady ? "#6ee7a0" : "#4a90c0";
+        octx.fillRect(ox, hbY, owW * ready, hbH);
+        octx.strokeStyle = "#2a3a4c";
+      }
       octx.lineWidth = 1;
       octx.strokeRect(ox + 0.5, hbY + 0.5, owW - 1, hbH - 1);
     }
