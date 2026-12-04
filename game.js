@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r181";
+  const BUILD = "20261203r182";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -5048,6 +5048,53 @@
           7,
           5
         );
+      }
+      return;
+    }
+
+    // A shield bash is a physical push: a raised shield stops it, so bodies
+    // behind that shield are safe, but other shields still take the hit.
+    if (w.ballistic) {
+      const hits = [];
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.dead) continue;
+        const dx = e.x - player.x;
+        const dz = e.z - player.z;
+        const d = Math.hypot(dx, dz) || 1;
+        if (d > range + e.r) continue;
+        if ((dx * ax + dz * az) / d < cosHalf) continue;
+        if (segWallHit(player.x, player.z, e.x, e.z, 0.1)) continue;
+        hits.push({ e: e, d: d });
+      }
+      hits.sort((a, b) => a.d - b.d);
+      let blocked = false;
+      for (let i = 0; i < hits.length; i++) {
+        const e = hits[i].e;
+        const shielded =
+          hasDirShield(e) &&
+          e.shieldHp > 0 &&
+          shieldFacesPoint(e, player.x, player.z);
+        if (shielded) {
+          damageShield(e, dmg, "laser");
+          shieldRecoil(0.55);
+          blocked = true;
+          burst(e.x, BULLET_Y, e.z, "#a9e8ff", 2, 7, 5);
+        } else if (blocked) {
+          continue;
+        } else {
+          const bx = e.x - player.x;
+          const bz = e.z - player.z;
+          const bd = Math.hypot(bx, bz) || 1;
+          const applied = damageEnemyBody(e, dmg, "laser");
+          applyShieldBash(e, bx / bd, bz / bd, w);
+          if (applied > 0) {
+            burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 7, 5);
+            tone("body");
+          } else if (applied === -2) {
+            burst(e.x, BULLET_Y, e.z, "#9fd8ff", 2, 7, 5);
+          }
+        }
       }
       return;
     }
