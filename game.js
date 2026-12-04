@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r167";
+  const BUILD = "20261203r168";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -205,6 +205,27 @@
       damage: 3.75,
       range: 8.4,
       cone: (150 * Math.PI) / 180,
+    },
+    ballisticshield: {
+      name: "BALLISTIC SHIELD",
+      blurb: "Melee · 135° bash · blocks bullets",
+      stats: [
+        "MELEE · DMG " + (3.75 * 0.75).toFixed(2),
+        "135° · 8.4 · 0.5s",
+        "KNOCKBACK · 50% SLOW",
+      ],
+      sfx: "sword",
+      melee: true,
+      semi: true,
+      cooldownBar: true,
+      fireRate: 0.5,
+      damage: 3.75 * 0.75,
+      range: 8.4,
+      cone: (135 * Math.PI) / 180,
+      ballistic: true,
+      knockback: 1.5,
+      slowMul: 0.5,
+      slowDur: 2,
     },
     laser: {
       name: "LASER",
@@ -415,7 +436,7 @@
     },
   };
 
-  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "laser", "grenade", "flame", "staff", "tome"];
+  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "ballisticshield", "laser", "grenade", "flame", "staff", "tome"];
   const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "airstrike", "molotov", "napalm"];
   const MINION_KINDS = [
     { kind: "normal", name: "SWORD SKELETON" },
@@ -836,6 +857,38 @@
     coreMesh.position.set(0, 1.5, 0.05);
     playerGroup.add(coreMesh);
   }
+  // Ballistic shield held in front; the SWET lettering is graphics-2/3 only.
+  const ballisticGroup = new THREE.Group();
+  const ballisticBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(2.2, 2.6, 0.18),
+    new THREE.MeshLambertMaterial({ color: 0x0b0d12, emissive: 0x030406 })
+  );
+  ballisticBoard.position.y = 0.1;
+  ballisticGroup.add(ballisticBoard);
+  const swetCanvas = document.createElement("canvas");
+  swetCanvas.width = 256;
+  swetCanvas.height = 256;
+  const swetCtx = swetCanvas.getContext("2d");
+  swetCtx.fillStyle = "#0b0d12";
+  swetCtx.fillRect(0, 0, 256, 256);
+  swetCtx.fillStyle = "#ffffff";
+  swetCtx.font = "bold 72px ui-monospace, Consolas, monospace";
+  swetCtx.textAlign = "center";
+  swetCtx.textBaseline = "middle";
+  swetCtx.fillText("SWET", 128, 128);
+  const swetTex = new THREE.CanvasTexture(swetCanvas);
+  const swetMat = new THREE.MeshBasicMaterial({
+    map: swetTex,
+    transparent: true,
+    side: THREE.DoubleSide,
+  });
+  const swetPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.4), swetMat);
+  swetPlane.position.set(0, 0.1, 0.1);
+  ballisticGroup.add(swetPlane);
+  ballisticGroup.position.set(0, 0.7, 0.85);
+  ballisticGroup.visible = false;
+  playerGroup.add(ballisticGroup);
+
   playerGroup.scale.setScalar(PLAYER_SCALE);
   playerGroup.visible = false;
   scene.add(playerGroup);
@@ -4669,6 +4722,31 @@
     }
   }
 
+  function applyShieldBash(e, ax, az) {
+    if (!e || e.dead) return;
+    const push = activeWeapon.knockback || 1.5;
+    const nx = clamp(e.x + ax * push, -HALF_W + e.r, HALF_W - e.r);
+    const nz = clamp(e.z + az * push, -HALF_D + e.r, HALF_D - e.r);
+    if (!circleWallHit(nx, nz, e.r)) {
+      e.x = nx;
+      e.z = nz;
+      e.mesh.position.set(e.x, 0, e.z);
+    }
+    e.slowT = Math.max(e.slowT || 0, activeWeapon.slowDur || 2);
+    e.slowMul = Math.min(e.slowMul == null ? 1 : e.slowMul, activeWeapon.slowMul || 0.5);
+    burst(e.x, 1.1, e.z, "#dfefff", 2, 6, 4);
+  }
+
+  // True when the shield is equipped and the point sits in front of the player.
+  function playerShieldBlocks(sx, sz) {
+    if (!player.alive || !activeWeapon || !activeWeapon.ballistic) return false;
+    const dx = sx - player.x;
+    const dz = sz - player.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const dot = (dx * player.aimX + dz * player.aimZ) / d;
+    return dot >= Math.cos((135 * Math.PI) / 360);
+  }
+
   function swingSword() {
     const w = activeWeapon;
     const dmg = w.damage;
@@ -4775,6 +4853,7 @@
         burst(e.x, BULLET_Y, e.z, "#a9e8ff", 2, 7, 5);
       } else {
         const applied = damageEnemyBody(e, dmg, "laser");
+        if (w.ballistic) applyShieldBash(e, dx / d, dz / d);
         if (applied > 0) {
           burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 7, 5);
           tone("body");
@@ -5901,7 +5980,13 @@
         );
       }
     }
-    if (los && state === "playing" && player.alive && player.invuln <= 0) {
+    if (
+      los &&
+      state === "playing" &&
+      player.alive &&
+      player.invuln <= 0 &&
+      !playerShieldBlocks(e.x, e.z)
+    ) {
       L.touch += dt;
       bossRed = Math.min(1, L.touch / BOSS_LASER_KILL_TIME);
       if (L.touch >= BOSS_LASER_KILL_TIME) {
@@ -8452,7 +8537,10 @@
         const rr = b.r + player.r;
         if (dx * dx + dz * dz < rr * rr) {
           b.dead = true;
-          if (b.stun > 0) {
+          if (playerShieldBlocks(b.x, b.z)) {
+            burst(b.x, BULLET_Y, b.z, "#dfefff", 2, 6, 5);
+            tone("shield");
+          } else if (b.stun > 0) {
             player.stun = Math.max(player.stun, b.stun);
             burst(player.x, 1, player.z, "#ffd95e", 2, 6, 6);
             tone("hurt");
@@ -8716,6 +8804,11 @@
       const r = Math.min(1.5, gunRecoil);
       gunMesh.position.set(0, 0.95 + r * 0.10, 0.55 - r * 0.26);
       gunMesh.rotation.x = -r * 0.35;
+    }
+    ballisticGroup.visible = selectedWeapon === "ballisticshield";
+    if (ballisticGroup.visible) {
+      swetPlane.visible = graphicsLevel >= 2;
+      ballisticGroup.rotation.y = 0;
     }
 
     const ramp = rampageTime > 0;
@@ -9144,6 +9237,19 @@
       octx.fillRect(-38, 1, 10, 9);
       octx.fillRect(8, -5, 18, 2);
       octx.fillRect(8, 3, 18, 2);
+    } else if (key === "ballisticshield") {
+      octx.lineWidth = 2;
+      octx.strokeStyle = octx.fillStyle;
+      octx.beginPath();
+      octx.moveTo(-15, -18);
+      octx.lineTo(15, -18);
+      octx.lineTo(15, 4);
+      octx.lineTo(0, 19);
+      octx.lineTo(-15, 4);
+      octx.closePath();
+      octx.stroke();
+      octx.fillRect(-9, -9, 18, 3);
+      octx.fillRect(-9, -2, 18, 3);
     } else if (key === "sword") {
       octx.save();
       octx.rotate(-0.55);
