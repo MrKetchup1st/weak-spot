@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r165";
+  const BUILD = "20261203r166";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -4313,6 +4313,16 @@
     );
   }
 
+  function shieldHalfWidth(e) {
+    return e.type === "rusher"
+      ? 1.0
+      : e.type === "ravager"
+      ? 1.2
+      : e.type === "bulwark"
+      ? 2.3
+      : 1.8;
+  }
+
   function findCoverShieldHit(b) {
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
@@ -4328,14 +4338,7 @@
     const c = shieldCenter(e);
     const side = (x1 - c.x) * c.fx + (z1 - c.z) * c.fz;
     if (side < -0.05) return false;
-    const hw =
-      e.type === "rusher"
-        ? 1.0
-        : e.type === "ravager"
-        ? 1.2
-        : e.type === "bulwark"
-        ? 2.3
-        : 1.8;
+    const hw = shieldHalfWidth(e);
     const hd =
       e.type === "shield"
         ? 0.8
@@ -10249,6 +10252,33 @@
         const wx = e.x + Math.cos(e.weakAngle || 0) * e.orbit;
         const wz = e.z + Math.sin(e.weakAngle || 0) * e.orbit;
         drawGroundCircle(wx, wz, e.weakR, "rgba(255,180,60,0.9)");
+      }
+      // Directional shield hitbox: the rectangle a bullet must cross to block.
+      if (hasDirShield(e) && e.shieldHp > 0) {
+        const c = shieldCenter(e);
+        const hw = shieldHalfWidth(e);
+        const lx = c.fz;
+        const lz = -c.fx;
+        const quad = [
+          [-0.4, -hw],
+          [1.8, -hw],
+          [1.8, hw],
+          [-0.4, hw],
+        ];
+        octx.beginPath();
+        for (let k = 0; k < quad.length; k++) {
+          const q = projectTo(
+            c.x + c.fx * quad[k][0] + lx * quad[k][1],
+            0.05,
+            c.z + c.fz * quad[k][0] + lz * quad[k][1]
+          );
+          if (k === 0) octx.moveTo(q.x, q.y);
+          else octx.lineTo(q.x, q.y);
+        }
+        octx.closePath();
+        octx.strokeStyle = "rgba(120,205,255,0.95)";
+        octx.lineWidth = 1.6;
+        octx.stroke();
       }
     }
     if (player.alive) {
