@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r169";
+  const BUILD = "20261203r170";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -144,6 +144,22 @@
       bulletR: 0.17,
       life: 1.4,
     },
+    usp: {
+      name: "USP",
+      blurb: "Bullet · semi-auto pistol",
+      stats: ["BULLET · DMG 1", "SEMI-AUTO · 0.23s", "RIFLE ACCURACY"],
+      category: "mainhand",
+      semi: true,
+      sfx: "shoot",
+      fireRate: 0.225,
+      heat: 0.075,
+      pellets: 1,
+      spread: 0.12,
+      speed: 49,
+      damage: 1,
+      bulletR: 0.17,
+      life: 1.4,
+    },
     shotgun: {
       name: "SHOTGUN",
       blurb: "Bullet · full-hit one-shot",
@@ -221,7 +237,8 @@
       fireRate: 0.5,
       damage: 3.75 * 0.75,
       range: 8.4,
-      cone: (135 * Math.PI) / 180,
+      cone: (105 * Math.PI) / 180,
+      category: "offhand",
       ballistic: true,
       knockback: 1.5,
       slowMul: 0.5,
@@ -436,7 +453,7 @@
     },
   };
 
-  const WEAPON_ORDER = ["rifle", "shotgun", "sniper", "railgun", "sword", "ballisticshield", "laser", "grenade", "flame", "staff", "tome"];
+  const WEAPON_ORDER = ["rifle", "usp", "shotgun", "sniper", "railgun", "sword", "ballisticshield", "laser", "grenade", "flame", "staff", "tome"];
 
   // Weapon loadout categories. Everything currently lives in TWO-HAND; the
   // other two tabs are wired up and simply empty for now.
@@ -1483,6 +1500,8 @@
   let time = 0;
 
   let selectedWeapon = "rifle";
+  let selectedOffhand = "ballisticshield";
+  let offhandCool = 0;
   let selectedAbility = "dash";
   let activeWeapon = WEAPONS.rifle;
   let rampageTime = 0;
@@ -1833,6 +1852,11 @@
       if (py >= y && py <= y + ABILITY_ROW_H) return list[i];
     }
     return null;
+  }
+
+  function garageFocusIndex() {
+    const key = weaponCat === "offhand" ? selectedOffhand : selectedWeapon;
+    return weaponList().indexOf(key);
   }
 
   function maxGarageScroll() {
@@ -2200,7 +2224,7 @@
       if (state === "title") {
         state = "garage";
         garageScroll = 0;
-        ensureGarageVisible(weaponList().indexOf(selectedWeapon));
+        ensureGarageVisible(garageFocusIndex());
         mouseDown = false;
         tone("cool");
       }
@@ -2244,6 +2268,10 @@
 
   function handlePointerDown(e) {
     unlockAudio();
+    if (e.button === 2) {
+      offhandAttack();
+      return;
+    }
     if (e.button !== 0) return;
     toMouse(e);
     if (state === "playing" && paused) paused = false;
@@ -2253,7 +2281,7 @@
       if (pointInRect(p.x, p.y, GARAGE_BTN)) {
         state = "garage";
         garageScroll = 0;
-        ensureGarageVisible(weaponList().indexOf(selectedWeapon));
+        ensureGarageVisible(garageFocusIndex());
         mouseDown = false;
         tone("cool");
         return;
@@ -2325,7 +2353,8 @@
       }
       const key = garageRowAt(p.x, p.y);
       if (key) {
-        selectedWeapon = key;
+        if (weaponCategory(key) === "offhand") selectedOffhand = key;
+        else selectedWeapon = key;
         tone("cool");
         return;
       }
@@ -3461,7 +3490,8 @@
       cardIgnoreResist = true;
     } else if (id === "weapon") {
       if (cardWeapons.length < 10) {
-        const key = WEAPON_ORDER[(Math.random() * WEAPON_ORDER.length) | 0];
+        const pool = WEAPON_ORDER.filter((k) => weaponCategory(k) !== "offhand");
+        const key = pool[(Math.random() * pool.length) | 0];
         cardWeapons.push(key);
         cardWeaponIndex = cardWeapons.length - 1;
         selectedWeapon = key;
@@ -4762,9 +4792,9 @@
     }
   }
 
-  function applyShieldBash(e, ax, az) {
+  function applyShieldBash(e, ax, az, w) {
     if (!e || e.dead) return;
-    const push = activeWeapon.knockback || 1.5;
+    const push = w.knockback || 1.5;
     const nx = clamp(e.x + ax * push, -HALF_W + e.r, HALF_W - e.r);
     const nz = clamp(e.z + az * push, -HALF_D + e.r, HALF_D - e.r);
     if (!circleWallHit(nx, nz, e.r)) {
@@ -4772,14 +4802,14 @@
       e.z = nz;
       e.mesh.position.set(e.x, 0, e.z);
     }
-    e.slowT = Math.max(e.slowT || 0, activeWeapon.slowDur || 2);
-    e.slowMul = Math.min(e.slowMul == null ? 1 : e.slowMul, activeWeapon.slowMul || 0.5);
+    e.slowT = Math.max(e.slowT || 0, w.slowDur || 2);
+    e.slowMul = Math.min(e.slowMul == null ? 1 : e.slowMul, w.slowMul || 0.5);
     burst(e.x, 1.1, e.z, "#dfefff", 2, 6, 4);
   }
 
   // True when the shield is equipped and the point sits in front of the player.
   function playerShieldBlocks(sx, sz) {
-    if (!player.alive || !activeWeapon || !activeWeapon.ballistic) return false;
+    if (!player.alive || !offhandActive()) return false;
     const dx = sx - player.x;
     const dz = sz - player.z;
     const d = Math.hypot(dx, dz) || 1;
@@ -4787,8 +4817,29 @@
     return dot >= Math.cos((135 * Math.PI) / 360);
   }
 
-  function swingSword() {
-    const w = activeWeapon;
+  function offhandReady() {
+    return (
+      selectedWeapon !== selectedOffhand &&
+      WEAPONS[selectedWeapon] !== undefined &&
+      weaponCategory(selectedWeapon) !== "two-hand"
+    );
+  }
+
+  function offhandActive() {
+    return offhandReady() && selectedOffhand === "ballisticshield";
+  }
+
+  function offhandAttack() {
+    if (state !== "playing" || paused || !player.alive) return;
+    if (!offhandActive() || offhandCool > 0) return;
+    const w = WEAPONS[selectedOffhand];
+    if (!w || !w.melee) return;
+    offhandCool = w.fireRate || 0.5;
+    swingSword(w);
+  }
+
+  function swingSword(wArg) {
+    const w = wArg || activeWeapon;
     const dmg = w.damage;
     const range = w.range || 4.2;
     const cosHalf = Math.cos((w.cone || (75 * Math.PI) / 180) / 2);
@@ -4893,7 +4944,7 @@
         burst(e.x, BULLET_Y, e.z, "#a9e8ff", 2, 7, 5);
       } else {
         const applied = damageEnemyBody(e, dmg, "laser");
-        if (w.ballistic) applyShieldBash(e, dx / d, dz / d);
+        if (w.ballistic) applyShieldBash(e, dx / d, dz / d, w);
         if (applied > 0) {
           burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 7, 5);
           tone("body");
@@ -8346,6 +8397,7 @@
     time += dt;
 
     if (sandboxMsgT > 0) sandboxMsgT = Math.max(0, sandboxMsgT - dt);
+    offhandCool = Math.max(0, offhandCool - dt);
 
     if (banner) {
       banner.timer -= dt;
@@ -8845,7 +8897,7 @@
       gunMesh.position.set(0, 0.95 + r * 0.10, 0.55 - r * 0.26);
       gunMesh.rotation.x = -r * 0.35;
     }
-    ballisticGroup.visible = selectedWeapon === "ballisticshield";
+    ballisticGroup.visible = offhandActive();
     if (ballisticGroup.visible) {
       swetPlane.visible = graphicsLevel >= 2;
       ballisticGroup.rotation.y = 0;
@@ -9265,6 +9317,10 @@
       octx.fillRect(-34, 1, 10, 10);
       octx.fillRect(6, 3, 7, 10);
       octx.fillRect(14, -6, 6, 3);
+    } else if (key === "usp") {
+      octx.fillRect(-22, -5, 44, 9);
+      octx.fillRect(-20, 4, 11, 13);
+      octx.fillRect(10, -9, 6, 4);
     } else if (key === "sniper") {
       octx.fillRect(-32, -2, 62, 4);
       octx.fillRect(-36, 1, 10, 10);
@@ -9735,7 +9791,10 @@
       if (y + ABILITY_ROW_H < ABILITY_VIEW_Y || y > ABILITY_VIEW_Y + ABILITY_VIEW_H) {
         continue;
       }
-      const sel = selectedWeapon === key;
+      const sel =
+        weaponCategory(key) === "offhand"
+          ? selectedOffhand === key
+          : selectedWeapon === key;
 
       octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.82)";
       octx.fillRect(x, y, ABILITY_ROW_W, ABILITY_ROW_H);
