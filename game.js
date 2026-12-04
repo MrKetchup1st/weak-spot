@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r180";
+  const BUILD = "20261203r181";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -244,7 +244,7 @@
       stats: [
         "MELEE · DMG " + (3.75 * 0.5).toFixed(2),
         "100° · 8.4 · 0.5s",
-        "KNOCKBACK · 50% SLOW",
+        "KNOCKBACK · 25% SLOW",
       ],
       sfx: "sword",
       melee: true,
@@ -257,7 +257,7 @@
       category: "offhand",
       ballistic: true,
       knockback: 1.125,
-      slowMul: 0.5,
+      slowMul: 0.75,
       slowDur: 2,
     },
     laser: {
@@ -1534,6 +1534,7 @@
   let offhandCool = 0;
   let offhandHeat = 0;
   let offhandOverheated = false;
+  let playerSlowT = 0;
   let offhandShot = false;
   let selectedAbility = "dash";
   let activeWeapon = WEAPONS.rifle;
@@ -4868,6 +4869,7 @@
     const ax = player.aimX;
     const az = player.aimZ;
     moveCircle(player, -ax * push, -az * push, player.r);
+    playerSlowT = Math.max(playerSlowT, 0.6);
   }
 
   function playerShieldBlocks(sx, sz) {
@@ -8528,6 +8530,7 @@
 
     if (sandboxMsgT > 0) sandboxMsgT = Math.max(0, sandboxMsgT - dt);
     offhandCool = Math.max(0, offhandCool - dt);
+    playerSlowT = Math.max(0, playerSlowT - dt);
     if (offhandOverheated) {
       offhandHeat -= OVERHEAT_COOL * dt;
       if (offhandHeat <= OVERHEAT_RESET * heatCapacity()) {
@@ -8571,7 +8574,13 @@
       if (actionDown("up")) mz -= 1;
       if (mx || mz) {
         const l = Math.hypot(mx, mz);
-        moveCircle(player, (mx / l) * player.speed * dt, (mz / l) * player.speed * dt, player.r);
+        const moveMul = playerSlowT > 0 ? 0.75 : 1;
+        moveCircle(
+          player,
+          (mx / l) * player.speed * moveMul * dt,
+          (mz / l) * player.speed * moveMul * dt,
+          player.r
+        );
       }
     }
     player.x = clamp(player.x, -HALF_W + player.r, HALF_W - player.r);
