@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r162";
+  const BUILD = "20261203r163";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -32,6 +32,8 @@
   const BOSS_LASER_WINDUP = 2;
   // The beam sweeps the whole arena; only a wall blocks it.
   const BOSS_LASER_DURATION = 7;
+  // Contact time before the beam kills; the screen reddens over this window.
+  const BOSS_LASER_KILL_TIME = 1;
   const BOSS_LASER_MAX_REACH = 80;
   const BOSS_SHOCK_SPEED = 38;
   const BOSS_SHOCK_STUN = 0.5;
@@ -5867,8 +5869,8 @@
     }
     if (los && state === "playing" && player.alive && player.invuln <= 0) {
       L.touch += dt;
-      bossRed = Math.min(1, L.touch / 0.2);
-      if (L.touch >= 0.2) {
+      bossRed = Math.min(1, L.touch / BOSS_LASER_KILL_TIME);
+      if (L.touch >= BOSS_LASER_KILL_TIME) {
         burst(player.x, 1, player.z, "#ff5a5a", 4, 12, 14);
         killPlayer();
       }
