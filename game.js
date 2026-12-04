@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r163";
+  const BUILD = "20261203r164";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -5835,9 +5835,9 @@
         L.ringMat.dispose();
         L.ring = null;
         const beamMat = new THREE.MeshBasicMaterial({
-          color: 0xff5a5a,
+          color: 0xff2626,
           transparent: true,
-          opacity: 0.9,
+          opacity: 0.95,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         });
@@ -5866,6 +5866,25 @@
     );
     if (graphicsLevel >= 3) {
       L.beamMat.opacity = 0.8 + 0.15 * Math.sin(time * 30);
+    }
+    // Sparks where the beam lands, and a thin trail along its length.
+    if (graphicsLevel >= 2) {
+      L.sparkT = (L.sparkT || 0) - dt;
+      if (L.sparkT <= 0) {
+        L.sparkT = 0.05;
+        const endX = e.x + ax * reach;
+        const endZ = e.z + az * reach;
+        burst(endX, 2.2, endZ, "#ff2626", 1.4, 4.5, 2);
+        burst(
+          e.x + ax * reach * 0.55,
+          2.2,
+          e.z + az * reach * 0.55,
+          "#ff2626",
+          0.6,
+          2.2,
+          1
+        );
+      }
     }
     if (los && state === "playing" && player.alive && player.invuln <= 0) {
       L.touch += dt;
