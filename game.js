@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r182";
+  const BUILD = "20261203r183";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -114,6 +114,14 @@
     { type: "ravager", role: "ELITE", desc: "Elite rusher: 2 HP shield. Breaks into a stunned, slower form." },
     { type: "breaker", role: "ELITE", desc: "Elite splitter: breaks into 3 splitters. 15% bullet resist." },
   ];
+
+  // Tanks and elites plant their feet: a shield bash does not move them.
+  const NO_KNOCKBACK_TYPES = new Set(
+    ENEMY_INDEX.filter((x) => x.role === "TANK" || x.role === "ELITE").map(
+      (x) => x.type
+    )
+  );
+  NO_KNOCKBACK_TYPES.add(BOSS_TYPE);
 
   const HEAT_COOL = 0.5;
   const OVERHEAT_COOL = 0.3;
@@ -4847,13 +4855,15 @@
 
   function applyShieldBash(e, ax, az, w) {
     if (!e || e.dead) return;
-    const push = w.knockback || 1.5;
-    const nx = clamp(e.x + ax * push, -HALF_W + e.r, HALF_W - e.r);
-    const nz = clamp(e.z + az * push, -HALF_D + e.r, HALF_D - e.r);
-    if (!circleWallHit(nx, nz, e.r)) {
-      e.x = nx;
-      e.z = nz;
-      e.mesh.position.set(e.x, 0, e.z);
+    if (!NO_KNOCKBACK_TYPES.has(e.type)) {
+      const push = w.knockback || 1.5;
+      const nx = clamp(e.x + ax * push, -HALF_W + e.r, HALF_W - e.r);
+      const nz = clamp(e.z + az * push, -HALF_D + e.r, HALF_D - e.r);
+      if (!circleWallHit(nx, nz, e.r)) {
+        e.x = nx;
+        e.z = nz;
+        e.mesh.position.set(e.x, 0, e.z);
+      }
     }
     e.slowT = Math.max(e.slowT || 0, w.slowDur || 2);
     e.slowMul = Math.min(e.slowMul == null ? 1 : e.slowMul, w.slowMul || 0.5);
