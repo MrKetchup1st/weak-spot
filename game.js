@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r197";
+  const BUILD = "20261203r198";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -5284,6 +5284,7 @@
   // line and left permanently at 75% speed.
   function chargeSweep() {
     if (!shieldHeld() || player.dashTime <= 0) return;
+    const dmg = offhandWeaponDef().damage;
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.dead) continue;
@@ -5313,6 +5314,13 @@
       }
       e.mesh.position.set(e.x, 0, e.z);
       applySlow(e, 100000, 0.75);
+      if (dmg > 0) {
+        const applied = damageEnemyBody(e, dmg, "laser");
+        if (applied > 0) {
+          burst(e.x, BULLET_Y, e.z, "#cfe8ff", 2, 7, 5);
+          tone("body");
+        }
+      }
       burst(e.x, 0.9, e.z, "#bfe9ff", 3, 8, 6);
       tone("shield");
     }
