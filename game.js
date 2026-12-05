@@ -1755,12 +1755,12 @@
 
   const player = {
     x: 0,
-    z: 0,
+    z: -112,
     r: 0.7 * PLAYER_SCALE,
     speed: 15.5 * PLAYER_SPEED_SCALE,
     aimX: 0,
-    aimZ: -1,
-    yaw: Math.PI,
+    aimZ: 1,
+    yaw: 0,
     cool: 0,
     cool2: 0,
     fireRate: 0.16,
@@ -9107,8 +9107,8 @@
   }
 
   function snapCamera() {
-    const tx = state === "menu" ? 0 : player.x;
-    const tz = state === "menu" ? -112 : player.z;
+    const tx = state === "title" ? 0 : player.x;
+    const tz = state === "title" ? -112 : player.z;
     camX = clamp(tx, -HALF_W + CAM_HALF_W, HALF_W - CAM_HALF_W);
     camZ = clamp(tz, -HALF_D + CAM_HALF_H, HALF_D - CAM_HALF_H);
     camera.position.set(camX, 64, camZ + 30);
@@ -9117,7 +9117,7 @@
   }
 
   function updateCamera(dt) {
-    const tzPlayer = state === "menu" ? -112 : player.z;
+    const tzPlayer = state === "title" ? -112 : player.z;
     const txPlayer = state === "menu" ? 0 : player.x;
     const tx = clamp(txPlayer, -HALF_W + CAM_HALF_W, HALF_W - CAM_HALF_W);
     const tz = clamp(tzPlayer, -HALF_D + CAM_HALF_H, HALF_D - CAM_HALF_H);
