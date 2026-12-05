@@ -9,8 +9,8 @@
 
   const W = 1000;
   const H = 600;
-  const HALF_W = 45;
-  const HALF_D = 110;
+  const HALF_W = 50;
+  const HALF_D = 350;
   const TAU = Math.PI * 2;
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r194";
+  const BUILD = "20261203r195";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -35,6 +35,7 @@
   // Contact time before the beam kills; the screen reddens over this window.
   const BOSS_LASER_KILL_TIME = 1;
   const BOSS_LASER_MAX_REACH = 80;
+  const AGGRO_RANGE = 24;
   const BOSS_SHOCK_SPEED = 38;
   const BOSS_SHOCK_STUN = 0.5;
   // A shield ride: the wave shoves the player until they hit something.
@@ -665,11 +666,11 @@
   const CAM_HALF_W = 44;
   const CAM_HALF_H = CAM_HALF_W * (H / W);
   const camera = new THREE.OrthographicCamera(-CAM_HALF_W, CAM_HALF_W, CAM_HALF_H, -CAM_HALF_H, 0.1, 300);
-  camera.position.set(0, 64, -62);
-  camera.lookAt(0, 0, -92);
+  camera.position.set(0, 64, -82);
+  camera.lookAt(0, 0, -112);
   camera.updateMatrixWorld(true);
   let camX = 0;
-  let camZ = -92;
+  let camZ = -112;
 
   let renderer;
   try {
@@ -802,7 +803,7 @@
   const innerWallMatTextured = new THREE.MeshLambertMaterial({
     map: wallGrassTex,
   });
-  const innerWallMeshes = [];
+  let wallInst = null;
 
   // ---------------------------------------------------------------------------
   // Level: a Minecraft-Dungeons-style route. Rooms are linked by corridors, a
@@ -810,51 +811,104 @@
   // room's exit until its wave set is cleared.
   // ---------------------------------------------------------------------------
 
+  const ROOM_NAMES = [
+    "THE GALLERY",
+    "THE CISTERN",
+    "THE FORGE",
+    "THE HOLLOW",
+    "THE VAULT",
+    "THE KILN",
+    "THE FOUNDRY",
+    "THE DEEP",
+    "THE CRYPT",
+    "THE SPIRE",
+    "THE GATE",
+  ];
+  const ROOM_COUNT = 11;
+  const SPAWN_WAVES = [3, 5, 8, 11];
+  const ROOM_TOP0 = -93;
+  const ROOM_STEP = 36;
+  const ROOM_W = 44;
+  const ROOM_D = 24;
+  const BOSS_POS = { x: 0, z: 318 };
+
   const LEVEL_ROOMS = [
-    { id: "entry", name: "ENTRANCE", x: 0, z: -92, w: 24, d: 18 },
-    { id: "c1", x: 0, z: -77.5, w: 10, d: 11 },
-    { id: "r1", name: "THE GALLERY", x: -8, z: -59, w: 34, d: 26 },
-    { id: "b1a", x: 13, z: -56, w: 8, d: 10 },
-    { id: "b1b", name: "CACHE", x: 24, z: -56, w: 14, d: 16 },
-    { id: "c2a", x: -8, z: -42, w: 10, d: 8 },
-    { id: "c2b", x: 1, z: -33, w: 28, d: 10 },
-    { id: "r2", name: "THE CISTERN", x: 10, z: -17, w: 30, d: 22 },
-    { id: "b2a", x: -9, z: -19, w: 8, d: 10 },
-    { id: "b2b", name: "CACHE", x: -20, z: -19, w: 14, d: 16 },
-    { id: "c3", x: 10, z: -1, w: 10, d: 10 },
-    { id: "r3", name: "THE FORGE", x: -6, z: 15, w: 34, d: 22 },
-    { id: "b3a", x: 15, z: 13, w: 8, d: 10 },
-    { id: "b3b", name: "CACHE", x: 26, z: 13, w: 14, d: 16 },
-    { id: "c4", x: -6, z: 31, w: 10, d: 10 },
-    { id: "r4", name: "THE HOLLOW", x: 8, z: 47, w: 32, d: 22 },
-    { id: "b4a", x: -12, z: 45, w: 8, d: 10 },
-    { id: "b4b", name: "CACHE", x: -23, z: 45, w: 14, d: 16 },
-    { id: "c5", x: 8, z: 63.5, w: 10, d: 11 },
-    { id: "boss", name: "SENTINEL'S HALL", x: 0, z: 84, w: 46, d: 30 },
+    { id: "entry", name: "ENTRANCE", x: 0, z: -112, w: 26, d: 18 },
+    { id: "ec", x: 0, z: -98, w: 12, d: 10 },
   ];
+  const LEVEL_AREAS = [{ name: "ENTRANCE", room: "entry", waves: null }];
+  const LEVEL_BRANCHES = [];
+  const LEVEL_GATES = [];
 
-  const LEVEL_AREAS = [
-    { name: "ENTRANCE", room: "entry", waves: null },
-    { name: "THE GALLERY", room: "r1", waves: [1, 3] },
-    { name: "THE CISTERN", room: "r2", waves: [4, 6] },
-    { name: "THE FORGE", room: "r3", waves: [7, 9] },
-    { name: "THE HOLLOW", room: "r4", waves: [10, 12] },
-    { name: "SENTINEL'S HALL", room: "boss", waves: [13, 15] },
-  ];
+  for (let i = 0; i < ROOM_COUNT; i++) {
+    const idx = i + 1;
+    const top = ROOM_TOP0 + i * ROOM_STEP;
+    const cx = i % 2 === 0 ? -8 : 8;
+    const id = "r" + idx;
+    LEVEL_ROOMS.push({
+      id: id,
+      name: ROOM_NAMES[i],
+      x: cx,
+      z: top + ROOM_D / 2,
+      w: ROOM_W,
+      d: ROOM_D,
+    });
+    LEVEL_AREAS.push({ name: ROOM_NAMES[i], room: id, waves: [idx, idx] });
 
-  const LEVEL_BRANCHES = [
-    { room: "b1b", area: 1, count: 4, done: false },
-    { room: "b2b", area: 2, count: 5, done: false },
-    { room: "b3b", area: 3, count: 5, done: false },
-    { room: "b4b", area: 4, count: 6, done: false },
-  ];
+    // Corridor under the room, linking across to the next room's centre.
+    const nextX = i + 1 < ROOM_COUNT ? ((i + 1) % 2 === 0 ? -8 : 8) : 0;
+    const lo = Math.min(cx, nextX) - 6;
+    const hi = Math.max(cx, nextX) + 6;
+    LEVEL_ROOMS.push({
+      id: "c" + idx,
+      x: (lo + hi) / 2,
+      z: top + ROOM_D + 6,
+      w: hi - lo,
+      d: 12,
+    });
+    LEVEL_GATES.push({ x: 0, z: top + ROOM_D + 4, w: 34, d: 1.6, area: idx });
+  }
 
-  const LEVEL_GATES = [
-    { x: -8, z: -43, w: 11, d: 1.6, area: 1 },
-    { x: 10, z: -3, w: 11, d: 1.6, area: 2 },
-    { x: -6, z: 29, w: 11, d: 1.6, area: 3 },
-    { x: 8, z: 61, w: 11, d: 1.6, area: 4 },
-  ];
+  // Four dead-end caches, alternating sides.
+  for (let b = 0; b < 4; b++) {
+    const idx = 2 + b * 3;
+    const i = idx - 1;
+    const top = ROOM_TOP0 + i * ROOM_STEP;
+    const cx = i % 2 === 0 ? -8 : 8;
+    const side = i % 2 === 0 ? 1 : -1;
+    const edge = cx + side * (ROOM_W / 2);
+    LEVEL_ROOMS.push({
+      id: "b" + idx + "a",
+      x: edge + side * 3,
+      z: top + ROOM_D / 2,
+      w: 6,
+      d: 10,
+    });
+    LEVEL_ROOMS.push({
+      id: "b" + idx + "b",
+      name: "CACHE",
+      x: edge + side * 9,
+      z: top + ROOM_D / 2,
+      w: 12,
+      d: 12,
+    });
+    LEVEL_BRANCHES.push({
+      room: "b" + idx + "b",
+      area: idx,
+      count: 3 + b,
+      done: false,
+    });
+  }
+
+  LEVEL_ROOMS.push({
+    id: "boss",
+    name: "SENTINEL'S HALL",
+    x: 0,
+    z: BOSS_POS.z,
+    w: 62,
+    d: 30,
+  });
+  LEVEL_AREAS.push({ name: "SENTINEL'S HALL", room: "boss", waves: [12, 12] });
 
   const ROOM_BY_ID = Object.create(null);
   for (let i = 0; i < LEVEL_ROOMS.length; i++) {
@@ -964,16 +1018,25 @@
   }
 
   const WALL_H = 1.8;
-  for (let i = 0; i < INNER_WALLS.length; i++) {
-    const wl = INNER_WALLS[i];
-    const m = new THREE.Mesh(
-      new THREE.BoxGeometry(wl.w, WALL_H, wl.d),
-      innerWallMat
-    );
-    m.position.set(wl.x, WALL_H / 2, wl.z);
-    innerWallMeshes.push(m);
-    scene.add(m);
+  wallInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    innerWallMat,
+    INNER_WALLS.length
+  );
+  {
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < INNER_WALLS.length; i++) {
+      const wl = INNER_WALLS[i];
+      dummy.position.set(wl.x, WALL_H / 2, wl.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(wl.w, WALL_H, wl.d);
+      dummy.updateMatrix();
+      wallInst.setMatrixAt(i, dummy.matrix);
+    }
+    wallInst.instanceMatrix.needsUpdate = true;
+    wallInst.frustumCulled = false;
   }
+  scene.add(wallInst);
 
   // Path floor: one merged mesh built from the walkable cells, so the route is
   // the only ground and everything outside it reads as void.
@@ -1913,8 +1976,8 @@
         ? wallMatGrass
         : wallMat;
     }
-    for (let i = 0; i < innerWallMeshes.length; i++) {
-      innerWallMeshes[i].material = swap
+    if (wallInst) {
+      wallInst.material = swap
         ? innerWallMatTextured
         : grass
         ? innerWallMatGrass
@@ -3729,7 +3792,7 @@
     particles.length = 0;
 
     player.x = 0;
-    player.z = -92;
+    player.z = -112;
     player.aimX = 0;
     player.aimZ = 1;
     player.yaw = 0;
@@ -3761,6 +3824,7 @@
     areaWaveEnd = 0;
     for (let i = 0; i < LEVEL_BRANCHES.length; i++) LEVEL_BRANCHES[i].done = false;
     resetLevelGates(sandboxMode);
+    if (!sandboxMode) populateLevel();
     snapCamera();
   }
 
@@ -4388,12 +4452,13 @@
         else ghostCount++;
       }
       if (type === "rusher") rusherCount++;
-      markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
-    }
-
-    // Wave 15 brings the Sentinel to the middle of its hall.
-    if (w === 15) {
-      markers.push({ x: 0, z: 84, type: BOSS_TYPE, timer: 2.2 });
+      markers.push({
+        x: p.x,
+        z: p.z,
+        type: type,
+        timer: 0.5 + i * gap,
+        area: areaIndex,
+      });
     }
 
     const elitePairs = [
@@ -4662,6 +4727,8 @@
       Math.sin(e.weakAngle) * e.orbit
     );
     if (e.shieldMesh) poseShield(e);
+    e.area = areaIndex;
+    e.dormant = false;
     enemies.push(e);
     return e;
   }
@@ -4922,6 +4989,7 @@
   }
 
   function damageEnemyBody(e, dmg, type) {
+    e.dormant = false;
     let d =
       dmg * (cardsActive ? cardDamageMul : 1) * damageTypeMul(e, type);
     if (e.type === "ghost" && d > 0) {
@@ -6683,6 +6751,7 @@
         z: clamp(e.z + Math.sin(a) * rad, -HALF_D + 1.5, HALF_D - 1.5),
         type: type,
         timer: 0.45 + i * 0.35,
+        area: areaIndex,
       });
     }
     burst(e.x, 2, e.z, "#7fb4ff", 3, 9, 12);
@@ -8354,6 +8423,12 @@
   }
 
   function updateEnemy(e, dt, tx, tz, targetId) {
+    if (e.dormant) {
+      const ax = tx - e.x;
+      const az = tz - e.z;
+      if (ax * ax + az * az > AGGRO_RANGE * AGGRO_RANGE) return;
+      e.dormant = false;
+    }
     updateGhostState(e, dt);
     if (e.freezeT > 0) {
       e.freezeT = Math.max(0, e.freezeT - dt);
@@ -8934,6 +9009,7 @@
       const a = enemies[i];
       for (let j = i + 1; j < enemies.length; j++) {
         const b = enemies[j];
+        if (a.dormant || b.dormant) continue;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const rr = a.r + b.r;
@@ -8958,9 +9034,81 @@
     }
   }
 
+  function areaEnemiesLeft(area) {
+    let n = 0;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e.dead && e.area === area) n++;
+    }
+    for (let i = 0; i < markers.length; i++) {
+      if (markers[i].area === area) n++;
+    }
+    return n;
+  }
+
+  function beginArea(i) {
+    const area = LEVEL_AREAS[i];
+    wave = i;
+    if (!cardsActive && i > bestWave) {
+      bestWave = i;
+      persistBest();
+    }
+    banner = { text: area.name + "  ·  WAVE " + i, timer: 2.3, color: C.text };
+    if (i === LEVEL_AREAS.length - 1) {
+      markers.push({
+        x: BOSS_POS.x,
+        z: BOSS_POS.z,
+        type: BOSS_TYPE,
+        timer: 2.0,
+        area: i,
+      });
+      for (let k = 0; k < 4; k++) {
+        const pt = randomRoomPoint(area.room, 5);
+        markers.push({
+          x: pt.x,
+          z: pt.z,
+          type: pickType(11),
+          timer: 0.7 + k * 0.25,
+          area: i,
+        });
+      }
+      tone("explode");
+    } else if (SPAWN_WAVES.indexOf(i) !== -1) {
+      startWave(i);
+      banner = {
+        text: area.name + "  ·  WAVE " + i,
+        timer: 2.6,
+        color: C.text,
+      };
+      tone("wave");
+    } else {
+      tone("wave");
+    }
+  }
+
+  // Enemies stand on the route from the start; the rooms without a horde wave
+  // carry a few extra so nothing feels empty.
+  function populateLevel() {
+    for (let i = 1; i < LEVEL_AREAS.length - 1; i++) {
+      const area = LEVEL_AREAS[i];
+      const n =
+        3 +
+        Math.floor(i * 0.45) +
+        (SPAWN_WAVES.indexOf(i) === -1 ? 2 : 0);
+      for (let k = 0; k < n; k++) {
+        const pt = randomRoomPoint(area.room, 3.2);
+        const e = spawnEnemy(pickType(i), pt.x, pt.z);
+        if (e) {
+          e.dormant = true;
+          e.area = i;
+        }
+      }
+    }
+  }
+
   function snapCamera() {
     const tx = state === "menu" ? 0 : player.x;
-    const tz = state === "menu" ? -92 : player.z;
+    const tz = state === "menu" ? -112 : player.z;
     camX = clamp(tx, -HALF_W + CAM_HALF_W, HALF_W - CAM_HALF_W);
     camZ = clamp(tz, -HALF_D + CAM_HALF_H, HALF_D - CAM_HALF_H);
     camera.position.set(camX, 64, camZ + 30);
@@ -8969,7 +9117,7 @@
   }
 
   function updateCamera(dt) {
-    const tzPlayer = state === "menu" ? -92 : player.z;
+    const tzPlayer = state === "menu" ? -112 : player.z;
     const txPlayer = state === "menu" ? 0 : player.x;
     const tx = clamp(txPlayer, -HALF_W + CAM_HALF_W, HALF_W - CAM_HALF_W);
     const tz = clamp(tzPlayer, -HALF_D + CAM_HALF_H, HALF_D - CAM_HALF_H);
@@ -9047,6 +9195,7 @@
           z: pt.z,
           type: pickType(typeWave),
           timer: 0.4 + k * 0.16,
+          area: b.area,
         });
       }
       banner = { text: "AMBUSH  ·  CACHE", timer: 1.6, color: "#ff8a8a" };
@@ -9163,7 +9312,11 @@
       const m = markers[i];
       m.timer -= dt;
       if (m.timer <= 0) {
-        spawnEnemy(m.type, m.x, m.z);
+        const e = spawnEnemy(m.type, m.x, m.z);
+        if (e) {
+          e.area = m.area != null ? m.area : areaIndex;
+          e.dormant = m.dormant === true;
+        }
         markers.splice(i, 1);
       }
     }
@@ -9477,46 +9630,36 @@
       } else if (cardChoice) {
         // wait for the player to pick a card
       } else if (!areaActive) {
-        // Walking into the next room is what starts its wave set.
+        // Walking into the next room wakes it up and sets the wave.
         const next = LEVEL_AREAS[areaIndex + 1];
         if (next && roomContains(next.room, player.x, player.z)) {
           areaIndex++;
           areaActive = true;
-          areaWaveEnd = next.waves[1];
-          startWave(next.waves[0]);
-          banner = { text: next.name, timer: 2.2, color: C.text };
-          tone("wave");
+          wave = areaIndex;
+          beginArea(areaIndex);
         }
-      } else if (intermission > 0) {
-        intermission -= dt;
-        if (intermission <= 0) startWave(wave + 1);
-      } else if (enemies.length === 0 && markers.length === 0) {
-        if (wave < areaWaveEnd) {
-          intermission = 2.0;
-          banner = { text: "WAVE CLEAR", timer: 1.6, color: C.gold };
+      } else if (areaEnemiesLeft(areaIndex) === 0) {
+        areaActive = false;
+        if (areaIndex >= LEVEL_AREAS.length - 1) {
+          banner = { text: "DUNGEON CLEAR", timer: 3.4, color: C.gold };
           tone("wave");
         } else {
-          areaActive = false;
           openGate(areaIndex);
-          if (areaIndex >= LEVEL_AREAS.length - 1) {
-            banner = { text: "DUNGEON CLEAR", timer: 3.2, color: C.gold };
-            tone("wave");
-          } else if (cardsActive && wave >= 3 && wave % 3 === 0) {
+          if (cardsActive && wave >= 3 && wave % 3 === 0) {
             cardChoice = { options: rollCards(3) };
             banner = {
               text: "AREA CLEAR  ·  CHOOSE A CARD",
               timer: 2.2,
               color: C.gold,
             };
-            tone("wave");
           } else {
             banner = {
               text: "AREA CLEAR  ·  GATE OPEN",
               timer: 2.0,
               color: C.gold,
             };
-            tone("wave");
           }
+          tone("wave");
         }
       }
     }
@@ -11291,9 +11434,11 @@
   function updateHitboxes() {
     hbCursor = 0;
     if (!hitboxVisible() || state !== "playing") {
+      if (hbRoot) hbRoot.visible = false;
       for (let i = 0; i < hbMeshes.length; i++) hbMeshes[i].visible = false;
       return;
     }
+    if (hbRoot) hbRoot.visible = true;
     if (!hbRoot) {
       hbRoot = new THREE.Group();
       scene.add(hbRoot);
@@ -13086,7 +13231,11 @@
       const m = markers[i];
       m.timer -= dt;
       if (m.timer <= 0) {
-        spawnEnemy(m.type, m.x, m.z);
+        const e = spawnEnemy(m.type, m.x, m.z);
+        if (e) {
+          e.area = m.area != null ? m.area : areaIndex;
+          e.dormant = m.dormant === true;
+        }
         markers.splice(i, 1);
       }
     }
