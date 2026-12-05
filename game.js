@@ -10,7 +10,7 @@
   const W = 1000;
   const H = 600;
   const HALF_W = 66;
-  const HALF_D = 350;
+  const HALF_D = 470;
   const TAU = Math.PI * 2;
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r199";
+  const BUILD = "20261203r200";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -831,10 +831,14 @@
   // list: the gate event calls startWave(3) itself.
   const SPAWN_WAVES = [5, 8, 11];
   const ROOM_TOP0 = -93;
-  const ROOM_STEP = 36;
   const ROOM_W = 44;
   const ROOM_D = 24;
-  const BOSS_POS = { x: 0, z: 318 };
+  // Gap between one room and the next: short links and long approaches.
+  const ROOM_GAPS = [14, 30, 14, 30, 14, 30, 14, 30, 14, 30, 30];
+  const RIVER_CONNECTORS = [2, 6, 10];
+  const RIVERS = [];
+  const ROOM_TOPS = [];
+  const BOSS_POS = { x: 0, z: 0 };
 
   const LEVEL_ROOMS = [
     { id: "entry", name: "ENTRANCE", x: 0, z: -112, w: 26, d: 18 },
@@ -844,9 +848,11 @@
   const LEVEL_BRANCHES = [];
   const LEVEL_GATES = [];
 
+  let zCursor = ROOM_TOP0;
   for (let i = 0; i < ROOM_COUNT; i++) {
     const idx = i + 1;
-    const top = ROOM_TOP0 + i * ROOM_STEP;
+    const top = zCursor;
+    ROOM_TOPS[idx] = top;
     const cx = i % 2 === 0 ? -8 : 8;
     const id = "r" + idx;
     LEVEL_ROOMS.push({
@@ -859,16 +865,17 @@
     });
     LEVEL_AREAS.push({ name: ROOM_NAMES[i], room: id, waves: [idx, idx] });
 
-    // Corridor under the room, linking across to the next room's centre.
+    // Approach corridor to the next room (or the boss hall).
+    const gap = ROOM_GAPS[i];
     const nextX = i + 1 < ROOM_COUNT ? ((i + 1) % 2 === 0 ? -8 : 8) : 0;
     const lo = Math.min(cx, nextX) - 6;
     const hi = Math.max(cx, nextX) + 6;
     LEVEL_ROOMS.push({
       id: "c" + idx,
       x: (lo + hi) / 2,
-      z: top + ROOM_D + 6,
+      z: top + ROOM_D + gap / 2,
       w: hi - lo,
-      d: 12,
+      d: gap,
     });
     // Gates are gone except for the wave-3 arena lock at this room's exit.
     if (idx === 3) {
@@ -881,14 +888,28 @@
         arenaGate: true,
       });
     }
+    // Some of the long approaches are crossed by a wide river and a bridge.
+    if (RIVER_CONNECTORS.indexOf(idx) !== -1) {
+      RIVERS.push({
+        connector: idx,
+        x: (lo + hi) / 2,
+        w: hi - lo,
+        z0: top + ROOM_D + 8,
+        z1: top + ROOM_D + 20,
+        bridgeX: 0,
+        bridgeW: 12,
+      });
+    }
+    zCursor = top + ROOM_D + gap;
   }
+  BOSS_POS.z = zCursor + 15;
 
   // Four long detours, alternating sides. Each one ends at a sub-dungeon, and
   // a door sometimes closes the mouth of it.
   for (let b = 0; b < 4; b++) {
     const idx = 2 + b * 3;
     const i = idx - 1;
-    const top = ROOM_TOP0 + i * ROOM_STEP;
+    const top = ROOM_TOPS[idx];
     const cx = i % 2 === 0 ? -8 : 8;
     const side = i % 2 === 0 ? 1 : -1;
     const edge = cx + side * (ROOM_W / 2);
@@ -970,6 +991,23 @@
     const j1 = Math.min(GRID_ROWS - 1, gridJ(r.maxZ - 1e-4));
     for (let j = j0; j <= j1; j++) {
       for (let ii = i0; ii <= i1; ii++) WALK[cellIndex(ii, j)] = 1;
+    }
+  }
+
+  // Rivers cut through the long approaches: everything in the river band is
+  // water except the bridge strip.
+  for (let r = 0; r < RIVERS.length; r++) {
+    const rv = RIVERS[r];
+    const j0 = Math.max(0, gridJ(rv.z0));
+    const j1 = Math.min(GRID_ROWS - 1, gridJ(rv.z1 - 1e-4));
+    const i0 = Math.max(0, gridI(rv.x - rv.w / 2));
+    const i1 = Math.min(GRID_COLS - 1, gridI(rv.x + rv.w / 2 - 1e-4));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        if (Math.abs(cellX(i) - rv.bridgeX) > rv.bridgeW / 2) {
+          WALK[cellIndex(i, j)] = 0;
+        }
+      }
     }
   }
 
@@ -1090,6 +1128,32 @@
     geo.computeVertexNormals();
     floor = new THREE.Mesh(geo, floorMatGrid);
     scene.add(floor);
+  }
+
+  // Water and bridges.
+  const waterMat = new THREE.MeshLambertMaterial({
+    color: 0x1c4d78,
+    emissive: 0x071a2b,
+  });
+  const bridgeMat = new THREE.MeshLambertMaterial({
+    color: 0x6b4a2a,
+    emissive: 0x140b04,
+  });
+  for (let r = 0; r < RIVERS.length; r++) {
+    const rv = RIVERS[r];
+    const wm = new THREE.Mesh(
+      new THREE.PlaneGeometry(rv.w, rv.z1 - rv.z0),
+      waterMat
+    );
+    wm.rotation.x = -Math.PI / 2;
+    wm.position.set(rv.x, 0.04, (rv.z0 + rv.z1) / 2);
+    scene.add(wm);
+    const bm = new THREE.Mesh(
+      new THREE.BoxGeometry(rv.bridgeW, 0.16, rv.z1 - rv.z0 + 2),
+      bridgeMat
+    );
+    bm.position.set(rv.bridgeX, 0.08, (rv.z0 + rv.z1) / 2);
+    scene.add(bm);
   }
 
   // Scattered grass tufts, part of the same map theme. One instanced draw.
@@ -9245,6 +9309,37 @@
         for (let k = 0; k < potCount; k++) {
           const pt = randomRoomPoint(br.room, 2.2);
           spawnPot(pt.x, pt.z);
+        }
+      }
+    }
+    // Guards on the longer approach corridors.
+    for (let i = 0; i < LEVEL_ROOMS.length; i++) {
+      const r = LEVEL_ROOMS[i];
+      if (r.id.charAt(0) !== "c") continue;
+      const idx = parseInt(r.id.slice(1), 10);
+      if (!(r.d >= 24)) continue;
+      for (let k = 0; k < 2; k++) {
+        const pt = randomRoomPoint(r.id, 3);
+        const e = spawnEnemy(pickType(idx), pt.x, pt.z);
+        if (e) {
+          e.dormant = true;
+          e.area = -1;
+          e.homeRoom = r.id;
+        }
+      }
+    }
+    // Two grunts on each side of every bridge.
+    for (let r = 0; r < RIVERS.length; r++) {
+      const rv = RIVERS[r];
+      const banks = [rv.z0 - 2.6, rv.z1 + 2.6];
+      for (let s = 0; s < 2; s++) {
+        for (let k = 0; k < 2; k++) {
+          const e = spawnEnemy("grunt", rv.bridgeX + (k ? 3 : -3), banks[s]);
+          if (e) {
+            e.dormant = true;
+            e.area = -1;
+            e.homeRoom = "c" + rv.connector;
+          }
         }
       }
     }
