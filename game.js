@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r195";
+  const BUILD = "20261203r196";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -36,6 +36,8 @@
   const BOSS_LASER_KILL_TIME = 1;
   const BOSS_LASER_MAX_REACH = 80;
   const AGGRO_RANGE = 24;
+  const AGGRO_LEASH = AGGRO_RANGE * 1.5;
+  let chargeSeq = 0;
   const BOSS_SHOCK_SPEED = 38;
   const BOSS_SHOCK_STUN = 0.5;
   // A shield ride: the wave shoves the player until they hit something.
@@ -866,7 +868,7 @@
       w: hi - lo,
       d: 12,
     });
-    LEVEL_GATES.push({ x: 0, z: top + ROOM_D + 4, w: 34, d: 1.6, area: idx });
+    // Gates are gone: rooms are open, the route is walked freely.
   }
 
   // Four dead-end caches, alternating sides.
@@ -5128,7 +5130,16 @@
     player.dashDz = dz / d;
     player.dashTime = 0.15;
     player.dashCool = 1.1;
-    player.invuln = Math.max(player.invuln, 0.26);
+    if (shieldHeld()) {
+      // Shield charge: one second of invulnerability after the slide, and
+      // everything it clips gets shoved out of the way.
+      chargeSeq++;
+      player.invuln = Math.max(player.invuln, 1.15);
+      burst(player.x, 0.8, player.z, "#bfe9ff", 3, 8, 6);
+      tone("shield");
+    } else {
+      player.invuln = Math.max(player.invuln, 0.26);
+    }
     tone("dash");
   }
 
@@ -5246,6 +5257,44 @@
   // Point sources (laser, boss wave): trace from the source to the player.
   function playerShieldBlocks(sx, sz) {
     return shieldSlabHit(sx, sz, player.x, player.z);
+  }
+
+  // Everything the shield charge touches is thrown to the side of the charge
+  // line and left permanently at 75% speed.
+  function chargeSweep() {
+    if (!shieldHeld() || player.dashTime <= 0) return;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const rr = player.r + e.r + 0.45;
+      const dx = e.x - player.x;
+      const dz = e.z - player.z;
+      if (dx * dx + dz * dz > rr * rr) continue;
+      if (e.chargeSeq === chargeSeq) continue;
+      e.chargeSeq = chargeSeq;
+      e.dormant = false;
+      let px = -player.dashDz;
+      let pz = player.dashDx;
+      if (px * dx + pz * dz < 0) {
+        px = -px;
+        pz = -pz;
+      }
+      const push = 2.6;
+      const nx = e.x + px * push;
+      const nz = e.z + pz * push;
+      if (!circleWallHit(nx, nz, e.r)) {
+        e.x = nx;
+        e.z = nz;
+      } else {
+        const dd = Math.hypot(dx, dz) || 1;
+        e.x += (dx / dd) * push * 0.5;
+        e.z += (dz / dd) * push * 0.5;
+      }
+      e.mesh.position.set(e.x, 0, e.z);
+      applySlow(e, 100000, 0.75);
+      burst(e.x, 0.9, e.z, "#bfe9ff", 3, 8, 6);
+      tone("shield");
+    }
   }
 
   function offhandWeaponDef() {
@@ -8428,6 +8477,13 @@
       const az = tz - e.z;
       if (ax * ax + az * az > AGGRO_RANGE * AGGRO_RANGE) return;
       e.dormant = false;
+    } else if (e.type !== BOSS_TYPE) {
+      const ax = tx - e.x;
+      const az = tz - e.z;
+      if (ax * ax + az * az > AGGRO_LEASH * AGGRO_LEASH) {
+        e.dormant = true;
+        return;
+      }
     }
     updateGhostState(e, dt);
     if (e.freezeT > 0) {
@@ -9256,6 +9312,7 @@
       player.dashTime -= dt;
       const dashSpeed = 44 * PLAYER_SPEED_SCALE;
       moveCircle(player, player.dashDx * dashSpeed * dt, player.dashDz * dashSpeed * dt, player.r);
+      chargeSweep();
     } else {
       let mx = 0;
       let mz = 0;
@@ -9654,7 +9711,7 @@
             };
           } else {
             banner = {
-              text: "AREA CLEAR  ·  GATE OPEN",
+              text: "AREA CLEAR",
               timer: 2.0,
               color: C.gold,
             };
@@ -12511,6 +12568,7 @@
           player.dashDz * dashSpeed * dt,
           player.r
         );
+        chargeSweep();
       } else {
         let mx = 0;
         let mz = 0;
@@ -13177,6 +13235,7 @@
         player.dashDz * dashSpeed * dt,
         player.r
       );
+      chargeSweep();
     } else {
       let mx = 0;
       let mz = 0;
