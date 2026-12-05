@@ -9,8 +9,8 @@
 
   const W = 1000;
   const H = 600;
-  const HALF_W = 40;
-  const HALF_D = 24;
+  const HALF_W = 45;
+  const HALF_D = 110;
   const TAU = Math.PI * 2;
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r193";
+  const BUILD = "20261203r194";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -607,7 +607,7 @@
   const ONLINE_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const ONLINE_CODE_LEN = 6;
   const PVP_SPAWNS = [
-    [-24, -12], [24, -12], [-24, 12], [24, 12], [0, 0],
+    [-16, 78], [16, 78], [-16, 90], [16, 90], [0, 84],
   ];
   const GARAGE_ROW_X = 200;
   const GARAGE_ROW_W = 600;
@@ -665,9 +665,11 @@
   const CAM_HALF_W = 44;
   const CAM_HALF_H = CAM_HALF_W * (H / W);
   const camera = new THREE.OrthographicCamera(-CAM_HALF_W, CAM_HALF_W, CAM_HALF_H, -CAM_HALF_H, 0.1, 300);
-  camera.position.set(0, 64, 30);
-  camera.lookAt(0, 0, 0);
+  camera.position.set(0, 64, -62);
+  camera.lookAt(0, 0, -92);
   camera.updateMatrixWorld(true);
+  let camX = 0;
+  let camZ = -92;
 
   let renderer;
   try {
@@ -707,7 +709,7 @@
     const t = new THREE.CanvasTexture(c);
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(HALF_W, HALF_D);
+    t.repeat.set(1 / 2, 1 / 2);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 1;
     return t;
@@ -775,7 +777,7 @@
     const t = new THREE.CanvasTexture(c);
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set((HALF_W * 2) / 8, (HALF_D * 2) / 8);
+    t.repeat.set(1 / 8, 1 / 8);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 1;
     return t;
@@ -787,40 +789,13 @@
   const floorMatGrass = new THREE.MeshLambertMaterial({
     map: makeGrassTexture(),
   });
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(HALF_W * 2, HALF_D * 2),
-    floorMatGrid
-  );
-  floor.rotation.x = -Math.PI / 2;
-  scene.add(floor);
+  let floor = null;
 
   const wallMat = new THREE.MeshLambertMaterial({ color: 0x1a2433 });
   const wallMatGrass = new THREE.MeshLambertMaterial({ color: 0x74c247 });
   const wallMeshes = [];
-
-  function addWall(w, h, d, x, z) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-    m.position.set(x, h / 2, z);
-    wallMeshes.push(m);
-    scene.add(m);
-  }
-
-  addWall(HALF_W * 2 + 0.8, 0.9, 0.6, 0, -HALF_D);
-  addWall(0.6, 0.9, HALF_D * 2, -HALF_W, 0);
-  addWall(0.6, 0.9, HALF_D * 2, HALF_W, 0);
-  addWall(HALF_W * 2 + 0.8, 0.28, 0.6, 0, HALF_D);
-
-  const INNER_WALLS = [
-    { x: -14, z: 8, w: 10, d: 1.2 },
-    { x: 14, z: -8, w: 10, d: 1.2 },
-    { x: 0, z: 14, w: 1.2, d: 6 },
-    { x: 0, z: -14, w: 1.2, d: 6 },
-  ];
   const innerWallMat = new THREE.MeshLambertMaterial({ color: 0x2a3a52 });
   const innerWallMatGrass = new THREE.MeshLambertMaterial({ color: 0x9ade63 });
-
-  // Graphics level 2 swaps the two looks: the floor goes flat and the walls
-  // carry the grass texture.
   const wallGrassTex = makeGrassTexture();
   wallGrassTex.repeat.set(3, 1);
   const wallMatTextured = new THREE.MeshLambertMaterial({ map: wallGrassTex });
@@ -828,16 +803,204 @@
     map: wallGrassTex,
   });
   const innerWallMeshes = [];
+
+  // ---------------------------------------------------------------------------
+  // Level: a Minecraft-Dungeons-style route. Rooms are linked by corridors, a
+  // dead-end branch hangs off every combat room, and a portcullis gates each
+  // room's exit until its wave set is cleared.
+  // ---------------------------------------------------------------------------
+
+  const LEVEL_ROOMS = [
+    { id: "entry", name: "ENTRANCE", x: 0, z: -92, w: 24, d: 18 },
+    { id: "c1", x: 0, z: -77.5, w: 10, d: 11 },
+    { id: "r1", name: "THE GALLERY", x: -8, z: -59, w: 34, d: 26 },
+    { id: "b1a", x: 13, z: -56, w: 8, d: 10 },
+    { id: "b1b", name: "CACHE", x: 24, z: -56, w: 14, d: 16 },
+    { id: "c2a", x: -8, z: -42, w: 10, d: 8 },
+    { id: "c2b", x: 1, z: -33, w: 28, d: 10 },
+    { id: "r2", name: "THE CISTERN", x: 10, z: -17, w: 30, d: 22 },
+    { id: "b2a", x: -9, z: -19, w: 8, d: 10 },
+    { id: "b2b", name: "CACHE", x: -20, z: -19, w: 14, d: 16 },
+    { id: "c3", x: 10, z: -1, w: 10, d: 10 },
+    { id: "r3", name: "THE FORGE", x: -6, z: 15, w: 34, d: 22 },
+    { id: "b3a", x: 15, z: 13, w: 8, d: 10 },
+    { id: "b3b", name: "CACHE", x: 26, z: 13, w: 14, d: 16 },
+    { id: "c4", x: -6, z: 31, w: 10, d: 10 },
+    { id: "r4", name: "THE HOLLOW", x: 8, z: 47, w: 32, d: 22 },
+    { id: "b4a", x: -12, z: 45, w: 8, d: 10 },
+    { id: "b4b", name: "CACHE", x: -23, z: 45, w: 14, d: 16 },
+    { id: "c5", x: 8, z: 63.5, w: 10, d: 11 },
+    { id: "boss", name: "SENTINEL'S HALL", x: 0, z: 84, w: 46, d: 30 },
+  ];
+
+  const LEVEL_AREAS = [
+    { name: "ENTRANCE", room: "entry", waves: null },
+    { name: "THE GALLERY", room: "r1", waves: [1, 3] },
+    { name: "THE CISTERN", room: "r2", waves: [4, 6] },
+    { name: "THE FORGE", room: "r3", waves: [7, 9] },
+    { name: "THE HOLLOW", room: "r4", waves: [10, 12] },
+    { name: "SENTINEL'S HALL", room: "boss", waves: [13, 15] },
+  ];
+
+  const LEVEL_BRANCHES = [
+    { room: "b1b", area: 1, count: 4, done: false },
+    { room: "b2b", area: 2, count: 5, done: false },
+    { room: "b3b", area: 3, count: 5, done: false },
+    { room: "b4b", area: 4, count: 6, done: false },
+  ];
+
+  const LEVEL_GATES = [
+    { x: -8, z: -43, w: 11, d: 1.6, area: 1 },
+    { x: 10, z: -3, w: 11, d: 1.6, area: 2 },
+    { x: -6, z: 29, w: 11, d: 1.6, area: 3 },
+    { x: 8, z: 61, w: 11, d: 1.6, area: 4 },
+  ];
+
+  const ROOM_BY_ID = Object.create(null);
+  for (let i = 0; i < LEVEL_ROOMS.length; i++) {
+    const r = LEVEL_ROOMS[i];
+    r.minX = r.x - r.w / 2;
+    r.maxX = r.x + r.w / 2;
+    r.minZ = r.z - r.d / 2;
+    r.maxZ = r.z + r.d / 2;
+    ROOM_BY_ID[r.id] = r;
+  }
+
+  function roomContains(id, x, z) {
+    const r = ROOM_BY_ID[id];
+    return !!r && x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ;
+  }
+
+  // Walkable mask: 1-unit cells, the union of every room and corridor.
+  const CELL = 1;
+  const GRID_COLS = Math.round((HALF_W * 2) / CELL);
+  const GRID_ROWS = Math.round((HALF_D * 2) / CELL);
+  const WALK = new Uint8Array(GRID_COLS * GRID_ROWS);
+  const cellIndex = (i, j) => j * GRID_COLS + i;
+  const cellX = (i) => -HALF_W + (i + 0.5) * CELL;
+  const cellZ = (j) => -HALF_D + (j + 0.5) * CELL;
+  const gridI = (x) => Math.floor((x + HALF_W) / CELL);
+  const gridJ = (z) => Math.floor((z + HALF_D) / CELL);
+
+  for (let i = 0; i < LEVEL_ROOMS.length; i++) {
+    const r = LEVEL_ROOMS[i];
+    const i0 = Math.max(0, gridI(r.minX));
+    const i1 = Math.min(GRID_COLS - 1, gridI(r.maxX - 1e-4));
+    const j0 = Math.max(0, gridJ(r.minZ));
+    const j1 = Math.min(GRID_ROWS - 1, gridJ(r.maxZ - 1e-4));
+    for (let j = j0; j <= j1; j++) {
+      for (let ii = i0; ii <= i1; ii++) WALK[cellIndex(ii, j)] = 1;
+    }
+  }
+
+  function walkableAt(x, z) {
+    const i = gridI(x);
+    const j = gridJ(z);
+    if (i < 0 || j < 0 || i >= GRID_COLS || j >= GRID_ROWS) return false;
+    return WALK[cellIndex(i, j)] === 1;
+  }
+
+  // Walls are the boundary of the walkable mask, merged into runs so a room
+  // costs a handful of boxes rather than one per cell.
+  const INNER_WALLS = [];
+  function pushWall(minX, minZ, maxX, maxZ) {
+    INNER_WALLS.push({
+      minX: minX,
+      minZ: minZ,
+      maxX: maxX,
+      maxZ: maxZ,
+      x: (minX + maxX) / 2,
+      z: (minZ + maxZ) / 2,
+      w: maxX - minX,
+      d: maxZ - minZ,
+    });
+  }
+  {
+    const T = 0.9;
+    const walk = (i, j) =>
+      i >= 0 && j >= 0 && i < GRID_COLS && j < GRID_ROWS
+        ? WALK[cellIndex(i, j)]
+        : 0;
+    for (let j = 0; j <= GRID_ROWS; j++) {
+      for (let side = 0; side < 2; side++) {
+        let run = -1;
+        for (let i = 0; i <= GRID_COLS; i++) {
+          const here =
+            i < GRID_COLS &&
+            walk(i, j) === 1 &&
+            walk(i, side === 0 ? j - 1 : j + 1) === 0;
+          if (here && run < 0) run = i;
+          if ((!here || i === GRID_COLS) && run >= 0) {
+            const xa = -HALF_W + run * CELL;
+            const xb = -HALF_W + i * CELL;
+            const z = -HALF_D + j * CELL;
+            if (side === 0) pushWall(xa, z - T, xb, z);
+            else pushWall(xa, z, xb, z + T);
+            run = -1;
+          }
+        }
+      }
+    }
+    for (let i = 0; i <= GRID_COLS; i++) {
+      for (let side = 0; side < 2; side++) {
+        let run = -1;
+        for (let j = 0; j <= GRID_ROWS; j++) {
+          const here =
+            j < GRID_ROWS &&
+            walk(i, j) === 1 &&
+            walk(side === 0 ? i - 1 : i + 1, j) === 0;
+          if (here && run < 0) run = j;
+          if ((!here || j === GRID_ROWS) && run >= 0) {
+            const za = -HALF_D + run * CELL;
+            const zb = -HALF_D + j * CELL;
+            const x = -HALF_W + i * CELL;
+            if (side === 0) pushWall(x - T, za, x, zb);
+            else pushWall(x, za, x + T, zb);
+            run = -1;
+          }
+        }
+      }
+    }
+  }
+
+  const WALL_H = 1.8;
   for (let i = 0; i < INNER_WALLS.length; i++) {
     const wl = INNER_WALLS[i];
-    wl.minX = wl.x - wl.w / 2;
-    wl.maxX = wl.x + wl.w / 2;
-    wl.minZ = wl.z - wl.d / 2;
-    wl.maxZ = wl.z + wl.d / 2;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(wl.w, 1.6, wl.d), innerWallMat);
-    m.position.set(wl.x, 0.8, wl.z);
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(wl.w, WALL_H, wl.d),
+      innerWallMat
+    );
+    m.position.set(wl.x, WALL_H / 2, wl.z);
     innerWallMeshes.push(m);
     scene.add(m);
+  }
+
+  // Path floor: one merged mesh built from the walkable cells, so the route is
+  // the only ground and everything outside it reads as void.
+  {
+    const pos = [];
+    const uvs = [];
+    const idx = [];
+    for (let j = 0; j < GRID_ROWS; j++) {
+      for (let i = 0; i < GRID_COLS; i++) {
+        if (!WALK[cellIndex(i, j)]) continue;
+        const x0 = -HALF_W + i * CELL;
+        const x1 = x0 + CELL;
+        const z0 = -HALF_D + j * CELL;
+        const z1 = z0 + CELL;
+        const v = pos.length / 3;
+        pos.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1);
+        uvs.push(x0, z0, x1, z0, x1, z1, x0, z1);
+        idx.push(v, v + 2, v + 1, v, v + 3, v + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    floor = new THREE.Mesh(geo, floorMatGrid);
+    scene.add(floor);
   }
 
   // Scattered grass tufts, part of the same map theme. One instanced draw.
@@ -849,24 +1012,13 @@
     const dummy = new THREE.Object3D();
     let placed = 0;
     let guard = 0;
-    while (placed < TUFT_COUNT && guard < TUFT_COUNT * 40) {
+    while (placed < TUFT_COUNT && guard < TUFT_COUNT * 80) {
       guard++;
-      const x = rand(-HALF_W + 1.5, HALF_W - 1.5);
-      const z = rand(-HALF_D + 1.5, HALF_D - 1.5);
-      let blocked = false;
-      for (let i = 0; i < INNER_WALLS.length; i++) {
-        const wl = INNER_WALLS[i];
-        if (
-          x > wl.minX - 1.1 &&
-          x < wl.maxX + 1.1 &&
-          z > wl.minZ - 1.1 &&
-          z < wl.maxZ + 1.1
-        ) {
-          blocked = true;
-          break;
-        }
-      }
-      if (blocked) continue;
+      const i = (Math.random() * GRID_COLS) | 0;
+      const j = (Math.random() * GRID_ROWS) | 0;
+      if (!WALK[cellIndex(i, j)]) continue;
+      const x = cellX(i) + rand(-0.35, 0.35);
+      const z = cellZ(j) + rand(-0.35, 0.35);
       dummy.position.set(x, 0.2, z);
       dummy.rotation.set(0, Math.random() * TAU, 0);
       const s = rand(0.7, 1.35);
@@ -881,9 +1033,30 @@
   tufts.visible = false;
   scene.add(tufts);
 
+  // Portcullis gates: they block a corridor until the room behind is cleared.
+  const gateMat = new THREE.MeshLambertMaterial({
+    color: 0x3a465c,
+    emissive: 0x101a2a,
+  });
+  const GATES = LEVEL_GATES;
+  for (let i = 0; i < GATES.length; i++) {
+    const g = GATES[i];
+    g.minX = g.x - g.w / 2;
+    g.maxX = g.x + g.w / 2;
+    g.minZ = g.z - g.d / 2;
+    g.maxZ = g.z + g.d / 2;
+    g.open = false;
+    g.opening = false;
+    g.t = 0;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(g.w, 3.2, g.d), gateMat);
+    m.position.set(g.x, 1.6, g.z);
+    g.mesh = m;
+    scene.add(m);
+  }
+
   const NAV_CS = 1;
-  const NAV_COLS = Math.round((HALF_W * 2) / NAV_CS);
-  const NAV_ROWS = Math.round((HALF_D * 2) / NAV_CS);
+  const NAV_COLS = GRID_COLS;
+  const NAV_ROWS = GRID_ROWS;
   const NAV_SIZE = NAV_COLS * NAV_ROWS;
   const NAV_CLEARANCE = 1.8;
   const navBlocked = new Uint8Array(NAV_SIZE);
@@ -892,32 +1065,40 @@
   let navPlayerCell = -1;
   const coopNav = Object.create(null);
 
-  for (let nj = 0; nj < NAV_ROWS; nj++) {
-    for (let ni = 0; ni < NAV_COLS; ni++) {
-      const cx = -HALF_W + (ni + 0.5) * NAV_CS;
-      const cz = -HALF_D + (nj + 0.5) * NAV_CS;
-      let blocked =
-        cx < -HALF_W + NAV_CLEARANCE ||
-        cx > HALF_W - NAV_CLEARANCE ||
-        cz < -HALF_D + NAV_CLEARANCE ||
-        cz > HALF_D - NAV_CLEARANCE;
-      if (!blocked) {
-        for (let wi = 0; wi < INNER_WALLS.length; wi++) {
-          const wl = INNER_WALLS[wi];
-          if (
-            cx > wl.minX - NAV_CLEARANCE &&
-            cx < wl.maxX + NAV_CLEARANCE &&
-            cz > wl.minZ - NAV_CLEARANCE &&
-            cz < wl.maxZ + NAV_CLEARANCE
-          ) {
-            blocked = true;
-            break;
+  function buildNav() {
+    for (let j = 0; j < NAV_ROWS; j++) {
+      for (let i = 0; i < NAV_COLS; i++) {
+        let blocked = walkableAt(cellX(i), cellZ(j)) ? 0 : 1;
+        if (!blocked) {
+          for (let a = 0; a < 8; a++) {
+            const ang = (a / 8) * TAU;
+            if (
+              !walkableAt(
+                cellX(i) + Math.cos(ang) * NAV_CLEARANCE,
+                cellZ(j) + Math.sin(ang) * NAV_CLEARANCE
+              )
+            ) {
+              blocked = 1;
+              break;
+            }
           }
         }
+        navBlocked[cellIndex(i, j)] = blocked;
       }
-      navBlocked[nj * NAV_COLS + ni] = blocked ? 1 : 0;
+    }
+    for (let g = 0; g < GATES.length; g++) {
+      const gate = GATES[g];
+      if (gate.open) continue;
+      const i0 = Math.max(0, gridI(gate.minX));
+      const i1 = Math.min(NAV_COLS - 1, gridI(gate.maxX));
+      const j0 = Math.max(0, gridJ(gate.minZ));
+      const j1 = Math.min(NAV_ROWS - 1, gridJ(gate.maxZ));
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) navBlocked[cellIndex(i, j)] = 1;
+      }
     }
   }
+  buildNav();
 
   // ---------------------------------------------------------------------------
   // Player model
@@ -1546,6 +1727,9 @@
   let mode = "waves";
   let paused = false;
   let wave = 1;
+  let areaIndex = 0;
+  let areaActive = false;
+  let areaWaveEnd = 0;
   let score = 0;
   let kills = 0;
   let intermission = 0;
@@ -2809,6 +2993,30 @@
     return true;
   }
 
+  function gateBlocksCircle(x, z, r) {
+    for (let i = 0; i < GATES.length; i++) {
+      const g = GATES[i];
+      if (g.open) continue;
+      const nx = clamp(x, g.minX, g.maxX);
+      const nz = clamp(z, g.minZ, g.maxZ);
+      const dx = x - nx;
+      const dz = z - nz;
+      if (dx * dx + dz * dz < r * r) return true;
+    }
+    return false;
+  }
+
+  function gateBlocksSeg(x1, z1, x2, z2, r) {
+    for (let i = 0; i < GATES.length; i++) {
+      const g = GATES[i];
+      if (g.open) continue;
+      if (segAabb(x1, z1, x2, z2, g.minX - r, g.minZ - r, g.maxX + r, g.maxZ + r)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function segWallHit(x1, z1, x2, z2, r) {
     for (let i = 0; i < INNER_WALLS.length; i++) {
       const wl = INNER_WALLS[i];
@@ -2816,7 +3024,7 @@
         return true;
       }
     }
-    return false;
+    return gateBlocksSeg(x1, z1, x2, z2, r);
   }
 
   function circleWallHit(x, z, r) {
@@ -2828,7 +3036,7 @@
       const dz = z - nz;
       if (dx * dx + dz * dz < r * r) return true;
     }
-    return false;
+    return gateBlocksCircle(x, z, r);
   }
 
   function moveCircle(ent, dx, dz, r) {
@@ -2836,32 +3044,38 @@
     if (!circleWallHit(ent.x, ent.z + dz, r)) ent.z += dz;
   }
 
+  function pushOutOfRect(ent, r, wl) {
+    const nx = clamp(ent.x, wl.minX, wl.maxX);
+    const nz = clamp(ent.z, wl.minZ, wl.maxZ);
+    const dx = ent.x - nx;
+    const dz = ent.z - nz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < r * r) {
+      if (d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        const push = r - d;
+        ent.x += (dx / d) * push;
+        ent.z += (dz / d) * push;
+      } else {
+        const left = ent.x - wl.minX;
+        const right = wl.maxX - ent.x;
+        const top = ent.z - wl.minZ;
+        const bottom = wl.maxZ - ent.z;
+        const m = Math.min(left, right, top, bottom);
+        if (m === left) ent.x = wl.minX - r;
+        else if (m === right) ent.x = wl.maxX + r;
+        else if (m === top) ent.z = wl.minZ - r;
+        else ent.z = wl.maxZ + r;
+      }
+    }
+  }
+
   function resolveWall(ent, r) {
     for (let i = 0; i < INNER_WALLS.length; i++) {
-      const wl = INNER_WALLS[i];
-      const nx = clamp(ent.x, wl.minX, wl.maxX);
-      const nz = clamp(ent.z, wl.minZ, wl.maxZ);
-      const dx = ent.x - nx;
-      const dz = ent.z - nz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < r * r) {
-        if (d2 > 1e-6) {
-          const d = Math.sqrt(d2);
-          const push = r - d;
-          ent.x += (dx / d) * push;
-          ent.z += (dz / d) * push;
-        } else {
-          const left = ent.x - wl.minX;
-          const right = wl.maxX - ent.x;
-          const top = ent.z - wl.minZ;
-          const bottom = wl.maxZ - ent.z;
-          const m = Math.min(left, right, top, bottom);
-          if (m === left) ent.x = wl.minX - r;
-          else if (m === right) ent.x = wl.maxX + r;
-          else if (m === top) ent.z = wl.minZ - r;
-          else ent.z = wl.maxZ + r;
-        }
-      }
+      pushOutOfRect(ent, r, INNER_WALLS[i]);
+    }
+    for (let i = 0; i < GATES.length; i++) {
+      if (!GATES[i].open) pushOutOfRect(ent, r, GATES[i]);
     }
   }
 
@@ -3515,10 +3729,10 @@
     particles.length = 0;
 
     player.x = 0;
-    player.z = 0;
+    player.z = -92;
     player.aimX = 0;
-    player.aimZ = -1;
-    player.yaw = Math.PI;
+    player.aimZ = 1;
+    player.yaw = 0;
     player.speed =
       15.5 * PLAYER_SPEED_SCALE * (cardsActive ? cardSpeedMul : 1);
     player.cool = 0;
@@ -3542,7 +3756,12 @@
     playerRing.visible = true;
     aimPoint.set(0, 0, -5);
 
-    if (!sandboxMode) startWave(1);
+    areaIndex = 0;
+    areaActive = false;
+    areaWaveEnd = 0;
+    for (let i = 0; i < LEVEL_BRANCHES.length; i++) LEVEL_BRANCHES[i].done = false;
+    resetLevelGates(sandboxMode);
+    snapCamera();
   }
 
   function cardAvailable(id) {
@@ -4088,29 +4307,36 @@
   }
 
   function edgePos() {
-    const m = 2.4;
-    let x = 0;
-    let z = 0;
-    for (let i = 0; i < 12; i++) {
-      const side = (Math.random() * 4) | 0;
-      if (side === 0) {
-        x = rand(-HALF_W + 3, HALF_W - 3);
-        z = -HALF_D + m;
-      } else if (side === 1) {
-        x = HALF_W - m;
-        z = rand(-HALF_D + 3, HALF_D - 3);
-      } else if (side === 2) {
-        x = rand(-HALF_W + 3, HALF_W - 3);
-        z = HALF_D - m;
-      } else {
-        x = -HALF_W + m;
-        z = rand(-HALF_D + 3, HALF_D - 3);
-      }
+    // Spawn on the dungeon floor, close enough to reach the player but far
+    // enough that nothing appears on top of them.
+    const area = LEVEL_AREAS[areaIndex];
+    const restrict = !!(area && areaActive && area.room);
+    for (let i = 0; i < 120; i++) {
+      const wi = (Math.random() * GRID_COLS) | 0;
+      const wj = (Math.random() * GRID_ROWS) | 0;
+      if (!WALK[cellIndex(wi, wj)]) continue;
+      if (navBlocked[cellIndex(wi, wj)]) continue;
+      const x = cellX(wi);
+      const z = cellZ(wj);
+      if (restrict && !roomContains(area.room, x, z)) continue;
       const dx = x - player.x;
       const dz = z - player.z;
-      if (dx * dx + dz * dz > 12 * 12) break;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < 11 * 11 || d2 > 36 * 36) continue;
+      return { x, z };
     }
-    return { x, z };
+    // Fallback: walk outwards from the player until an open cell is found.
+    for (let r = 8; r <= 36; r += 2) {
+      for (let a = 0; a < 8; a++) {
+        const ang = (a / 8) * TAU + Math.random() * 0.7;
+        const x = player.x + Math.cos(ang) * r;
+        const z = player.z + Math.sin(ang) * r;
+        if (!walkableAt(x, z) || navBlocked[navIndexAt(x, z)]) continue;
+        if (circleWallHit(x, z, 0.9)) continue;
+        return { x, z };
+      }
+    }
+    return { x: player.x, z: player.z };
   }
 
   function coopPlayerTotal() {
@@ -4165,10 +4391,9 @@
       markers.push({ x: p.x, z: p.z, type: type, timer: 0.5 + i * gap });
     }
 
-    // Wave 15 brings one boss on top of the normal wave.
+    // Wave 15 brings the Sentinel to the middle of its hall.
     if (w === 15) {
-      const bpos = edgePos();
-      markers.push({ x: bpos.x, z: bpos.z, type: BOSS_TYPE, timer: 2.2 });
+      markers.push({ x: 0, z: 84, type: BOSS_TYPE, timer: 2.2 });
     }
 
     const elitePairs = [
@@ -8733,6 +8958,102 @@
     }
   }
 
+  function snapCamera() {
+    const tx = state === "menu" ? 0 : player.x;
+    const tz = state === "menu" ? -92 : player.z;
+    camX = clamp(tx, -HALF_W + CAM_HALF_W, HALF_W - CAM_HALF_W);
+    camZ = clamp(tz, -HALF_D + CAM_HALF_H, HALF_D - CAM_HALF_H);
+    camera.position.set(camX, 64, camZ + 30);
+    camera.lookAt(camX, 0, camZ);
+    camera.updateMatrixWorld(true);
+  }
+
+  function updateCamera(dt) {
+    const tzPlayer = state === "menu" ? -92 : player.z;
+    const txPlayer = state === "menu" ? 0 : player.x;
+    const tx = clamp(txPlayer, -HALF_W + CAM_HALF_W, HALF_W - CAM_HALF_W);
+    const tz = clamp(tzPlayer, -HALF_D + CAM_HALF_H, HALF_D - CAM_HALF_H);
+    const k = Math.min(1, dt * 8);
+    camX += (tx - camX) * k;
+    camZ += (tz - camZ) * k;
+    camera.position.set(camX, 64, camZ + 30);
+    camera.lookAt(camX, 0, camZ);
+    camera.updateMatrixWorld(true);
+  }
+
+  function resetLevelGates(open) {
+    for (let i = 0; i < GATES.length; i++) {
+      const g = GATES[i];
+      g.open = !!open;
+      g.opening = false;
+      g.t = 0;
+      g.mesh.visible = !open;
+      g.mesh.position.y = 1.6;
+    }
+    buildNav();
+  }
+
+  function openGate(area) {
+    for (let i = 0; i < GATES.length; i++) {
+      const g = GATES[i];
+      if (g.area !== area || g.open) continue;
+      g.open = true;
+      g.opening = true;
+      g.t = 0;
+      buildNav();
+      burst(g.x, 1.6, g.z, "#dfefff", 4, 8, 10);
+      tone("shield");
+      return;
+    }
+  }
+
+  function updateGates(dt) {
+    for (let i = 0; i < GATES.length; i++) {
+      const g = GATES[i];
+      if (!g.opening) continue;
+      g.t += dt;
+      const k = Math.min(1, g.t / 0.7);
+      g.mesh.position.y = 1.6 + k * 4.4;
+      if (k >= 1) {
+        g.opening = false;
+        g.mesh.visible = false;
+      }
+    }
+  }
+
+  function randomRoomPoint(id, margin) {
+    const r = ROOM_BY_ID[id];
+    for (let i = 0; i < 60; i++) {
+      const x = rand(r.minX + margin, r.maxX - margin);
+      const z = rand(r.minZ + margin, r.maxZ - margin);
+      if (!walkableAt(x, z)) continue;
+      if (navBlocked[navIndexAt(x, z)]) continue;
+      return { x, z };
+    }
+    return { x: r.x, z: r.z };
+  }
+
+  function updateBranchAmbush() {
+    for (let i = 0; i < LEVEL_BRANCHES.length; i++) {
+      const b = LEVEL_BRANCHES[i];
+      if (b.done) continue;
+      if (!roomContains(b.room, player.x, player.z)) continue;
+      b.done = true;
+      const typeWave = Math.max(1, wave);
+      for (let k = 0; k < b.count; k++) {
+        const pt = randomRoomPoint(b.room, 2.4);
+        markers.push({
+          x: pt.x,
+          z: pt.z,
+          type: pickType(typeWave),
+          timer: 0.4 + k * 0.16,
+        });
+      }
+      banner = { text: "AMBUSH  ·  CACHE", timer: 1.6, color: "#ff8a8a" };
+      tone("wave");
+    }
+  }
+
   function update(dt) {
     if (mode === "pvp") {
       updatePvp(dt);
@@ -8766,6 +9087,7 @@
 
     updateBossWaves(dt);
     updateBossLaser(dt);
+    updateGates(dt);
     applyBossScreenFx();
 
     if (rampageTime > 0) rampageTime = Math.max(0, rampageTime - dt);
@@ -9151,28 +9473,55 @@
 
     if (state === "playing") {
       if (sandboxMode) {
-        // sandbox: no wave progression
+        // sandbox: free roam, no wave progression
       } else if (cardChoice) {
         // wait for the player to pick a card
+      } else if (!areaActive) {
+        // Walking into the next room is what starts its wave set.
+        const next = LEVEL_AREAS[areaIndex + 1];
+        if (next && roomContains(next.room, player.x, player.z)) {
+          areaIndex++;
+          areaActive = true;
+          areaWaveEnd = next.waves[1];
+          startWave(next.waves[0]);
+          banner = { text: next.name, timer: 2.2, color: C.text };
+          tone("wave");
+        }
       } else if (intermission > 0) {
         intermission -= dt;
         if (intermission <= 0) startWave(wave + 1);
       } else if (enemies.length === 0 && markers.length === 0) {
-        if (cardsActive && wave >= 3 && wave % 3 === 0) {
-          cardChoice = { options: rollCards(3) };
-          banner = {
-            text: "WAVE CLEAR  ·  CHOOSE A CARD",
-            timer: 2.2,
-            color: C.gold,
-          };
-          tone("wave");
-        } else {
+        if (wave < areaWaveEnd) {
           intermission = 2.0;
           banner = { text: "WAVE CLEAR", timer: 1.6, color: C.gold };
           tone("wave");
+        } else {
+          areaActive = false;
+          openGate(areaIndex);
+          if (areaIndex >= LEVEL_AREAS.length - 1) {
+            banner = { text: "DUNGEON CLEAR", timer: 3.2, color: C.gold };
+            tone("wave");
+          } else if (cardsActive && wave >= 3 && wave % 3 === 0) {
+            cardChoice = { options: rollCards(3) };
+            banner = {
+              text: "AREA CLEAR  ·  CHOOSE A CARD",
+              timer: 2.2,
+              color: C.gold,
+            };
+            tone("wave");
+          } else {
+            banner = {
+              text: "AREA CLEAR  ·  GATE OPEN",
+              timer: 2.0,
+              color: C.gold,
+            };
+            tone("wave");
+          }
         }
       }
     }
+
+    if (state === "playing" && !sandboxMode) updateBranchAmbush();
   }
 
   function updateFx(dt) {
@@ -10950,6 +11299,11 @@
       scene.add(hbRoot);
     }
     const wallH = 1.8;
+    for (let i = 0; i < GATES.length; i++) {
+      const g = GATES[i];
+      if (g.open) continue;
+      hbPlace(hbBoxGeo, hbWallMat, g.x, 0.9, g.z, g.w, 1.8, g.d, 0);
+    }
     for (let i = 0; i < INNER_WALLS.length; i++) {
       const wl = INNER_WALLS[i];
       hbPlace(
@@ -11741,6 +12095,7 @@
     cardChoice = null;
     clearTurret();
     clearCombatForPvp();
+    resetLevelGates(true);
     const spawn = PVP_SPAWNS[(Math.random() * PVP_SPAWNS.length) | 0];
     player.x = spawn[0];
     player.z = spawn[1];
@@ -12641,7 +12996,7 @@
   }
 
   function respawnCoopLocal() {
-    const spawn = PVP_SPAWNS[(Math.random() * PVP_SPAWNS.length) | 0];
+    const spawn = [player.x, player.z];
     player.x = spawn[0];
     player.z = spawn[1];
     player.alive = true;
@@ -13178,7 +13533,8 @@
     cardChoice = null;
     clearTurret();
     clearCombatForPvp();
-    const spawn = PVP_SPAWNS[(Math.random() * PVP_SPAWNS.length) | 0];
+    resetLevelGates(true);
+    const spawn = [0, -92];
     player.x = spawn[0];
     player.z = spawn[1];
     player.aimX = 0;
@@ -13537,6 +13893,7 @@
     if (dt > 0.033) dt = 0.033;
     if (dt < 0) dt = 0;
 
+    updateCamera(dt);
     if (state === "playing" && !paused) update(dt);
     if (!paused) updateFx(dt);
     updateEnemyDrift(dt);
