@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r198";
+  const BUILD = "20261203r199";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -827,7 +827,9 @@
     "THE GATE",
   ];
   const ROOM_COUNT = 11;
-  const SPAWN_WAVES = [3, 5, 8, 11];
+  // Wave 3 is the arena-lock fight at the exit of room 3, so it is not in this
+  // list: the gate event calls startWave(3) itself.
+  const SPAWN_WAVES = [5, 8, 11];
   const ROOM_TOP0 = -93;
   const ROOM_STEP = 36;
   const ROOM_W = 44;
@@ -868,7 +870,17 @@
       w: hi - lo,
       d: 12,
     });
-    // Gates are gone: rooms are open, the route is walked freely.
+    // Gates are gone except for the wave-3 arena lock at this room's exit.
+    if (idx === 3) {
+      LEVEL_GATES.push({
+        x: 0,
+        z: top + ROOM_D + 4,
+        w: 34,
+        d: 1.6,
+        area: 3,
+        arenaGate: true,
+      });
+    }
   }
 
   // Four long detours, alternating sides. Each one ends at a sub-dungeon, and
@@ -1116,6 +1128,10 @@
     color: 0x7a4a26,
     emissive: 0x1a0c04,
   });
+  const arenaGateMat = new THREE.MeshLambertMaterial({
+    color: 0x3a465c,
+    emissive: 0x101a2a,
+  });
   const GATES = LEVEL_GATES;
   for (let i = 0; i < GATES.length; i++) {
     const g = GATES[i];
@@ -1126,10 +1142,17 @@
     g.open = false;
     g.opening = false;
     g.t = 0;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(g.w, 3.2, g.d), gateMat);
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(g.w, 3.2, g.d),
+      g.arenaGate ? arenaGateMat : gateMat
+    );
     m.position.set(g.x, 1.6, g.z);
     g.mesh = m;
     scene.add(m);
+  }
+  let ARENA_GATE = null;
+  for (let i = 0; i < GATES.length; i++) {
+    if (GATES[i].arenaGate) ARENA_GATE = GATES[i];
   }
 
   const NAV_CS = 1;
@@ -1808,6 +1831,7 @@
   let areaIndex = 0;
   let areaActive = false;
   let areaWaveEnd = 0;
+  let arenaGateSummoned = false;
   let score = 0;
   let kills = 0;
   let intermission = 0;
@@ -3843,6 +3867,7 @@
       LEVEL_BRANCHES[i].armed = false;
       LEVEL_BRANCHES[i].onExit = Math.random() < 0.5;
     }
+    arenaGateSummoned = false;
     resetLevelGates(sandboxMode);
     if (!sandboxMode) populateLevel();
     snapCamera();
@@ -4769,7 +4794,13 @@
         z = clamp(e.z + Math.sin(a) * rad, -HALF_D + 2, HALF_D - 2);
         if (!circleWallHit(x, z, 1.0)) break;
       }
-      markers.push({ x: x, z: z, type: type, timer: 0.35 + k * 0.12 });
+      markers.push({
+        x: x,
+        z: z,
+        type: type,
+        timer: 0.35 + k * 0.12,
+        area: e.area,
+      });
     }
     burst(e.x, 1, e.z, "#e2b8ff", 3, 9, 14);
     tone("summon");
@@ -8049,6 +8080,7 @@
           z: clamp(e.z + (k ? 0.6 : -0.6), -HALF_D + 1, HALF_D - 1),
           type: "runner",
           timer: 0.5,
+          area: e.area,
         });
       }
     } else if (e.type === "splitter") {
@@ -8061,6 +8093,7 @@
         z: clamp(e.z, -HALF_D + 1, HALF_D - 1),
         type: "grunt",
         timer: 0.5,
+        area: e.area,
       });
     } else if (e.type === "breaker") {
       // confetti
@@ -8081,6 +8114,7 @@
           z: clamp(e.z + Math.sin(a) * 1.2, -HALF_D + 1, HALF_D - 1),
           type: "splitter",
           timer: 0.5,
+          area: e.area,
         });
       }
     } else if (e.type === BOSS_TYPE) {
@@ -9242,7 +9276,7 @@
   function resetLevelGates(open) {
     for (let i = 0; i < GATES.length; i++) {
       const g = GATES[i];
-      const present = !open && Math.random() < 0.6;
+      const present = g.door ? !open && Math.random() < 0.6 : false;
       g.open = !present;
       g.opening = false;
       g.t = 0;
@@ -9269,7 +9303,7 @@
   function updateGates(dt) {
     for (let i = 0; i < GATES.length; i++) {
       const g = GATES[i];
-      if (!g.open && !g.opening) {
+      if (g.door && !g.open && !g.opening) {
         const dx = player.x - g.x;
         const dz = player.z - g.z;
         if (dx * dx + dz * dz < 12) {
@@ -9302,6 +9336,47 @@
       return { x, z };
     }
     return { x: r.x, z: r.z };
+  }
+
+  // Wave 3 is an arena lock: walking towards room 4 slams a gate down across
+  // the corridor, summons the wave, and the gate lifts once the room is empty.
+  function updateArenaGate() {
+    const g = ARENA_GATE;
+    if (!g) return;
+    if (!arenaGateSummoned) {
+      if (
+        areaIndex === 3 &&
+        player.z < g.z - 1 &&
+        Math.abs(player.x - g.x) < 18 &&
+        g.z - player.z < 11
+      ) {
+        arenaGateSummoned = true;
+        g.open = false;
+        g.opening = false;
+        g.t = 0;
+        g.mesh.visible = true;
+        g.mesh.position.y = 1.6;
+        buildNav();
+        areaActive = true;
+        startWave(3);
+        burst(g.x, 1, g.z, "#bfe9ff", 5, 10, 12);
+        tone("shield");
+        banner = {
+          text: "THE WAY SEALS  ·  WAVE 3",
+          timer: 2.2,
+          color: "#ffb36b",
+        };
+        return;
+      }
+    } else if (!g.open && areaEnemiesLeft(3) === 0) {
+      g.open = true;
+      g.opening = true;
+      g.t = 0;
+      buildNav();
+      burst(g.x, 1.2, g.z, "#dfefff", 4, 8, 10);
+      tone("cool");
+      banner = { text: "THE GATE OPENS", timer: 1.8, color: C.gold };
+    }
   }
 
   function updateBranchAmbush() {
@@ -9968,7 +10043,10 @@
       }
     }
 
-    if (state === "playing" && !sandboxMode) updateBranchAmbush();
+    if (state === "playing" && !sandboxMode) {
+      updateBranchAmbush();
+      updateArenaGate();
+    }
   }
 
   function updateFx(dt) {
