@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r200";
+  const BUILD = "20261203r201";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -904,8 +904,8 @@
   }
   BOSS_POS.z = zCursor + 15;
 
-  // Four long detours, alternating sides. Each one ends at a sub-dungeon, and
-  // a door sometimes closes the mouth of it.
+  // Four side paths, as wide as the main route. Each narrows to a doorway with
+  // a portal door that leads to a detached stone dungeon.
   for (let b = 0; b < 4; b++) {
     const idx = 2 + b * 3;
     const i = idx - 1;
@@ -914,29 +914,60 @@
     const side = i % 2 === 0 ? 1 : -1;
     const edge = cx + side * (ROOM_W / 2);
     const cz = top + ROOM_D / 2;
+    const throatX = edge + side * 17;
+    const doorX = edge + side * 20;
+    const subX = side * 52;
+    const subZ = cz + 26;
+
     LEVEL_ROOMS.push({
       id: "b" + idx + "a",
       x: edge + side * 7,
       z: cz,
       w: 14,
-      d: 6,
+      d: 24,
+    });
+    LEVEL_ROOMS.push({
+      id: "b" + idx + "t",
+      x: throatX,
+      z: cz,
+      w: 6,
+      d: 10,
     });
     LEVEL_ROOMS.push({
       id: "b" + idx + "b",
       name: "SUB-DUNGEON",
-      x: edge + side * 24,
-      z: cz,
-      w: 20,
+      x: subX,
+      z: subZ,
+      w: 22,
       d: 18,
     });
-    LEVEL_GATES.push({
-      x: edge + side * 14,
+
+    const door = {
+      x: doorX,
       z: cz,
-      w: 1.4,
-      d: 6,
+      w: 1.6,
+      d: 10,
       area: 0,
       door: true,
-    });
+      portal: true,
+      label: "ENTER",
+      tx: subX,
+      tz: subZ + 5,
+    };
+    const exitDoor = {
+      x: subX,
+      z: subZ - 8.2,
+      w: 8,
+      d: 1.6,
+      area: 0,
+      door: true,
+      portal: true,
+      alwaysPresent: true,
+      label: "LEAVE",
+      tx: throatX,
+      tz: cz,
+    };
+    LEVEL_GATES.push(door, exitDoor);
     LEVEL_BRANCHES.push({
       room: "b" + idx + "b",
       area: idx,
@@ -944,6 +975,7 @@
       done: false,
       armed: false,
       onExit: false,
+      door: door,
     });
   }
 
@@ -1128,6 +1160,47 @@
     geo.computeVertexNormals();
     floor = new THREE.Mesh(geo, floorMatGrid);
     scene.add(floor);
+  }
+
+  // Stone floor for the detached sub-dungeons.
+  function makeStoneTexture() {
+    const S = 128;
+    const c = document.createElement("canvas");
+    c.width = S;
+    c.height = S;
+    const g = c.getContext("2d");
+    g.fillStyle = "#4a4f57";
+    g.fillRect(0, 0, S, S);
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) {
+        const off = (y % 2) * 16;
+        const px = (x * 32 + off) % S;
+        const py = y * 32;
+        g.fillStyle = ["#545a63", "#4c525a", "#5a606a"][(x + y) % 3];
+        g.fillRect(px + 1, py + 1, 30, 30);
+        g.strokeStyle = "#31353b";
+        g.lineWidth = 2;
+        g.strokeRect(px + 1, py + 1, 30, 30);
+      }
+    }
+    for (let i = 0; i < 240; i++) {
+      g.fillStyle = Math.random() < 0.5 ? "#3d424a" : "#616772";
+      g.fillRect(Math.random() * S, Math.random() * S, 2, 2);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(4, 3);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+  const stoneMat = new THREE.MeshLambertMaterial({ map: makeStoneTexture() });
+  for (let i = 0; i < LEVEL_BRANCHES.length; i++) {
+    const r = ROOM_BY_ID[LEVEL_BRANCHES[i].room];
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(r.w, r.d), stoneMat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(r.x, 0.03, r.z);
+    scene.add(m);
   }
 
   // Water and bridges.
@@ -1896,6 +1969,7 @@
   let areaActive = false;
   let areaWaveEnd = 0;
   let arenaGateSummoned = false;
+  let portalCd = 0;
   let score = 0;
   let kills = 0;
   let intermission = 0;
@@ -8055,6 +8129,11 @@
     if (state !== "playing" || paused || player.overheated || burstShots > 0) {
       return false;
     }
+    const portal = portalNear();
+    if (portal) {
+      usePortal(portal);
+      return false;
+    }
     const ramp = rampageTime > 0;
     if (activeWeapon.burst) {
       if (player.cool > 0) return false;
@@ -9294,6 +9373,7 @@
     // Sub-dungeons: their own guards, and sometimes a few smashable pots.
     for (let b = 0; b < LEVEL_BRANCHES.length; b++) {
       const br = LEVEL_BRANCHES[b];
+      if (!br.door || !br.door.mesh.visible) continue;
       const guards = 3 + b;
       for (let k = 0; k < guards; k++) {
         const pt = randomRoomPoint(br.room, 2.6);
@@ -9348,7 +9428,7 @@
   function snapCamera() {
     const tx = state === "title" ? 0 : player.x;
     const tz = state === "title" ? -112 : player.z;
-    camX = clamp(tx, -HALF_W + CAM_HALF_W, HALF_W - CAM_HALF_W);
+    camX = clamp(tx, -HALF_W + 8, HALF_W - 8);
     camZ = clamp(tz, -HALF_D + CAM_HALF_H, HALF_D - CAM_HALF_H);
     camera.position.set(camX, 64, camZ + 30);
     camera.lookAt(camX, 0, camZ);
@@ -9358,7 +9438,7 @@
   function updateCamera(dt) {
     const tzPlayer = state === "title" ? -112 : player.z;
     const txPlayer = state === "title" ? 0 : player.x;
-    const tx = clamp(txPlayer, -HALF_W + CAM_HALF_W, HALF_W - CAM_HALF_W);
+    const tx = clamp(txPlayer, -HALF_W + 8, HALF_W - 8);
     const tz = clamp(tzPlayer, -HALF_D + CAM_HALF_H, HALF_D - CAM_HALF_H);
     const k = Math.min(1, dt * 8);
     camX += (tx - camX) * k;
@@ -9371,7 +9451,11 @@
   function resetLevelGates(open) {
     for (let i = 0; i < GATES.length; i++) {
       const g = GATES[i];
-      const present = g.door ? !open && Math.random() < 0.6 : false;
+      const present = g.alwaysPresent
+        ? true
+        : g.door
+        ? !open && Math.random() < 0.6
+        : false;
       g.open = !present;
       g.opening = false;
       g.t = 0;
@@ -9398,18 +9482,6 @@
   function updateGates(dt) {
     for (let i = 0; i < GATES.length; i++) {
       const g = GATES[i];
-      if (g.door && !g.open && !g.opening) {
-        const dx = player.x - g.x;
-        const dz = player.z - g.z;
-        if (dx * dx + dz * dz < 12) {
-          g.open = true;
-          g.opening = true;
-          g.t = 0;
-          buildNav();
-          burst(g.x, 1.2, g.z, "#d8b98a", 3, 6, 6);
-          tone("cool");
-        }
-      }
       if (!g.opening) continue;
       g.t += dt;
       const k = Math.min(1, g.t / 0.7);
@@ -9419,6 +9491,32 @@
         g.mesh.visible = false;
       }
     }
+  }
+
+  function portalNear() {
+    if (portalCd > 0) return null;
+    for (let i = 0; i < GATES.length; i++) {
+      const g = GATES[i];
+      if (!g.portal || !g.mesh.visible || g.open) continue;
+      const dx = player.x - g.x;
+      const dz = player.z - g.z;
+      if (dx * dx + dz * dz < 12) return g;
+    }
+    return null;
+  }
+
+  function usePortal(g) {
+    if (!g || portalCd > 0) return false;
+    portalCd = 0.8;
+    burst(player.x, 1, player.z, "#bfe9ff", 4, 10, 10);
+    player.x = g.tx;
+    player.z = g.tz;
+    player.dashTime = 0;
+    player.invuln = Math.max(player.invuln, 0.8);
+    burst(player.x, 1, player.z, "#dff3ff", 4, 10, 10);
+    snapCamera();
+    tone("cool");
+    return true;
   }
 
   function randomRoomPoint(id, margin) {
@@ -9512,7 +9610,7 @@
 
   // Smashable pots and their pottery. The shards are pure decoration: they
   // settle, and the player can nudge them around.
-  const POT_GEO = new THREE.CylinderGeometry(0.42, 0.32, 0.85, 8);
+  const POT_GEO = new THREE.CylinderGeometry(0.34, 0.26, 0.68, 8);
   const POT_MAT = new THREE.MeshLambertMaterial({
     color: 0x9c5a33,
     emissive: 0x201008,
@@ -9527,7 +9625,7 @@
 
   function spawnPot(x, z) {
     const m = new THREE.Mesh(POT_GEO, POT_MAT);
-    m.position.set(x, 0.43, z);
+    m.position.set(x, 0.34, z);
     m.rotation.y = Math.random() * TAU;
     scene.add(m);
     pots.push({ x: x, z: z, r: 0.5, mesh: m, dead: false });
@@ -9689,6 +9787,7 @@
     if (sandboxMsgT > 0) sandboxMsgT = Math.max(0, sandboxMsgT - dt);
     offhandCool = Math.max(0, offhandCool - dt);
     playerSlowT = Math.max(0, playerSlowT - dt);
+    portalCd = Math.max(0, portalCd - dt);
     updatePlayerShockSlow(dt);
     shieldStunT = Math.max(0, shieldStunT - dt);
     if (offhandOverheated) {
@@ -12021,6 +12120,16 @@
       const p = projectTo(player.x, BULLET_Y, player.z);
       const px = p.x;
       const py = p.y;
+
+      const portal = portalNear();
+      if (portal) {
+        const pp = projectTo(portal.x, 2.4, portal.z);
+        octx.font = "bold 14px " + FONT;
+        octx.textAlign = "center";
+        octx.fillStyle = "#ffe08a";
+        octx.fillText("ATTACK  ·  " + portal.label, pp.x, pp.y);
+        octx.textAlign = "left";
+      }
 
       if (activeWeapon.pellets > 1) {
         const base = Math.atan2(player.aimZ, player.aimX);
