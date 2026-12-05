@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r192";
+  const BUILD = "20261203r193";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -37,6 +37,11 @@
   const BOSS_LASER_MAX_REACH = 80;
   const BOSS_SHOCK_SPEED = 38;
   const BOSS_SHOCK_STUN = 0.5;
+  // A shield ride: the wave shoves the player until they hit something.
+  const BOSS_SHOCK_PUSH_SPEED = 24;
+  const BOSS_SHOCK_WALL_STUN = 2;
+  const BOSS_SHOCK_SLOW_MUL = 0.25;
+  const BOSS_SHOCK_SLOW_TIME = 4;
   // Dash: proximity-gated charge with a one-second telegraph.
   const BOSS_DASH_RANGE = 26;
   const BOSS_DASH_WINDUP = 1;
@@ -975,6 +980,15 @@
   ballisticGroup.visible = false;
   playerGroup.add(ballisticGroup);
 
+  // The block volume is deliberately larger than the board it belongs to.
+  // The visible board is 2.2 x 2.6 x 0.18 local units (x PLAYER_SCALE 0.8, so
+  // 1.76 wide and 0.14 thick in world space, centred 0.68 ahead of the player).
+  // This slab is 2.6 wide and 1.2 deep: it covers the rim, keeps fast rounds
+  // from tunnelling through the plane, and catches shots that clip the edge.
+  const SHIELD_HB_HALF_W = 1.3;
+  const SHIELD_HB_NEAR = 0.15;
+  const SHIELD_HB_FAR = 1.35;
+
   playerGroup.scale.setScalar(PLAYER_SCALE);
   playerGroup.visible = false;
   scene.add(playerGroup);
@@ -1544,6 +1558,11 @@
   let offhandHeat = 0;
   let offhandOverheated = false;
   let playerSlowT = 0;
+  let playerShoveX = 0;
+  let playerShoveZ = 0;
+  let playerShoveActive = false;
+  let playerShockSlowT = 0;
+  let playerShockSlowDelay = 0;
   let shieldStunT = 0;
   let offhandShot = false;
   let selectedAbility = "dash";
@@ -3511,6 +3530,9 @@
     player.overheated = false;
     player.alive = true;
     player.stun = 0;
+    playerShoveActive = false;
+    playerShockSlowT = 0;
+    playerShockSlowDelay = 0;
     player.secondWindHp =
       !cardsActive && selectedAbility === "secondwind" ? 2 : 1;
     player.cardHp = 1;
@@ -4905,15 +4927,32 @@
     playerSlowT = Math.max(playerSlowT, 3);
   }
 
-  function playerShieldBlocks(sx, sz) {
+  // A shot is caught when its path crosses the shield slab, not merely when it
+  // comes from the right direction: the volume is wider and deeper than the
+  // board so edge clips and fast rounds still land on it.
+  function shieldSlabHit(x1, z1, x2, z2) {
     if (!player.alive || !shieldHeld()) return false;
-    const dx = sx - player.x;
-    const dz = sz - player.z;
-    const d = Math.hypot(dx, dz) || 1;
-    const dot = (dx * player.aimX + dz * player.aimZ) / d;
-    const off = WEAPONS[selectedOffhand];
-    const cone = off && off.cone ? off.cone : (Math.PI * 2) / 3;
-    return dot >= Math.cos(cone / 2);
+    const fx = player.aimX;
+    const fz = player.aimZ;
+    const u1 = (x1 - player.x) * fx + (z1 - player.z) * fz;
+    const v1 = (x1 - player.x) * fz - (z1 - player.z) * fx;
+    const u2 = (x2 - player.x) * fx + (z2 - player.z) * fz;
+    const v2 = (x2 - player.x) * fz - (z2 - player.z) * fx;
+    return segAabb(
+      u1,
+      v1,
+      u2,
+      v2,
+      SHIELD_HB_NEAR,
+      -SHIELD_HB_HALF_W,
+      SHIELD_HB_FAR,
+      SHIELD_HB_HALF_W
+    );
+  }
+
+  // Point sources (laser, boss wave): trace from the source to the player.
+  function playerShieldBlocks(sx, sz) {
+    return shieldSlabHit(sx, sz, player.x, player.z);
   }
 
   function offhandWeaponDef() {
@@ -6157,9 +6196,17 @@
         const dz = player.z - w.z;
         const rr = 2.6 + player.r;
         if (dx * dx + dz * dz < rr * rr) {
-          player.stun = Math.max(player.stun || 0, BOSS_SHOCK_STUN);
-          burst(player.x, 0.9, player.z, "#8fc0ff", 3, 10, 8);
-          killPlayer();
+          if (playerShieldBlocks(w.x, w.z)) {
+            // The shield rides the wave instead of breaking: it shoves the
+            // player back until a wall or the arena edge stops them.
+            startShieldRide(w.vx, w.vz);
+            burst(player.x, 1.1, player.z, "#bfe9ff", 4, 12, 10);
+            tone("shield");
+          } else {
+            player.stun = Math.max(player.stun || 0, BOSS_SHOCK_STUN);
+            burst(player.x, 0.9, player.z, "#8fc0ff", 3, 10, 8);
+            killPlayer();
+          }
           dead = true;
         }
       }
@@ -6169,6 +6216,53 @@
         bossWaves.splice(i, 1);
       }
     }
+  }
+
+  function startShieldRide(vx, vz) {
+    const d = Math.hypot(vx, vz) || 1;
+    playerShoveX = vx / d;
+    playerShoveZ = vz / d;
+    playerShoveActive = true;
+    player.dashTime = 0;
+    player.stun = 0;
+  }
+
+  // Stops the ride. Hitting a wall or the edge pins the player for 2 s, then
+  // leaves them at 25% speed for 4 s.
+  function endShieldRide(hitWall) {
+    if (!playerShoveActive) return;
+    playerShoveActive = false;
+    if (!hitWall) return;
+    player.stun = Math.max(player.stun || 0, BOSS_SHOCK_WALL_STUN);
+    playerShockSlowT = 0;
+    playerShockSlowDelay = BOSS_SHOCK_WALL_STUN;
+    screenFlash = Math.max(screenFlash, 0.5);
+    burst(player.x, 1.2, player.z, "#8fc0ff", 4, 10, 12);
+    tone("hurt");
+  }
+
+  // The wave shoves the player along its own heading until something stops it.
+  function updatePlayerShove(dt) {
+    const step = BOSS_SHOCK_PUSH_SPEED * dt;
+    const ox = player.x;
+    const oz = player.z;
+    moveCircle(player, playerShoveX * step, playerShoveZ * step, player.r);
+    const nx = clamp(player.x, -HALF_W + player.r, HALF_W - player.r);
+    const nz = clamp(player.z, -HALF_D + player.r, HALF_D - player.r);
+    const edge = nx !== player.x || nz !== player.z;
+    player.x = nx;
+    player.z = nz;
+    const prog = (player.x - ox) * playerShoveX + (player.z - oz) * playerShoveZ;
+    if (edge || prog < step * 0.4) endShieldRide(true);
+  }
+
+  // After the pin ends the player stays at 25% speed for four seconds.
+  function updatePlayerShockSlow(dt) {
+    if (playerShockSlowDelay > 0) {
+      playerShockSlowDelay = Math.max(0, playerShockSlowDelay - dt);
+      if (playerShockSlowDelay <= 0) playerShockSlowT = BOSS_SHOCK_SLOW_TIME;
+    }
+    playerShockSlowT = Math.max(0, playerShockSlowT - dt);
   }
 
   function startBossLaser(e) {
@@ -7683,6 +7777,9 @@
     }
     state = "dead";
     player.alive = false;
+    playerShoveActive = false;
+    playerShockSlowT = 0;
+    playerShockSlowDelay = 0;
     playerGroup.visible = false;
     playerRing.visible = false;
     clearBossLaser();
@@ -8650,6 +8747,7 @@
     if (sandboxMsgT > 0) sandboxMsgT = Math.max(0, sandboxMsgT - dt);
     offhandCool = Math.max(0, offhandCool - dt);
     playerSlowT = Math.max(0, playerSlowT - dt);
+    updatePlayerShockSlow(dt);
     shieldStunT = Math.max(0, shieldStunT - dt);
     if (offhandOverheated) {
       offhandHeat -= OVERHEAT_COOL * dt;
@@ -8679,7 +8777,9 @@
     player.invuln = Math.max(0, player.invuln - dt);
     player.stun = Math.max(0, player.stun - dt);
 
-    if (player.stun > 0) {
+    if (playerShoveActive) {
+      updatePlayerShove(dt);
+    } else if (player.stun > 0) {
       // stunned: no movement
     } else if (player.dashTime > 0) {
       player.dashTime -= dt;
@@ -8694,7 +8794,8 @@
       if (actionDown("up")) mz -= 1;
       if (mx || mz) {
         const l = Math.hypot(mx, mz);
-        const moveMul = playerSlowT > 0 ? 0.5 : 1;
+        let moveMul = playerSlowT > 0 ? 0.5 : 1;
+        if (playerShockSlowT > 0) moveMul *= BOSS_SHOCK_SLOW_MUL;
         moveCircle(
           player,
           (mx / l) * player.speed * moveMul * dt,
@@ -8897,7 +8998,7 @@
         const rr = b.r + player.r;
         if (dx * dx + dz * dz < rr * rr) {
           b.dead = true;
-          if (playerShieldBlocks(b.x, b.z)) {
+          if (playerShieldBlocks(bx, bz)) {
             shieldOnHit();
             burst(b.x, BULLET_Y, b.z, "#dfefff", 2, 6, 5);
             tone("shield");
@@ -10909,6 +11010,22 @@
         player.r,
         0
       );
+      if (shieldHeld()) {
+        const fx = player.aimX;
+        const fz = player.aimZ;
+        const mid = (SHIELD_HB_NEAR + SHIELD_HB_FAR) * 0.5;
+        hbPlace(
+          hbBoxGeo,
+          hbShieldMat,
+          player.x + fx * mid,
+          1.0,
+          player.z + fz * mid,
+          SHIELD_HB_HALF_W * 2,
+          2.0,
+          SHIELD_HB_FAR - SHIELD_HB_NEAR,
+          Math.atan2(fx, fz)
+        );
+      }
     }
     for (let i = 0; i < minions.length; i++) {
       const mm = minions[i];
