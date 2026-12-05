@@ -9,7 +9,7 @@
 
   const W = 1000;
   const H = 600;
-  const HALF_W = 50;
+  const HALF_W = 66;
   const HALF_D = 350;
   const TAU = Math.PI * 2;
   const BULLET_Y = 0.9;
@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r196";
+  const BUILD = "20261203r197";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -871,7 +871,8 @@
     // Gates are gone: rooms are open, the route is walked freely.
   }
 
-  // Four dead-end caches, alternating sides.
+  // Four long detours, alternating sides. Each one ends at a sub-dungeon, and
+  // a door sometimes closes the mouth of it.
   for (let b = 0; b < 4; b++) {
     const idx = 2 + b * 3;
     const i = idx - 1;
@@ -879,26 +880,37 @@
     const cx = i % 2 === 0 ? -8 : 8;
     const side = i % 2 === 0 ? 1 : -1;
     const edge = cx + side * (ROOM_W / 2);
+    const cz = top + ROOM_D / 2;
     LEVEL_ROOMS.push({
       id: "b" + idx + "a",
-      x: edge + side * 3,
-      z: top + ROOM_D / 2,
-      w: 6,
-      d: 10,
+      x: edge + side * 7,
+      z: cz,
+      w: 14,
+      d: 6,
     });
     LEVEL_ROOMS.push({
       id: "b" + idx + "b",
-      name: "CACHE",
-      x: edge + side * 9,
-      z: top + ROOM_D / 2,
-      w: 12,
-      d: 12,
+      name: "SUB-DUNGEON",
+      x: edge + side * 24,
+      z: cz,
+      w: 20,
+      d: 18,
+    });
+    LEVEL_GATES.push({
+      x: edge + side * 14,
+      z: cz,
+      w: 1.4,
+      d: 6,
+      area: 0,
+      door: true,
     });
     LEVEL_BRANCHES.push({
       room: "b" + idx + "b",
       area: idx,
       count: 3 + b,
       done: false,
+      armed: false,
+      onExit: false,
     });
   }
 
@@ -1098,10 +1110,11 @@
   tufts.visible = false;
   scene.add(tufts);
 
-  // Portcullis gates: they block a corridor until the room behind is cleared.
+  // Detour doors: a heavy wooden slab that lifts out of the way when you reach
+  // it. It is only present on some runs.
   const gateMat = new THREE.MeshLambertMaterial({
-    color: 0x3a465c,
-    emissive: 0x101a2a,
+    color: 0x7a4a26,
+    emissive: 0x1a0c04,
   });
   const GATES = LEVEL_GATES;
   for (let i = 0; i < GATES.length; i++) {
@@ -3792,6 +3805,7 @@
     staffBeams.length = 0;
     clearMinions();
     particles.length = 0;
+    clearPots();
 
     player.x = 0;
     player.z = -112;
@@ -3824,7 +3838,11 @@
     areaIndex = 0;
     areaActive = false;
     areaWaveEnd = 0;
-    for (let i = 0; i < LEVEL_BRANCHES.length; i++) LEVEL_BRANCHES[i].done = false;
+    for (let i = 0; i < LEVEL_BRANCHES.length; i++) {
+      LEVEL_BRANCHES[i].done = false;
+      LEVEL_BRANCHES[i].armed = false;
+      LEVEL_BRANCHES[i].onExit = Math.random() < 0.5;
+    }
     resetLevelGates(sandboxMode);
     if (!sandboxMode) populateLevel();
     snapCamera();
@@ -4731,6 +4749,9 @@
     if (e.shieldMesh) poseShield(e);
     e.area = areaIndex;
     e.dormant = false;
+    e.homeX = x;
+    e.homeZ = z;
+    e.homeRoom = null;
     enemies.push(e);
     return e;
   }
@@ -8475,7 +8496,10 @@
     if (e.dormant) {
       const ax = tx - e.x;
       const az = tz - e.z;
-      if (ax * ax + az * az > AGGRO_RANGE * AGGRO_RANGE) return;
+      if (ax * ax + az * az > AGGRO_RANGE * AGGRO_RANGE) {
+        wanderEnemy(e, dt);
+        return;
+      }
       e.dormant = false;
     } else if (e.type !== BOSS_TYPE) {
       const ax = tx - e.x;
@@ -9157,6 +9181,28 @@
         if (e) {
           e.dormant = true;
           e.area = i;
+          e.homeRoom = area.room;
+        }
+      }
+    }
+    // Sub-dungeons: their own guards, and sometimes a few smashable pots.
+    for (let b = 0; b < LEVEL_BRANCHES.length; b++) {
+      const br = LEVEL_BRANCHES[b];
+      const guards = 3 + b;
+      for (let k = 0; k < guards; k++) {
+        const pt = randomRoomPoint(br.room, 2.6);
+        const e = spawnEnemy(pickType(br.area), pt.x, pt.z);
+        if (e) {
+          e.dormant = true;
+          e.area = -1;
+          e.homeRoom = br.room;
+        }
+      }
+      if (Math.random() < 0.75) {
+        const potCount = 2 + ((Math.random() * 3) | 0);
+        for (let k = 0; k < potCount; k++) {
+          const pt = randomRoomPoint(br.room, 2.2);
+          spawnPot(pt.x, pt.z);
         }
       }
     }
@@ -9174,7 +9220,7 @@
 
   function updateCamera(dt) {
     const tzPlayer = state === "title" ? -112 : player.z;
-    const txPlayer = state === "menu" ? 0 : player.x;
+    const txPlayer = state === "title" ? 0 : player.x;
     const tx = clamp(txPlayer, -HALF_W + CAM_HALF_W, HALF_W - CAM_HALF_W);
     const tz = clamp(tzPlayer, -HALF_D + CAM_HALF_H, HALF_D - CAM_HALF_H);
     const k = Math.min(1, dt * 8);
@@ -9188,10 +9234,11 @@
   function resetLevelGates(open) {
     for (let i = 0; i < GATES.length; i++) {
       const g = GATES[i];
-      g.open = !!open;
+      const present = !open && Math.random() < 0.6;
+      g.open = !present;
       g.opening = false;
       g.t = 0;
-      g.mesh.visible = !open;
+      g.mesh.visible = present;
       g.mesh.position.y = 1.6;
     }
     buildNav();
@@ -9214,6 +9261,18 @@
   function updateGates(dt) {
     for (let i = 0; i < GATES.length; i++) {
       const g = GATES[i];
+      if (!g.open && !g.opening) {
+        const dx = player.x - g.x;
+        const dz = player.z - g.z;
+        if (dx * dx + dz * dz < 12) {
+          g.open = true;
+          g.opening = true;
+          g.t = 0;
+          buildNav();
+          burst(g.x, 1.2, g.z, "#d8b98a", 3, 6, 6);
+          tone("cool");
+        }
+      }
       if (!g.opening) continue;
       g.t += dt;
       const k = Math.min(1, g.t / 0.7);
@@ -9241,7 +9300,17 @@
     for (let i = 0; i < LEVEL_BRANCHES.length; i++) {
       const b = LEVEL_BRANCHES[i];
       if (b.done) continue;
-      if (!roomContains(b.room, player.x, player.z)) continue;
+      const inside = roomContains(b.room, player.x, player.z);
+      if (b.onExit) {
+        // The trap springs once you turn around and leave the sub-dungeon.
+        if (inside) {
+          b.armed = true;
+          continue;
+        }
+        if (!b.armed) continue;
+      } else if (!inside) {
+        continue;
+      }
       b.done = true;
       const typeWave = Math.max(1, wave);
       for (let k = 0; k < b.count; k++) {
@@ -9254,9 +9323,178 @@
           area: b.area,
         });
       }
-      banner = { text: "AMBUSH  ·  CACHE", timer: 1.6, color: "#ff8a8a" };
+      banner = {
+        text: b.onExit ? "AMBUSH  ·  BEHIND YOU" : "AMBUSH  ·  SUB-DUNGEON",
+        timer: 1.6,
+        color: "#ff8a8a",
+      };
       tone("wave");
     }
+  }
+
+  // Smashable pots and their pottery. The shards are pure decoration: they
+  // settle, and the player can nudge them around.
+  const POT_GEO = new THREE.CylinderGeometry(0.42, 0.32, 0.85, 8);
+  const POT_MAT = new THREE.MeshLambertMaterial({
+    color: 0x9c5a33,
+    emissive: 0x201008,
+  });
+  const SHARD_GEO = new THREE.BoxGeometry(0.22, 0.07, 0.28);
+  const SHARD_MAT = new THREE.MeshLambertMaterial({
+    color: 0x8a4a28,
+    emissive: 0x1a0c06,
+  });
+  const pots = [];
+  const pottery = [];
+
+  function spawnPot(x, z) {
+    const m = new THREE.Mesh(POT_GEO, POT_MAT);
+    m.position.set(x, 0.43, z);
+    m.rotation.y = Math.random() * TAU;
+    scene.add(m);
+    pots.push({ x: x, z: z, r: 0.5, mesh: m, dead: false });
+  }
+
+  function clearPots() {
+    for (let i = 0; i < pots.length; i++) scene.remove(pots[i].mesh);
+    pots.length = 0;
+    for (let i = 0; i < pottery.length; i++) scene.remove(pottery[i].mesh);
+    pottery.length = 0;
+  }
+
+  function smashPot(p) {
+    if (p.dead) return;
+    p.dead = true;
+    scene.remove(p.mesh);
+    burst(p.x, 0.7, p.z, "#c98a5a", 3, 7, 8);
+    tone("body");
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(SHARD_GEO, SHARD_MAT);
+      const a = Math.random() * TAU;
+      const sp = rand(1.2, 3.0);
+      m.position.set(p.x + rand(-0.2, 0.2), 0.06, p.z + rand(-0.2, 0.2));
+      m.rotation.set(rand(-0.3, 0.3), Math.random() * TAU, rand(-0.3, 0.3));
+      scene.add(m);
+      pottery.push({
+        x: m.position.x,
+        z: m.position.z,
+        vx: Math.cos(a) * sp,
+        vz: Math.sin(a) * sp,
+        mesh: m,
+        life: 26,
+      });
+    }
+    while (pottery.length > 64) {
+      const old = pottery.shift();
+      scene.remove(old.mesh);
+    }
+  }
+
+  function updatePots(dt) {
+    for (let i = 0; i < pots.length; i++) {
+      const p = pots[i];
+      if (p.dead) continue;
+      let hit = false;
+      for (let b = 0; b < pbullets.length; b++) {
+        const bl = pbullets[b];
+        if (bl.dead) continue;
+        const rr = p.r + (bl.r || 0.2);
+        const dx = bl.x - p.x;
+        const dz = bl.z - p.z;
+        if (dx * dx + dz * dz < rr * rr) {
+          bl.dead = true;
+          hit = true;
+          break;
+        }
+      }
+      if (!hit && swordArcT > 0) {
+        const dx = p.x - player.x;
+        const dz = p.z - player.z;
+        const d = Math.hypot(dx, dz) || 1;
+        const range = WEAPONS.sword.range + 0.6;
+        const cosHalf = Math.cos(WEAPONS.sword.cone / 2);
+        if (d <= range && (dx * player.aimX + dz * player.aimZ) / d >= cosHalf) {
+          hit = true;
+        }
+      }
+      if (hit) smashPot(p);
+    }
+    for (let i = pots.length - 1; i >= 0; i--) {
+      if (pots[i].dead) pots.splice(i, 1);
+    }
+    for (let i = pottery.length - 1; i >= 0; i--) {
+      const s = pottery[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        scene.remove(s.mesh);
+        pottery.splice(i, 1);
+        continue;
+      }
+      const pdx = s.x - player.x;
+      const pdz = s.z - player.z;
+      const pd = Math.hypot(pdx, pdz);
+      if (pd < player.r + 0.45 && pd > 0.0001) {
+        s.vx = (pdx / pd) * 2.6;
+        s.vz = (pdz / pd) * 2.6;
+      }
+      const f = Math.max(0, 1 - dt * 5);
+      s.vx *= f;
+      s.vz *= f;
+      s.x += s.vx * dt;
+      s.z += s.vz * dt;
+      if (circleWallHit(s.x, s.z, 0.12)) {
+        s.vx *= -0.4;
+        s.vz *= -0.4;
+        s.x -= s.vx * dt;
+        s.z -= s.vz * dt;
+      }
+      s.mesh.position.x = s.x;
+      s.mesh.position.z = s.z;
+    }
+  }
+
+  // Dormant enemies drift around where they were placed instead of standing
+  // frozen. They stay inside their room and never wander through a wall.
+  function wanderEnemy(e, dt) {
+    e.wanderT = (e.wanderT || 0) - dt;
+    if (e.wanderT <= 0) {
+      e.wanderT = rand(1.2, 3.4);
+      const a = Math.random() * TAU;
+      e.wanderDx = Math.cos(a);
+      e.wanderDz = Math.sin(a);
+      e.wanderMoving = Math.random() < 0.6;
+    }
+    if (!e.wanderMoving) return;
+    const spd = 1.1;
+    const nx = e.x + e.wanderDx * spd * dt;
+    const nz = e.z + e.wanderDz * spd * dt;
+    if (circleWallHit(nx, nz, e.r)) {
+      e.wanderT = 0;
+      return;
+    }
+    const r = e.homeRoom ? ROOM_BY_ID[e.homeRoom] : null;
+    if (r) {
+      const m = e.r + 0.3;
+      if (
+        nx < r.minX + m ||
+        nx > r.maxX - m ||
+        nz < r.minZ + m ||
+        nz > r.maxZ - m
+      ) {
+        e.wanderT = 0;
+        return;
+      }
+    } else if (e.homeX != null) {
+      const dx = nx - e.homeX;
+      const dz = nz - e.homeZ;
+      if (dx * dx + dz * dz > 36) {
+        e.wanderT = 0;
+        return;
+      }
+    }
+    e.x = nx;
+    e.z = nz;
+    e.mesh.position.set(e.x, 0, e.z);
   }
 
   function update(dt) {
@@ -9293,6 +9531,7 @@
     updateBossWaves(dt);
     updateBossLaser(dt);
     updateGates(dt);
+    updatePots(dt);
     applyBossScreenFx();
 
     if (rampageTime > 0) rampageTime = Math.max(0, rampageTime - dt);
