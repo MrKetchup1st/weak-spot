@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r202";
+  const BUILD = "20261203r203";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -940,6 +940,24 @@
       z: subZ,
       w: 22,
       d: 18,
+      stone: true,
+    });
+    LEVEL_ROOMS.push({
+      id: "b" + idx + "c",
+      x: subX,
+      z: subZ + 13.5,
+      w: 10,
+      d: 9,
+      stone: true,
+    });
+    LEVEL_ROOMS.push({
+      id: "b" + idx + "d",
+      name: "SUB-DUNGEON",
+      x: subX,
+      z: subZ + 29,
+      w: 26,
+      d: 22,
+      stone: true,
     });
 
     const door = {
@@ -970,6 +988,7 @@
     LEVEL_GATES.push(door, exitDoor);
     LEVEL_BRANCHES.push({
       room: "b" + idx + "b",
+      hall: "b" + idx + "d",
       area: idx,
       count: 3 + b,
       done: false,
@@ -1195,8 +1214,9 @@
     return t;
   }
   const stoneMat = new THREE.MeshLambertMaterial({ map: makeStoneTexture() });
-  for (let i = 0; i < LEVEL_BRANCHES.length; i++) {
-    const r = ROOM_BY_ID[LEVEL_BRANCHES[i].room];
+  for (let i = 0; i < LEVEL_ROOMS.length; i++) {
+    const r = LEVEL_ROOMS[i];
+    if (!r.stone) continue;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(r.w, r.d), stoneMat);
     m.rotation.x = -Math.PI / 2;
     m.position.set(r.x, 0.03, r.z);
@@ -9379,8 +9399,8 @@
     for (let b = 0; b < LEVEL_BRANCHES.length; b++) {
       const br = LEVEL_BRANCHES[b];
       if (!br.door || !br.door.mesh.visible) continue;
-      const guards = 3 + b;
-      for (let k = 0; k < guards; k++) {
+      // Two guards in the entry room, the rest deeper in the hall.
+      for (let k = 0; k < 2; k++) {
         const pt = randomRoomPoint(br.room, 2.6);
         const e = spawnEnemy(pickType(br.area), pt.x, pt.z);
         if (e) {
@@ -9389,12 +9409,26 @@
           e.homeRoom = br.room;
         }
       }
-      if (Math.random() < 0.75) {
+      const guards = 2 + b;
+      for (let k = 0; k < guards; k++) {
+        const pt = randomRoomPoint(br.hall, 2.8);
+        const e = spawnEnemy(pickType(br.area), pt.x, pt.z);
+        if (e) {
+          e.dormant = true;
+          e.area = -1;
+          e.homeRoom = br.hall;
+        }
+      }
+      if (Math.random() < 0.8) {
         const potCount = 2 + ((Math.random() * 3) | 0);
         for (let k = 0; k < potCount; k++) {
-          const pt = randomRoomPoint(br.room, 2.2);
+          const pt = randomRoomPoint(br.hall, 2.6);
           spawnPot(pt.x, pt.z);
         }
+      }
+      if (Math.random() < 0.5) {
+        const pt = randomRoomPoint(br.room, 2.4);
+        spawnPot(pt.x, pt.z);
       }
     }
     // Guards on the longer approach corridors.
