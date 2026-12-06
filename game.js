@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r214";
+  const BUILD = "20261203r216";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2237,6 +2237,8 @@
   let bridgeShake = 0;
   let bridgeBeep = -1;
   let bridgeRubbleShown = false;
+  let bridgeWaitT = 0;
+  let bridgeLight = null;
   let dungeonAmbush = 0;
   let arenaState = 0;
   let arenaWave = 0;
@@ -4294,6 +4296,8 @@
     bridgeShake = 0;
     bridgeBeep = -1;
     bridgeRubbleShown = false;
+    bridgeWaitT = 0;
+    bridgeLight = null;
     bridgeRemote = null;
     bridgeButtonMat = null;
     if (bridgeLever) {
@@ -4904,7 +4908,6 @@
     wave = w;
     intermission = 0;
     if (!cardsActive) {
-      if (w > bestWave) bestWave = w;
       persistBest();
     }
 
@@ -9759,6 +9762,8 @@
       const idx = parseInt(r.id.slice(1), 10);
       if (!isFinite(idx)) continue;
       if (!(r.d >= 24)) continue;
+      // c9 is the chasm approach: kept clear for the detonator scene.
+      if (r.id === "c9") continue;
       for (let k = 0; k < 2; k++) {
         const pt = randomRoomPoint(r.id, 3);
         const e = spawnEnemy(pickType(idx), pt.x, pt.z);
@@ -9798,9 +9803,11 @@
         }
       }
     }
-    // Two grunts on each side of every bridge.
+    // Two grunts on each side of every bridge — except the chasm, which is
+    // left empty so the detonator grunt is the only one out there.
     for (let r = 0; r < RIVERS.length; r++) {
       const rv = RIVERS[r];
+      if (rv.chasm) continue;
       const banks = [rv.z0 - 2.6, rv.z1 + 2.6];
       for (let s = 0; s < 2; s++) {
         for (let k = 0; k < 2; k++) {
@@ -9842,7 +9849,7 @@
       camZ = pz * (1 - w) + BRIDGE_CUT_FOCUS_Z * w;
       camera.zoom = 1 + (BRIDGE_CUT_ZOOM - 1) * w;
       camera.updateProjectionMatrix();
-      const sh = bridgeShake * 0.5;
+      const sh = bridgeShake * 1.6;
       const ox = rand(-sh, sh);
       const oy = rand(-sh, sh) * 0.35;
       const oz = rand(-sh, sh);
@@ -10010,30 +10017,53 @@
       e.noWander = true;
       e.area = -1;
       e.homeRoom = "c9";
+      // A stubby remote held up in both hands: arms, body, big red button,
+      // antenna and a small red glow so it reads at cutscene distance.
+      const armMat = new THREE.MeshLambertMaterial({ color: 0x6b5bd6 });
+      for (let side = -1; side <= 1; side += 2) {
+        const arm = new THREE.Mesh(
+          new THREE.BoxGeometry(0.2, 0.2, 0.55),
+          armMat
+        );
+        arm.position.set(side * 0.52, 0.92, 0.45);
+        e.mesh.add(arm);
+      }
       const remote = new THREE.Mesh(
-        new THREE.BoxGeometry(0.3, 0.14, 0.2),
-        new THREE.MeshLambertMaterial({ color: 0x2a2f36, emissive: 0x0a0d10 })
+        new THREE.BoxGeometry(0.72, 0.3, 0.42),
+        new THREE.MeshLambertMaterial({ color: 0x3d454f, emissive: 0x11161c })
       );
-      remote.position.set(0.55, 0.95, 0.35);
+      remote.position.set(0, 0.98, 0.55);
+      remote.rotation.x = 0.3;
       e.mesh.add(remote);
       const buttonMat = new THREE.MeshLambertMaterial({
-        color: 0xd94f4f,
-        emissive: 0x5a0c0c,
+        color: 0xff4646,
+        emissive: 0xb01818,
       });
       const button = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.06, 0.12),
+        new THREE.BoxGeometry(0.3, 0.1, 0.3),
         buttonMat
       );
-      button.position.set(0, 0.1, 0);
+      button.position.set(0, 0.2, 0.03);
       remote.add(button);
       const antenna = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.02, 0.02, 0.34, 4),
-        new THREE.MeshLambertMaterial({ color: 0x11151a })
+        new THREE.CylinderGeometry(0.04, 0.04, 0.62, 4),
+        new THREE.MeshLambertMaterial({ color: 0x222a33 })
       );
-      antenna.position.set(0.1, 0.22, 0);
+      antenna.position.set(0.24, 0.4, 0);
       remote.add(antenna);
+      const tipMat = new THREE.MeshLambertMaterial({
+        color: 0xff4646,
+        emissive: 0xb01818,
+      });
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), tipMat);
+      tip.position.set(0, 0.32, 0);
+      antenna.add(tip);
+      const glow = new THREE.PointLight(0xff3a3a, 0.6, 7);
+      glow.position.set(0, 0.45, 0.15);
+      remote.add(glow);
       bridgeRemote = remote;
       bridgeButtonMat = buttonMat;
+      bridgeLight = glow;
       bridgeGrunt = e;
     }
     tone("cool");
@@ -10050,6 +10080,10 @@
       g.t = 0;
       g.mesh.visible = true;
       g.mesh.position.y = 1.6;
+      // A collapsed heap instead of a slab filling the whole chasm, so the
+      // water and the planks floating in it stay visible from the bank.
+      g.mesh.scale.set(1, 0.5, 0.25);
+      g.mesh.position.z = g.z;
     }
     buildNav();
   }
@@ -10071,6 +10105,7 @@
       burst(gx, 1.1, gz, "#ffd95e", 6, 14, 16);
       burst(gx, 1.1, gz, "#ff8a3a", 5, 12, 12);
       bridgeGrunt = null;
+      bridgeLight = null;
     }
     // Anything still standing on the span goes down with it (no kill credit:
     // this is a scripted demolition, not a shot).
@@ -10115,18 +10150,48 @@
 
   function updateBridgeEvent(dt) {
     if (bridgeState === 0) {
-      if (
+      const inZone =
         !sandboxMode &&
         areaIndex >= 8 &&
         Math.abs(player.x) < 20 &&
         player.z > 300 &&
-        player.z < 324
-      ) {
-        startBridgeTrap();
+        player.z < 324;
+      if (!inZone) {
+        bridgeWaitT = 0;
+        return;
       }
+      // The trap only springs once the player has shaken the pursuit: every
+      // enemy still awake and within reach has to be dead first.
+      if (bridgeApproachClear()) {
+        startBridgeTrap();
+        return;
+      }
+      if (bridgeWaitT > 0) {
+        bridgeWaitT -= dt;
+        return;
+      }
+      bridgeWaitT = 6;
+      banner = { text: "CLEAR THE BRIDGE FIRST", timer: 1.6, color: "#ffb36b" };
       return;
     }
     updateBridgeFx(dt);
+  }
+
+  function bridgeApproachClear() {
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead || e.dormant) continue;
+      const dx = e.x - player.x;
+      const dz = e.z - player.z;
+      if (dx * dx + dz * dz < 60 * 60) return false;
+    }
+    for (let i = 0; i < markers.length; i++) {
+      const m = markers[i];
+      const dx = m.x - player.x;
+      const dz = m.z - player.z;
+      if (dx * dx + dz * dz < 40 * 40) return false;
+    }
+    return true;
   }
 
   function updateBridgeFx(dt) {
@@ -10140,6 +10205,7 @@
       burst(b.x, 1.2, b.z, "#6b4a2a", 6, 11, 14);
       spawnShockwave(b.x, b.z, 3.4, 0xffb24a, 0.42);
       screenFlash = Math.max(screenFlash, 0.45);
+      bridgeShake = Math.max(bridgeShake, 0.6);
       tone("explode");
       if (bridgeBlasts.length === 0) spawnBridgeDebris();
     }
@@ -10217,7 +10283,7 @@
       if (bridgeRemote) {
         // He lifts the remote and points the antenna at the player.
         const raise = cutEase((t - 2.15) / 0.5);
-        bridgeRemote.rotation.x = -1.05 * raise;
+        bridgeRemote.rotation.x = 0.3 + 0.45 * raise;
       }
     }
 
@@ -10225,6 +10291,7 @@
       const armed = t > 2.0 && t < BRIDGE_CUT_BLAST;
       const on = armed && Math.sin(t * 16) > 0;
       bridgeButtonMat.emissive.setHex(on ? 0xff3838 : 0x5a0c0c);
+      if (bridgeLight) bridgeLight.intensity = armed ? (on ? 6 : 1.2) : 0.5;
     }
     if (t > 2.0 && t < BRIDGE_CUT_BLAST) {
       const beat = Math.floor((t - 2.0) / 0.4);
@@ -10237,10 +10304,10 @@
     if (!bridgeCut.blown && t >= BRIDGE_CUT_BLAST) {
       bridgeCut.blown = true;
       explodeBridge();
-      bridgeShake = 1;
+      bridgeShake = 1.25;
       if (bridgeButtonMat) bridgeButtonMat.emissive.setHex(0x5a0c0c);
     }
-    if (bridgeShake > 0) bridgeShake = Math.max(0, bridgeShake - dt * 1.7);
+    if (bridgeShake > 0) bridgeShake = Math.max(0, bridgeShake - dt * 1.25);
 
     // The blast chain runs at half speed for the first second of the hit.
     const slow = bridgeCut.blown && t < BRIDGE_CUT_BLAST + 1.0 ? 0.45 : 1;
@@ -10265,6 +10332,7 @@
     bridgeCut = null;
     bridgeShake = 0;
     bridgeBeep = -1;
+    bridgeLight = null;
     keys.clear();
     mouseDown = false;
     camera.zoom = 1;
@@ -11278,7 +11346,6 @@
       octx.fillText("KILLS " + score, 19, 56);
       octx.textAlign = "right";
       octx.fillText("BEST " + best, W - 18, 34);
-      octx.fillText("HIGHEST WAVE " + bestWave, W - 18, 52);
       octx.textAlign = "left";
     }
 
@@ -11870,12 +11937,7 @@
     octx.fillStyle = C.dim;
     octx.font = "13px " + FONT;
     octx.fillText(
-      "TOTAL KILLS " +
-        totalKills +
-        "   ·   HIGHEST WAVE " +
-        bestWave +
-        "   ·   BEST KILLS " +
-        best,
+      "TOTAL KILLS " + totalKills + "   ·   BEST KILLS " + best,
       W / 2,
       205
     );
@@ -12737,7 +12799,6 @@
     octx.fillStyle = C.dim;
     octx.font = "16px " + FONT;
     octx.fillText("KILLS " + score + "        BEST " + best, W / 2, 318);
-    octx.fillText("HIGHEST WAVE " + bestWave, W / 2, 344);
 
     octx.fillStyle = C.gold;
     octx.font = "bold 18px " + FONT;
@@ -15537,9 +15598,61 @@
 
 
 
+
+  // TEMP-DEBUG
+  const _q = new URLSearchParams(location.search);
+  let _freeze = false;
+  if (_q.get("dbg") === "shake" || _q.get("dbg") === "rubble") {
+    runMode = "waves";
+    startGame();
+    player.x = 0;
+    player.z = 302;
+    areaIndex = 8;
+    snapCamera();
+    startBridgeTrap();
+    const run = (n) => {
+      for (let i = 0; i < n; i++) {
+        if (bridgeCut) updateBridgeCut(1 / 60);
+        else updateBridgeEvent(1 / 60);
+        updateFx(1 / 60);
+      }
+    };
+    if (_q.get("dbg") === "shake") {
+      run(Math.round(3.62 * 60));
+      let mn = 1e9;
+      let mx = -1e9;
+      for (let i = 0; i < 12; i++) {
+        updateBridgeCut(1 / 60);
+        updateCamera(1 / 60);
+        if (camera.position.x < mn) mn = camera.position.x;
+        if (camera.position.x > mx) mx = camera.position.x;
+      }
+      document.body.textContent =
+        "SHAKE:" + (mx - mn).toFixed(2) + "|t=" + bridgeCut.t.toFixed(2);
+      _freeze = true;
+    } else {
+      run(Math.round(7.6 * 60));
+      camX = 0;
+      camZ = 321;
+      camera.zoom = 1.6;
+      camera.updateProjectionMatrix();
+      camera.position.set(0, 64, camZ + 30);
+      camera.lookAt(0, 0.5, camZ);
+      camera.updateMatrixWorld(true);
+      _freeze = true;
+    }
+  }
+  // /TEMP-DEBUG
+
   let last = 0;
 
   function frame(now) {
+    if (_freeze) {
+      renderer.render(scene, camera);
+      drawOverlay();
+      requestAnimationFrame(frame);
+      return;
+    }
     if (!last) last = now;
     let dt = (now - last) / 1000;
     last = now;
