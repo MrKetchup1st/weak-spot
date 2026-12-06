@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r210";
+  const BUILD = "20261203r211";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2222,6 +2222,12 @@
   let bridgeGrunt = null;
   const bridgeChunks = [];
   const bridgeBlasts = [];
+  // Cinematic state for the detonation (null when no cutscene is running).
+  let bridgeCut = null;
+  let bridgeRemote = null;
+  let bridgeButtonMat = null;
+  let bridgeShake = 0;
+  let bridgeBeep = -1;
   let dungeonAmbush = 0;
   let arenaState = 0;
   let arenaWave = 0;
@@ -2507,6 +2513,7 @@
     hurt: [140, 0.35, "sawtooth", 0.09, -90],
     overheat: [220, 0.26, "sawtooth", 0.05, -140],
     cool: [700, 0.06, "triangle", 0.018, 200],
+    beep: [1180, 0.055, "square", 0.02, -520],
     rampage: [120, 0.4, "sawtooth", 0.06, 160],
     sword: [180, 0.14, "triangle", 0.045, 700],
     laser: [1250, 0.06, "square", 0.03, -850],
@@ -2812,6 +2819,11 @@
       e.preventDefault();
       return;
     }
+    if (bridgeCut) {
+      e.preventDefault();
+      skipBridgeCut();
+      return;
+    }
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
     keys.add(e.code);
     if (e.repeat) return;
@@ -3026,6 +3038,10 @@
 
   function handlePointerDown(e) {
     unlockAudio();
+    if (bridgeCut) {
+      skipBridgeCut();
+      return;
+    }
     if (e.button === 2) {
       offhandAttack();
       return;
@@ -4265,6 +4281,11 @@
     arenaGateSummoned = false;
     bridgeState = 0;
     bridgeT = 0;
+    bridgeCut = null;
+    bridgeShake = 0;
+    bridgeBeep = -1;
+    bridgeRemote = null;
+    bridgeButtonMat = null;
     if (bridgeLever) {
       scene.remove(bridgeLever);
       bridgeLever = null;
@@ -4280,6 +4301,8 @@
     arenaSpawnT = 0;
     resetLevelGates(sandboxMode);
     if (!sandboxMode) populateLevel();
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
     snapCamera();
   }
 
@@ -9753,6 +9776,31 @@
   }
 
   function updateCamera(dt) {
+    if (bridgeCut && state === "playing") {
+      const t = bridgeCut.t;
+      const px = clamp(player.x, -HALF_W + 8, HALF_W - 8);
+      const pz = clamp(player.z, -HALF_D + CAM_HALF_H, HALF_D - CAM_HALF_H);
+      let w = cutEase(t / 1.4);
+      if (t > BRIDGE_CUT_RETURN) {
+        w =
+          1 -
+          cutEase(
+            (t - BRIDGE_CUT_RETURN) / (BRIDGE_CUT_END - BRIDGE_CUT_RETURN)
+          );
+      }
+      camX = px * (1 - w);
+      camZ = pz * (1 - w) + BRIDGE_CUT_FOCUS_Z * w;
+      camera.zoom = 1 + (BRIDGE_CUT_ZOOM - 1) * w;
+      camera.updateProjectionMatrix();
+      const sh = bridgeShake * 0.5;
+      const ox = rand(-sh, sh);
+      const oy = rand(-sh, sh) * 0.35;
+      const oz = rand(-sh, sh);
+      camera.position.set(camX + ox, 64 + oy, camZ + 30 + oz);
+      camera.lookAt(camX + ox * 0.4, 0, camZ + oz * 0.4);
+      camera.updateMatrixWorld(true);
+      return;
+    }
     const tzPlayer = state === "title" ? -112 : player.z;
     const txPlayer = state === "title" ? 0 : player.x;
     const tx = clamp(txPlayer, -HALF_W + 8, HALF_W - 8);
@@ -9901,8 +9949,12 @@
 
   function startBridgeTrap() {
     bridgeState = 1;
-    bridgeT = 0.9;
-    const e = spawnEnemy("grunt", 0, 319);
+    bridgeT = 0;
+    bridgeCut = { t: 0, blown: false };
+    bridgeShake = 0;
+    bridgeBeep = -1;
+    // He comes over the far bank and walks to the middle of the span.
+    const e = spawnEnemy("grunt", 0, 326.5);
     if (e) {
       e.dormant = true;
       e.noWander = true;
@@ -9914,9 +9966,13 @@
       );
       remote.position.set(0.55, 0.95, 0.35);
       e.mesh.add(remote);
+      const buttonMat = new THREE.MeshLambertMaterial({
+        color: 0xd94f4f,
+        emissive: 0x5a0c0c,
+      });
       const button = new THREE.Mesh(
         new THREE.BoxGeometry(0.12, 0.06, 0.12),
-        new THREE.MeshLambertMaterial({ color: 0xd94f4f, emissive: 0x5a0c0c })
+        buttonMat
       );
       button.position.set(0, 0.1, 0);
       remote.add(button);
@@ -9926,9 +9982,10 @@
       );
       antenna.position.set(0.1, 0.22, 0);
       remote.add(antenna);
+      bridgeRemote = remote;
+      bridgeButtonMat = buttonMat;
       bridgeGrunt = e;
     }
-    banner = { text: "HE HAS A DETONATOR", timer: 1.6, color: "#ffb36b" };
     tone("cool");
   }
 
@@ -9987,6 +10044,7 @@
   function updateBridgeEvent(dt) {
     if (bridgeState === 0) {
       if (
+        !sandboxMode &&
         areaIndex >= 8 &&
         Math.abs(player.x) < 20 &&
         player.z > 300 &&
@@ -9996,13 +10054,10 @@
       }
       return;
     }
-    if (bridgeState === 1) {
-      bridgeT -= dt;
-      if (bridgeGrunt && bridgeGrunt.mesh) {
-        bridgeGrunt.mesh.position.y = Math.sin(time * 20) * 0.02;
-      }
-      if (bridgeT <= 0) explodeBridge();
-    }
+    updateBridgeFx(dt);
+  }
+
+  function updateBridgeFx(dt) {
     for (let i = bridgeBlasts.length - 1; i >= 0; i--) {
       const b = bridgeBlasts[i];
       b.delay -= dt;
@@ -10033,6 +10088,104 @@
         c.settled = true;
       }
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Bridge cutscene
+  //
+  // A short, skippable in-engine cinematic: the grunt walks to the middle of
+  // the span, arms the detonator, the charge walks the bridge and the camera
+  // comes back. Any key or click jumps straight to the explosion.
+  // ---------------------------------------------------------------------------
+
+  const BRIDGE_CUT_WALK = 2.05;
+  const BRIDGE_CUT_PRESS = 3.05;
+  const BRIDGE_CUT_BLAST = 3.55;
+  const BRIDGE_CUT_RETURN = 5.75;
+  const BRIDGE_CUT_END = 7.2;
+  const BRIDGE_CUT_ZOOM = 1.2;
+  const BRIDGE_CUT_FOCUS_Z = 318;
+
+  function cutEase(t) {
+    t = clamp(t, 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  function updateBridgeCut(dt) {
+    if (!bridgeCut) return;
+    bridgeCut.t += dt;
+    time += dt;
+    const t = bridgeCut.t;
+
+    const g = bridgeGrunt;
+    if (g && !g.dead) {
+      const w = cutEase(t / BRIDGE_CUT_WALK);
+      const z = 326.5 + (318.5 - 326.5) * w;
+      g.x = 0;
+      g.z = z;
+      g.mesh.position.set(0, 0, z);
+      const stride =
+        t < BRIDGE_CUT_WALK ? Math.abs(Math.sin(t * 10)) * 0.055 : 0;
+      const hop =
+        t > BRIDGE_CUT_PRESS && t < BRIDGE_CUT_PRESS + 0.45
+          ? Math.sin(((t - BRIDGE_CUT_PRESS) / 0.45) * Math.PI) * 0.17
+          : 0;
+      g.mesh.position.y = stride + hop;
+      if (bridgeRemote) {
+        // He lifts the remote and points the antenna at the player.
+        const raise = cutEase((t - 2.15) / 0.5);
+        bridgeRemote.rotation.x = -1.05 * raise;
+      }
+    }
+
+    if (bridgeButtonMat) {
+      const armed = t > 2.0 && t < BRIDGE_CUT_BLAST;
+      const on = armed && Math.sin(t * 16) > 0;
+      bridgeButtonMat.emissive.setHex(on ? 0xff3838 : 0x5a0c0c);
+    }
+    if (t > 2.0 && t < BRIDGE_CUT_BLAST) {
+      const beat = Math.floor((t - 2.0) / 0.4);
+      if (beat !== bridgeBeep) {
+        bridgeBeep = beat;
+        tone("beep");
+      }
+    }
+
+    if (!bridgeCut.blown && t >= BRIDGE_CUT_BLAST) {
+      bridgeCut.blown = true;
+      explodeBridge();
+      bridgeShake = 1;
+      if (bridgeButtonMat) bridgeButtonMat.emissive.setHex(0x5a0c0c);
+    }
+    if (bridgeShake > 0) bridgeShake = Math.max(0, bridgeShake - dt * 1.7);
+
+    // The blast chain runs at half speed for the first second of the hit.
+    const slow = bridgeCut.blown && t < BRIDGE_CUT_BLAST + 1.0 ? 0.45 : 1;
+    updateBridgeFx(dt * slow);
+
+    if (t >= BRIDGE_CUT_END) endBridgeCut();
+  }
+
+  function skipBridgeCut() {
+    if (!bridgeCut) return;
+    if (!bridgeCut.blown) {
+      bridgeCut.blown = true;
+      explodeBridge();
+      bridgeShake = 1;
+    }
+    endBridgeCut();
+  }
+
+  function endBridgeCut() {
+    if (!bridgeCut) return;
+    bridgeCut = null;
+    bridgeShake = 0;
+    bridgeBeep = -1;
+    keys.clear();
+    mouseDown = false;
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
+    player.invuln = Math.max(player.invuln, 1.0);
   }
 
   function ambushGate() {
@@ -10803,16 +10956,22 @@
         // sandbox: free roam, no wave progression
       } else if (cardChoice) {
         // wait for the player to pick a card
-      } else if (!areaActive) {
-        // Walking into the next room wakes it up and sets the wave.
-        const next = LEVEL_AREAS[areaIndex + 1];
-        if (next && roomContains(next.room, player.x, player.z)) {
-          areaIndex++;
-          areaActive = true;
-          wave = areaIndex;
-          beginArea(areaIndex);
+      } else if (
+        areaIndex + 1 < LEVEL_AREAS.length &&
+        roomContains(LEVEL_AREAS[areaIndex + 1].room, player.x, player.z)
+      ) {
+        // Walking into the next room skips whatever is left of this one.
+        if (areaActive) {
+          for (let i = markers.length - 1; i >= 0; i--) {
+            if (markers[i].area === areaIndex) markers.splice(i, 1);
+          }
+          banner = { text: "WAVE SKIPPED", timer: 1.4, color: "#9fb0c6" };
         }
-      } else if (areaEnemiesLeft(areaIndex) === 0) {
+        areaIndex++;
+        areaActive = true;
+        wave = areaIndex;
+        beginArea(areaIndex);
+      } else if (areaActive && areaEnemiesLeft(areaIndex) === 0) {
         areaActive = false;
         if (areaIndex >= LEVEL_AREAS.length - 1) {
           banner = { text: "DUNGEON CLEAR", timer: 3.4, color: C.gold };
@@ -13039,9 +13198,11 @@
   function drawOverlay() {
     octx.clearRect(0, 0, W, H);
 
-    drawWorldAnnotations();
+    if (!bridgeCut) {
+      drawWorldAnnotations();
 
-    if (state === "playing" || state === "dead") drawHud();
+      if (state === "playing" || state === "dead") drawHud();
+    }
 
     if (screenFlash > 0) {
       octx.fillStyle =
@@ -13100,6 +13261,56 @@
     else if (state === "settings") drawSettings();
     else if (state === "dead") drawDead();
     else if (paused) drawPaused();
+
+    if (bridgeCut && state === "playing") drawBridgeCut();
+  }
+
+  // Letterbox, subtitles and the skip hint for the bridge detonation.
+  function drawBridgeCut() {
+    const t = bridgeCut.t;
+    const bar = Math.round(
+      78 * Math.min(cutEase(t / 0.55), cutEase((BRIDGE_CUT_END - t) / 0.45))
+    );
+    if (bar > 0) {
+      octx.fillStyle = "#05070b";
+      octx.fillRect(0, 0, W, bar);
+      octx.fillRect(0, H - bar, W, bar);
+      octx.fillStyle = "rgba(232,243,255,0.05)";
+      octx.fillRect(0, bar, W, 1);
+      octx.fillRect(0, H - bar - 1, W, 1);
+    }
+
+    let text = "";
+    let a = 0;
+    if (t > 0.45 && t < 2.35) {
+      text = "A GRUNT STEPS ONTO THE BRIDGE.";
+      a = Math.min(1, (t - 0.45) / 0.25, (2.35 - t) / 0.25);
+    } else if (t > 2.45 && t < BRIDGE_CUT_BLAST) {
+      text = "IT'S HOLDING A DETONATOR.";
+      a = Math.min(1, (t - 2.45) / 0.25, (BRIDGE_CUT_BLAST - t) / 0.25);
+    } else if (t > 4.55 && t < 6.5) {
+      text = "FIND ANOTHER WAY.";
+      a = Math.min(1, (t - 4.55) / 0.35, (6.5 - t) / 0.35);
+    }
+    if (text && a > 0) {
+      octx.globalAlpha = Math.max(0, a);
+      octx.textAlign = "center";
+      octx.fillStyle = C.text;
+      octx.font = "bold 21px " + FONT;
+      octx.fillText(text, W / 2, H - 30);
+      octx.globalAlpha = 1;
+      octx.textAlign = "left";
+    }
+
+    if (t < BRIDGE_CUT_BLAST) {
+      octx.globalAlpha = 0.45 + 0.35 * Math.sin(t * 4);
+      octx.textAlign = "right";
+      octx.fillStyle = C.dim;
+      octx.font = "11px " + FONT;
+      octx.fillText("ANY KEY TO SKIP", W - 18, 46);
+      octx.globalAlpha = 1;
+      octx.textAlign = "left";
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -15227,9 +15438,36 @@
   // Loop
   // ---------------------------------------------------------------------------
 
+  // TEMP-DEBUG: jump straight into the bridge cutscene for screenshots.
+  const dbgQuery = new URLSearchParams(location.search);
+  let dbgFreeze = false;
+  if (dbgQuery.get("dbg") === "bridge") {
+    runMode = "waves";
+    startGame();
+    player.x = 0;
+    player.z = 300;
+    areaIndex = 8;
+    snapCamera();
+    startBridgeTrap();
+    const ff = Math.max(0, parseFloat(dbgQuery.get("t") || "0"));
+    for (let i = 0; i < Math.round(ff * 60); i++) {
+      updateBridgeCut(1 / 60);
+      updateFx(1 / 60);
+    }
+    updateCamera(0);
+    dbgFreeze = true;
+  }
+  // /TEMP-DEBUG
+
   let last = 0;
 
   function frame(now) {
+    if (dbgFreeze) {
+      renderer.render(scene, camera);
+      drawOverlay();
+      requestAnimationFrame(frame);
+      return;
+    }
     if (!last) last = now;
     let dt = (now - last) / 1000;
     last = now;
@@ -15237,7 +15475,10 @@
     if (dt < 0) dt = 0;
 
     updateCamera(dt);
-    if (state === "playing" && !paused) update(dt);
+    if (state === "playing" && !paused) {
+      if (bridgeCut) updateBridgeCut(dt);
+      else update(dt);
+    }
     if (!paused) updateFx(dt);
     updateEnemyDrift(dt);
     updatePlaneShadow(dt);
