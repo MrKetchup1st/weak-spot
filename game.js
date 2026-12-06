@@ -9,8 +9,8 @@
 
   const W = 1000;
   const H = 600;
-  const HALF_W = 92;
-  const HALF_D = 680;
+  const HALF_W = 100;
+  const HALF_D = 760;
   const TAU = Math.PI * 2;
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r208";
+  const BUILD = "20261203r209";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -825,8 +825,12 @@
     "THE CRYPT",
     "THE SPIRE",
     "THE GATE",
+    "THE PIT",
+    "THE ALTAR",
+    "THE CRUCIBLE",
+    "THE LAST HALL",
   ];
-  const ROOM_COUNT = 11;
+  const ROOM_COUNT = 15;
   // Wave 3 is the arena-lock fight at the exit of room 3, so it is not in this
   // list: the gate event calls startWave(3) itself.
   const SPAWN_WAVES = [5, 8, 11];
@@ -834,7 +838,9 @@
   const ROOM_W = 44;
   const ROOM_D = 24;
   // Gap between one room and the next: short links and long approaches.
-  const ROOM_GAPS = [14, 30, 14, 30, 14, 30, 14, 30, 40, 30, 30];
+  const ROOM_GAPS = [
+    14, 30, 14, 30, 14, 30, 14, 30, 40, 30, 30, 30, 14, 30, 30,
+  ];
   const RIVER_CONNECTORS = [2, 6, 10];
   const FORK_CONNECTORS = [4, 8];
   const NARROW_CONNECTORS = [1, 5];
@@ -929,6 +935,16 @@
         d: 1.6,
         area: 3,
         arenaGate: true,
+      });
+    }
+    if (idx === 14 || idx === 15) {
+      LEVEL_GATES.push({
+        x: 0,
+        z: top + ROOM_D + gap / 2,
+        w: 34,
+        d: 1.6,
+        area: 0,
+        arenaSeal: true,
       });
     }
     // The approach between rooms 9 and 10 is a wide chasm with a bridge.
@@ -1138,15 +1154,15 @@
   // The five-room dungeon behind the c8 door: stones, twists and a gate.
   const DUNGEON = [
     { id: "dc8", x: 22, z: 272, w: 16, d: 6 },
-    { id: "d1", x: -75, z: 512, w: 24, d: 18, stone: true },
-    { id: "dc1", x: -54, z: 515, w: 18, d: 12, stone: true },
-    { id: "d2", x: -35, z: 515, w: 22, d: 22, stone: true },
-    { id: "dc2", x: -35, z: 532, w: 12, d: 14, stone: true },
-    { id: "d3", x: -35, z: 550, w: 24, d: 22, stone: true },
-    { id: "dc3", x: -56, z: 551, w: 20, d: 12, stone: true },
-    { id: "d4", x: -75, z: 551, w: 22, d: 20, stone: true },
-    { id: "dc4", x: -75, z: 570, w: 10, d: 20, stone: true },
-    { id: "d5", x: -75, z: 590, w: 26, d: 22, stone: true },
+    { id: "d1", x: -83, z: 512, w: 24, d: 18, stone: true },
+    { id: "dc1", x: -62, z: 515, w: 18, d: 12, stone: true },
+    { id: "d2", x: -43, z: 515, w: 22, d: 22, stone: true },
+    { id: "dc2", x: -43, z: 532, w: 12, d: 14, stone: true },
+    { id: "d3", x: -43, z: 550, w: 24, d: 22, stone: true },
+    { id: "dc3", x: -64, z: 551, w: 20, d: 12, stone: true },
+    { id: "d4", x: -83, z: 551, w: 22, d: 20, stone: true },
+    { id: "dc4", x: -83, z: 570, w: 10, d: 20, stone: true },
+    { id: "d5", x: -83, z: 590, w: 26, d: 22, stone: true },
   ];
   for (let i = 0; i < DUNGEON.length; i++) {
     const d = DUNGEON[i];
@@ -1170,11 +1186,11 @@
       door: true,
       portal: true,
       label: "ENTER",
-      tx: -75,
+      tx: -83,
       tz: 517,
     },
     {
-      x: -63,
+      x: -71,
       z: 512,
       w: 1.6,
       d: 8,
@@ -1187,7 +1203,7 @@
       tz: 272,
     },
     {
-      x: -75,
+      x: -83,
       z: 600,
       w: 8,
       d: 1.6,
@@ -1199,7 +1215,7 @@
       tx: 8,
       tz: 351,
     },
-    { x: -75, z: 592, w: 20, d: 1.6, area: 0, ambushGate: true }
+    { x: -83, z: 592, w: 20, d: 1.6, area: 0, ambushGate: true }
   );
 
   LEVEL_ROOMS.push({
@@ -2206,6 +2222,10 @@
   let bridgeGrunt = null;
   const bridgeChunks = [];
   let dungeonAmbush = 0;
+  let arenaState = 0;
+  let arenaWave = 0;
+  let arenaToSpawn = 0;
+  let arenaSpawnT = 0;
   let score = 0;
   let kills = 0;
   let intermission = 0;
@@ -4252,6 +4272,10 @@
     bridgeChunks.length = 0;
     if (CHASM_BRIDGE) CHASM_BRIDGE.visible = true;
     dungeonAmbush = 0;
+    arenaState = 0;
+    arenaWave = 0;
+    arenaToSpawn = 0;
+    arenaSpawnT = 0;
     resetLevelGates(sandboxMode);
     if (!sandboxMode) populateLevel();
     snapCamera();
@@ -9565,11 +9589,7 @@
   function beginArea(i) {
     const area = LEVEL_AREAS[i];
     wave = i;
-    if (!cardsActive && i > bestWave) {
-      bestWave = i;
-      persistBest();
-    }
-    banner = { text: area.name + "  ·  WAVE " + i, timer: 2.3, color: C.text };
+    banner = { text: area.name, timer: 2.3, color: C.text };
     if (i === LEVEL_AREAS.length - 1) {
       markers.push({
         x: BOSS_POS.x,
@@ -9785,6 +9805,88 @@
         g.opening = false;
         g.mesh.visible = false;
       }
+    }
+  }
+
+  function sealArenaGates(open) {
+    for (let i = 0; i < GATES.length; i++) {
+      const g = GATES[i];
+      if (!g.arenaSeal) continue;
+      g.open = open;
+      g.opening = false;
+      g.t = 0;
+      g.mesh.visible = !open;
+      g.mesh.position.y = 1.6;
+    }
+    buildNav();
+  }
+
+  function startArena() {
+    arenaState = 1;
+    arenaWave = 1;
+    arenaToSpawn = 10;
+    arenaSpawnT = 0;
+    sealArenaGates(false);
+    // Everything still on the map is removed without counting as kills.
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e.dead) {
+        e.dead = true;
+        scene.remove(e.mesh);
+      }
+    }
+    enemies.length = 0;
+    markers.length = 0;
+    banner = { text: "THE HALL SEALS  ·  WARDENS", timer: 2.2, color: "#ff8a8a" };
+    tone("explode");
+  }
+
+  function updateArena(dt) {
+    if (arenaState === 0) {
+      if (
+        state === "playing" &&
+        areaIndex === 15 &&
+        roomContains("r15", player.x, player.z)
+      ) {
+        startArena();
+      }
+      return;
+    }
+    if (arenaState !== 1) return;
+    if (arenaToSpawn > 0) {
+      arenaSpawnT -= dt;
+      if (arenaSpawnT <= 0) {
+        arenaSpawnT = 0.2;
+        const pt = randomRoomPoint("r15", 2.5);
+        const e = spawnEnemy("warden", pt.x, pt.z);
+        if (e) {
+          e.area = 15;
+          e.arena = true;
+          e.dormant = false;
+        }
+        arenaToSpawn--;
+      }
+      return;
+    }
+    let alive = 0;
+    for (let i = 0; i < enemies.length; i++) {
+      if (!enemies[i].dead && enemies[i].arena) alive++;
+    }
+    if (alive > 0) return;
+    if (arenaWave >= 3) {
+      arenaState = 2;
+      sealArenaGates(true);
+      banner = { text: "WARDENS FALLEN", timer: 2.6, color: C.gold };
+      tone("wave");
+    } else {
+      arenaWave++;
+      arenaToSpawn = arenaWave === 2 ? 15 : 20;
+      banner = {
+        text: "WARDEN WAVE " + arenaWave,
+        timer: 1.8,
+        color: "#ff8a8a",
+      };
+      tone("wave");
     }
   }
 
@@ -10273,6 +10375,7 @@
     updatePots(dt);
     updateBridgeEvent(dt);
     updateDungeonAmbush();
+    updateArena(dt);
     applyBossScreenFx();
 
     if (rampageTime > 0) rampageTime = Math.max(0, rampageTime - dt);
@@ -10882,7 +10985,11 @@
     } else {
       octx.fillStyle = C.text;
       octx.font = "bold 24px " + FONT;
-      octx.fillText("WAVE " + wave, 18, 36);
+      octx.fillText(
+        (LEVEL_AREAS[areaIndex] && LEVEL_AREAS[areaIndex].name) || "WEAK SPOT",
+        18,
+        36
+      );
       octx.fillStyle = C.dim;
       octx.font = "13px " + FONT;
       octx.fillText("KILLS " + score, 19, 56);
