@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r211";
+  const BUILD = "20261203r212";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -77,6 +77,7 @@
     elitelead: { r: 1.35, speed: 2, weakR: 0.46, orbit: 2.1, orbitSpd: 0.8, color: "#a7b4bf", score: 500, spin: 0.4, hp: 18, barY: 2.8, shieldHp: 20 },
     ravager: { r: 1.0, speed: 13, weakR: 0.36, orbit: 1.5, orbitSpd: 2.6, color: "#ffd23c", score: 420, spin: 0, hp: 8, barY: 2.0, shieldHp: 2 },
     healer: { r: 1.15, speed: 4, weakR: 0.4, orbit: 1.7, orbitSpd: 1.2, color: "#6ee7a0", score: 300, spin: 0, hp: 10, barY: 2.2 },
+    siren: { r: 0.95, speed: 3.4, weakR: 0.4, orbit: 1.6, orbitSpd: 1.4, color: "#e8c95e", score: 340, spin: 0.6, hp: 6, barY: 2.2 },
     bulwark: { r: 1.6, speed: 2.0, weakR: 0.5, orbit: 2.3, orbitSpd: 0.6, color: "#6f8fa8", score: 550, spin: 0.2, hp: 20, barY: 2.9, shieldHp: 40 },
     general: { r: 1.1, speed: 4, weakR: 0.38, orbit: 1.55, orbitSpd: 1.4, color: "#c95d4c", score: 600, spin: 0, hp: 5, barY: 2.4 },
     ghost: { r: 0.95, speed: 4.2, weakR: 0.38, orbit: 1.5, orbitSpd: 1.6, color: "#b8c9dd", score: 250, spin: 0, hp: 6, barY: 2.0 },
@@ -118,6 +119,11 @@
     { type: "bulwark", role: "ELITE", desc: "40 shield, 50% laser resist; regenerates if left alone." },
     { type: "necromancer", role: "SUPPORT", desc: "Channels 2s, then summons 2 minions. Max 1 per wave." },
     { type: "healer", role: "SUPPORT", desc: "Heals nearby damaged enemies. Flees from you. Max 1 per wave." },
+    {
+      type: "siren",
+      role: "SUPPORT",
+      desc: "Alerts nearby enemies to you. Sees you from twice as far.",
+    },
     { type: "elitelead", role: "ELITE", desc: "20 shield; resist scales with shield HP. Core protected until broken." },
     { type: "ravager", role: "ELITE", desc: "Elite rusher: 2 HP shield. Breaks into a stunned, slower form." },
     { type: "breaker", role: "ELITE", desc: "Elite splitter: breaks into 3 splitters. 15% bullet resist." },
@@ -1729,6 +1735,7 @@
     elitelead: eliteLeadGeo,
     ravager: ravagerGeo,
     healer: new THREE.IcosahedronGeometry(1.0, 0),
+    siren: new THREE.ConeGeometry(1.0, 1.6, 6),
     bulwark: new THREE.CylinderGeometry(1.4, 1.6, 1.8, 6),
     general: new THREE.BoxGeometry(1.3, 1.8, 1.1),
     ghost: new THREE.CylinderGeometry(0.5, 0.95, 1.9, 6),
@@ -1753,6 +1760,7 @@
     elitelead: new THREE.MeshLambertMaterial({ color: 0xa7b4bf, emissive: 0x1a232b }),
     ravager: new THREE.MeshLambertMaterial({ color: 0xffd23c, emissive: 0x3a2a00 }),
     healer: new THREE.MeshLambertMaterial({ color: 0x6ee7a0, emissive: 0x0c2a18 }),
+    siren: new THREE.MeshLambertMaterial({ color: 0xe8c95e, emissive: 0x3a2c04 }),
     bulwark: new THREE.MeshLambertMaterial({ color: 0x6f8fa8 }),
     general: new THREE.MeshLambertMaterial({ color: 0xc95d4c, emissive: 0x2a0d09 }),
     ghost: new THREE.MeshLambertMaterial({
@@ -1864,7 +1872,7 @@
   const TURRET_BARREL_GEO = new THREE.BoxGeometry(0.18, 0.18, 0.9);
   const TURRET_BARREL_MAT = new THREE.MeshLambertMaterial({ color: 0xdfefff });
 
-  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75, healer: 0.8, bulwark: 0.9, general: 0.9, ghost: 0.95, splitter: 0.9, breaker: 1.1, boss1: 2.7 };
+  const BODY_Y = { grunt: 0.75, runner: 0.65, spitter: 0.75, brute: 1.0, charger: 0.55, warden: 1.1, shield: 0.8, lead: 0.8, armored: 0.9, necromancer: 1.0, gunner: 0.7, rusher: 0.7, elitelead: 0.85, ravager: 0.75, healer: 0.8, siren: 0.8, bulwark: 0.9, general: 0.9, ghost: 0.95, splitter: 0.9, breaker: 1.1, boss1: 2.7 };
 
   const shadowGeo = new THREE.CircleGeometry(1, 14);
   const shadowMat = new THREE.MeshBasicMaterial({
@@ -4840,6 +4848,7 @@
     if (w >= 9) pool.push("gunner");
     if (w >= 5) pool.push("rusher");
     if (w >= 6) pool.push("healer");
+    if (w >= 4) pool.push("siren");
     if (w >= 4) pool.push("ghost");
     if (w >= 9) pool.push("ghost");
     if (w >= 5) pool.push("splitter");
@@ -8977,21 +8986,42 @@
     return e.type !== "ghost" || e.ghostVisible === true;
   }
 
+  function sirenAlert(e) {
+    for (let i = 0; i < enemies.length; i++) {
+      const o = enemies[i];
+      if (o === e || o.dead || !o.dormant) continue;
+      const dx = o.x - e.x;
+      const dz = o.z - e.z;
+      if (dx * dx + dz * dz <= 30 * 30) o.dormant = false;
+    }
+    burst(e.x, 1.3, e.z, "#ffe08a", 4, 10, 8);
+    tone("summon");
+  }
+
   function updateEnemy(e, dt, tx, tz, targetId) {
     if (e.dormant) {
       const ax = tx - e.x;
       const az = tz - e.z;
-      if (ax * ax + az * az > AGGRO_RANGE * AGGRO_RANGE) {
+      const range = e.type === "siren" ? AGGRO_RANGE * 2 : AGGRO_RANGE;
+      if (ax * ax + az * az > range * range) {
         wanderEnemy(e, dt);
         return;
       }
       e.dormant = false;
+      if (e.type === "siren") sirenAlert(e);
     } else if (e.type !== BOSS_TYPE) {
       const ax = tx - e.x;
       const az = tz - e.z;
       if (ax * ax + az * az > AGGRO_LEASH * AGGRO_LEASH) {
         e.dormant = true;
         return;
+      }
+    }
+    if (e.type === "siren") {
+      e.alertT = (e.alertT == null ? 2.5 : e.alertT) - dt;
+      if (e.alertT <= 0) {
+        e.alertT = 2.5;
+        sirenAlert(e);
       }
     }
     updateGhostState(e, dt);
@@ -10103,8 +10133,8 @@
   const BRIDGE_CUT_BLAST = 3.55;
   const BRIDGE_CUT_RETURN = 5.75;
   const BRIDGE_CUT_END = 7.2;
-  const BRIDGE_CUT_ZOOM = 1.2;
-  const BRIDGE_CUT_FOCUS_Z = 318;
+  const BRIDGE_CUT_ZOOM = 1.9;
+  const BRIDGE_CUT_FOCUS_Z = 312;
 
   function cutEase(t) {
     t = clamp(t, 0, 1);
@@ -15455,6 +15485,27 @@
       updateFx(1 / 60);
     }
     updateCamera(0);
+    if (dbgQuery.get("dump")) {
+      const rows = [];
+      scene.traverse((o) => {
+        if (!o.isMesh && !o.isSprite) return;
+        const p = new THREE.Vector3();
+        o.getWorldPosition(p);
+        if (Math.abs(p.x) < 8 && p.z > 305 && p.z < 334) {
+          rows.push({
+            t: o.type,
+            g: o.geometry ? o.geometry.type : "",
+            x: +p.x.toFixed(2),
+            y: +p.y.toFixed(2),
+            z: +p.z.toFixed(2),
+            sx: +o.scale.x.toFixed(2),
+            sy: +o.scale.y.toFixed(2),
+            sz: +o.scale.z.toFixed(2),
+          });
+        }
+      });
+      document.body.textContent = "DUMP:" + JSON.stringify(rows);
+    }
     dbgFreeze = true;
   }
   // /TEMP-DEBUG
