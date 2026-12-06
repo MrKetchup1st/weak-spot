@@ -9,8 +9,8 @@
 
   const W = 1000;
   const H = 600;
-  const HALF_W = 66;
-  const HALF_D = 470;
+  const HALF_W = 92;
+  const HALF_D = 560;
   const TAU = Math.PI * 2;
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r205";
+  const BUILD = "20261203r206";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -836,6 +836,7 @@
   // Gap between one room and the next: short links and long approaches.
   const ROOM_GAPS = [14, 30, 14, 30, 14, 30, 14, 30, 14, 30, 30];
   const RIVER_CONNECTORS = [2, 6, 10];
+  const FORK_CONNECTORS = [4, 8];
   const RIVERS = [];
   const ROOM_TOPS = [];
   const BOSS_POS = { x: 0, z: 0 };
@@ -870,13 +871,46 @@
     const nextX = i + 1 < ROOM_COUNT ? ((i + 1) % 2 === 0 ? -8 : 8) : 0;
     const lo = Math.min(cx, nextX) - 6;
     const hi = Math.max(cx, nextX) + 6;
-    LEVEL_ROOMS.push({
-      id: "c" + idx,
-      x: (lo + hi) / 2,
-      z: top + ROOM_D + gap / 2,
-      w: hi - lo,
-      d: gap,
-    });
+    if (FORK_CONNECTORS.indexOf(idx) !== -1) {
+      // A split road: two passages with a solid block between them.
+      const z0 = top + ROOM_D;
+      LEVEL_ROOMS.push({
+        id: "c" + idx,
+        x: (lo + hi) / 2,
+        z: z0 + 3,
+        w: hi - lo,
+        d: 6,
+      });
+      LEVEL_ROOMS.push({
+        id: "c" + idx + "l",
+        x: lo + 5,
+        z: z0 + 15,
+        w: 10,
+        d: 18,
+      });
+      LEVEL_ROOMS.push({
+        id: "c" + idx + "r",
+        x: hi - 5,
+        z: z0 + 15,
+        w: 10,
+        d: 18,
+      });
+      LEVEL_ROOMS.push({
+        id: "c" + idx + "m",
+        x: (lo + hi) / 2,
+        z: z0 + 27,
+        w: hi - lo,
+        d: 6,
+      });
+    } else {
+      LEVEL_ROOMS.push({
+        id: "c" + idx,
+        x: (lo + hi) / 2,
+        z: top + ROOM_D + gap / 2,
+        w: hi - lo,
+        d: gap,
+      });
+    }
     // Gates are gone except for the wave-3 arena lock at this room's exit.
     if (idx === 3) {
       LEVEL_GATES.push({
@@ -914,36 +948,79 @@
     const side = i % 2 === 0 ? 1 : -1;
     const edge = cx + side * (ROOM_W / 2);
     const cz = top + ROOM_D / 2;
-    // The detour steps out of the room, turns north into the free band beside
-    // the route, and runs ~64 units up to its doorway.
-    const pathX = side * 44;
-    const outX = edge + side * 9;
-    const throatZ = cz - 61;
-    const doorZ = cz - 66;
-    const subX = side * 52;
-    const subZ = cz + 26;
+    // Detours run sideways out of the room; half of them open into a loop
+    // around a central block before the door.
+    const isLoop = b % 2 === 1;
+    const outLen = isLoop ? 20 : 40;
+    const outX = edge + side * (outLen / 2);
+    const subX = side * 74;
+    const subZ = cz + 60;
 
     LEVEL_ROOMS.push({
       id: "b" + idx + "a",
       x: outX,
       z: cz,
-      w: 18,
+      w: outLen,
       d: 24,
     });
-    LEVEL_ROOMS.push({
-      id: "b" + idx + "n",
-      x: pathX,
-      z: cz - 24,
-      w: 24,
-      d: 64,
-    });
-    LEVEL_ROOMS.push({
-      id: "b" + idx + "t",
-      x: pathX,
-      z: throatZ,
-      w: 10,
-      d: 10,
-    });
+
+    let doorX;
+    let doorZ;
+    let doorW;
+    let doorD;
+    let backX;
+
+    if (isLoop) {
+      const near = edge + side * outLen;
+      const far = near + side * 36;
+      const mid = near + side * 18;
+      LEVEL_ROOMS.push({
+        id: "b" + idx + "u",
+        x: mid,
+        z: cz - 11,
+        w: 36,
+        d: 10,
+      });
+      LEVEL_ROOMS.push({
+        id: "b" + idx + "s",
+        x: mid,
+        z: cz + 11,
+        w: 36,
+        d: 10,
+      });
+      LEVEL_ROOMS.push({
+        id: "b" + idx + "n",
+        x: near + side * 6,
+        z: cz,
+        w: 12,
+        d: 12,
+      });
+      LEVEL_ROOMS.push({
+        id: "b" + idx + "f",
+        x: far - side * 6,
+        z: cz,
+        w: 12,
+        d: 12,
+      });
+      doorX = far;
+      doorZ = cz;
+      doorW = 1.6;
+      doorD = 12;
+      backX = far - side * 3;
+    } else {
+      LEVEL_ROOMS.push({
+        id: "b" + idx + "t",
+        x: edge + side * 45,
+        z: cz,
+        w: 10,
+        d: 10,
+      });
+      doorX = edge + side * 50;
+      doorZ = cz;
+      doorW = 10;
+      doorD = 1.6;
+      backX = edge + side * 47;
+    }
     LEVEL_ROOMS.push({
       id: "b" + idx + "b",
       name: "SUB-DUNGEON",
@@ -972,10 +1049,10 @@
     });
 
     const door = {
-      x: pathX,
+      x: doorX,
       z: doorZ,
-      w: 10,
-      d: 1.6,
+      w: doorW,
+      d: doorD,
       area: 0,
       door: true,
       portal: true,
@@ -993,8 +1070,8 @@
       portal: true,
       alwaysPresent: true,
       label: "LEAVE",
-      tx: pathX,
-      tz: throatZ,
+      tx: backX,
+      tz: cz,
     };
     LEVEL_GATES.push(door, exitDoor);
     LEVEL_BRANCHES.push({
@@ -9447,6 +9524,7 @@
       const r = LEVEL_ROOMS[i];
       if (r.id.charAt(0) !== "c") continue;
       const idx = parseInt(r.id.slice(1), 10);
+      if (!isFinite(idx)) continue;
       if (!(r.d >= 24)) continue;
       for (let k = 0; k < 2; k++) {
         const pt = randomRoomPoint(r.id, 3);
@@ -9455,6 +9533,22 @@
           e.dormant = true;
           e.area = -1;
           e.homeRoom = r.id;
+        }
+      }
+    }
+    // Both fork passages hold the same two guards.
+    for (let f = 0; f < FORK_CONNECTORS.length; f++) {
+      const cid = "c" + FORK_CONNECTORS[f];
+      for (let side = 0; side < 2; side++) {
+        const rid = cid + (side ? "r" : "l");
+        for (let k = 0; k < 2; k++) {
+          const pt = randomRoomPoint(rid, 2.5);
+          const e = spawnEnemy(pickType(FORK_CONNECTORS[f]), pt.x, pt.z);
+          if (e) {
+            e.dormant = true;
+            e.area = -1;
+            e.homeRoom = rid;
+          }
         }
       }
     }
