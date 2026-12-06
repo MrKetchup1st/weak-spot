@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r220";
+  const BUILD = "20261203r221";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -966,14 +966,6 @@
         bridgeX: 0,
         bridgeW: 12,
         chasm: true,
-      });
-      LEVEL_GATES.push({
-        x: 0,
-        z: (cz0 + cz1) / 2,
-        w: hi - lo,
-        d: cz1 - cz0,
-        area: 0,
-        bridgeGate: true,
       });
     }
     // Some of the long approaches are crossed by a wide river and a bridge.
