@@ -10,7 +10,7 @@
   const W = 1000;
   const H = 600;
   const HALF_W = 92;
-  const HALF_D = 560;
+  const HALF_D = 680;
   const TAU = Math.PI * 2;
   const BULLET_Y = 0.9;
   const WEAK_Y = 0.95;
@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r207";
+  const BUILD = "20261203r208";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -834,10 +834,10 @@
   const ROOM_W = 44;
   const ROOM_D = 24;
   // Gap between one room and the next: short links and long approaches.
-  const ROOM_GAPS = [14, 30, 14, 30, 14, 30, 14, 30, 14, 30, 30];
+  const ROOM_GAPS = [14, 30, 14, 30, 14, 30, 14, 30, 40, 30, 30];
   const RIVER_CONNECTORS = [2, 6, 10];
   const FORK_CONNECTORS = [4, 8];
-  const NARROW_CONNECTORS = [1, 5, 9];
+  const NARROW_CONNECTORS = [1, 5];
   const RIVERS = [];
   const ROOM_TOPS = [];
   const BOSS_POS = { x: 0, z: 0 };
@@ -929,6 +929,29 @@
         d: 1.6,
         area: 3,
         arenaGate: true,
+      });
+    }
+    // The approach between rooms 9 and 10 is a wide chasm with a bridge.
+    if (idx === 9) {
+      const cz0 = top + ROOM_D + 8;
+      const cz1 = top + ROOM_D + 32;
+      RIVERS.push({
+        connector: 9,
+        x: (lo + hi) / 2,
+        w: hi - lo,
+        z0: cz0,
+        z1: cz1,
+        bridgeX: 0,
+        bridgeW: 12,
+        chasm: true,
+      });
+      LEVEL_GATES.push({
+        x: 0,
+        z: (cz0 + cz1) / 2,
+        w: hi - lo,
+        d: cz1 - cz0,
+        area: 0,
+        bridgeGate: true,
       });
     }
     // Some of the long approaches are crossed by a wide river and a bridge.
@@ -1111,6 +1134,73 @@
       door: door,
     });
   }
+
+  // The five-room dungeon behind the c8 door: stones, twists and a gate.
+  const DUNGEON = [
+    { id: "dc8", x: 22, z: 272, w: 16, d: 6 },
+    { id: "d1", x: -75, z: 512, w: 24, d: 18, stone: true },
+    { id: "dc1", x: -54, z: 515, w: 18, d: 12, stone: true },
+    { id: "d2", x: -35, z: 515, w: 22, d: 22, stone: true },
+    { id: "dc2", x: -35, z: 532, w: 12, d: 14, stone: true },
+    { id: "d3", x: -35, z: 550, w: 24, d: 22, stone: true },
+    { id: "dc3", x: -56, z: 551, w: 20, d: 12, stone: true },
+    { id: "d4", x: -75, z: 551, w: 22, d: 20, stone: true },
+    { id: "dc4", x: -75, z: 570, w: 10, d: 20, stone: true },
+    { id: "d5", x: -75, z: 590, w: 26, d: 22, stone: true },
+  ];
+  for (let i = 0; i < DUNGEON.length; i++) {
+    const d = DUNGEON[i];
+    LEVEL_ROOMS.push({
+      id: d.id,
+      name: "DUNGEON",
+      x: d.x,
+      z: d.z,
+      w: d.w,
+      d: d.d,
+      stone: true,
+    });
+  }
+  LEVEL_GATES.push(
+    {
+      x: 30,
+      z: 272,
+      w: 1.6,
+      d: 6,
+      area: 0,
+      door: true,
+      portal: true,
+      label: "ENTER",
+      tx: -75,
+      tz: 517,
+    },
+    {
+      x: -63,
+      z: 512,
+      w: 1.6,
+      d: 8,
+      area: 0,
+      door: true,
+      portal: true,
+      alwaysPresent: true,
+      label: "LEAVE",
+      tx: 22,
+      tz: 272,
+    },
+    {
+      x: -75,
+      z: 600,
+      w: 8,
+      d: 1.6,
+      area: 0,
+      door: true,
+      portal: true,
+      alwaysPresent: true,
+      label: "ENTER",
+      tx: 8,
+      tz: 351,
+    },
+    { x: -75, z: 592, w: 20, d: 1.6, area: 0, ambushGate: true }
+  );
 
   LEVEL_ROOMS.push({
     id: "boss",
@@ -1338,6 +1428,7 @@
   }
 
   // Water and bridges.
+  let CHASM_BRIDGE = null;
   const waterMat = new THREE.MeshLambertMaterial({
     color: 0x1c4d78,
     emissive: 0x071a2b,
@@ -1361,6 +1452,7 @@
     );
     bm.position.set(rv.bridgeX, 0.08, (rv.z0 + rv.z1) / 2);
     scene.add(bm);
+    if (rv.chasm) CHASM_BRIDGE = bm;
   }
 
   // Scattered grass tufts, part of the same map theme. One instanced draw.
@@ -1403,6 +1495,10 @@
     color: 0x3a465c,
     emissive: 0x101a2a,
   });
+  const rubbleMat = new THREE.MeshLambertMaterial({
+    color: 0x4a4038,
+    emissive: 0x140f0a,
+  });
   const GATES = LEVEL_GATES;
   for (let i = 0; i < GATES.length; i++) {
     const g = GATES[i];
@@ -1415,7 +1511,7 @@
     g.t = 0;
     const m = new THREE.Mesh(
       new THREE.BoxGeometry(g.w, 3.2, g.d),
-      g.arenaGate ? arenaGateMat : gateMat
+      g.bridgeGate ? rubbleMat : g.arenaGate ? arenaGateMat : gateMat
     );
     m.position.set(g.x, 1.6, g.z);
     g.mesh = m;
@@ -2104,6 +2200,12 @@
   let areaWaveEnd = 0;
   let arenaGateSummoned = false;
   let portalCd = 0;
+  let bridgeState = 0;
+  let bridgeT = 0;
+  let bridgeLever = null;
+  let bridgeGrunt = null;
+  const bridgeChunks = [];
+  let dungeonAmbush = 0;
   let score = 0;
   let kills = 0;
   let intermission = 0;
@@ -4140,6 +4242,16 @@
       LEVEL_BRANCHES[i].onExit = Math.random() < 0.5;
     }
     arenaGateSummoned = false;
+    bridgeState = 0;
+    bridgeT = 0;
+    if (bridgeLever) {
+      scene.remove(bridgeLever);
+      bridgeLever = null;
+    }
+    for (let i = 0; i < bridgeChunks.length; i++) scene.remove(bridgeChunks[i].mesh);
+    bridgeChunks.length = 0;
+    if (CHASM_BRIDGE) CHASM_BRIDGE.visible = true;
+    dungeonAmbush = 0;
     resetLevelGates(sandboxMode);
     if (!sandboxMode) populateLevel();
     snapCamera();
@@ -9562,6 +9674,19 @@
         }
       }
     }
+    // The big dungeon: two guards per room, none of them count for waves.
+    const DUNGEON_IDS = ["d1", "d2", "d3", "d4", "d5"];
+    for (let i = 0; i < DUNGEON_IDS.length; i++) {
+      for (let k = 0; k < 2; k++) {
+        const pt = randomRoomPoint(DUNGEON_IDS[i], 3);
+        const e = spawnEnemy(pickType(8), pt.x, pt.z);
+        if (e) {
+          e.dormant = true;
+          e.area = -1;
+          e.homeRoom = DUNGEON_IDS[i];
+        }
+      }
+    }
     // Both fork passages hold the same two guards.
     for (let f = 0; f < FORK_CONNECTORS.length; f++) {
       const cid = "c" + FORK_CONNECTORS[f];
@@ -9659,6 +9784,173 @@
       if (k >= 1) {
         g.opening = false;
         g.mesh.visible = false;
+      }
+    }
+  }
+
+  function bridgeRubble() {
+    for (let i = 0; i < GATES.length; i++) {
+      if (GATES[i].bridgeGate) return GATES[i];
+    }
+    return null;
+  }
+
+  function startBridgeTrap() {
+    bridgeState = 1;
+    bridgeT = 1.15;
+    const lever = new THREE.Group();
+    const post = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 1.1, 0.18),
+      new THREE.MeshLambertMaterial({ color: 0x6b6f78 })
+    );
+    post.position.y = 0.55;
+    lever.add(post);
+    const handle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.14, 0.9),
+      new THREE.MeshLambertMaterial({ color: 0xc9a24a })
+    );
+    handle.position.set(0, 1.05, 0.3);
+    lever.add(handle);
+    lever.position.set(10, 0, 336);
+    scene.add(lever);
+    bridgeLever = lever;
+    const e = spawnEnemy("grunt", 8, 334);
+    if (e) {
+      e.dormant = true;
+      e.noWander = true;
+      e.area = -1;
+      e.homeRoom = "c9";
+    }
+    bridgeGrunt = e;
+    banner = { text: "SOMETHING IS WRONG", timer: 1.4, color: "#ffb36b" };
+    tone("cool");
+  }
+
+  function explodeBridge() {
+    bridgeState = 2;
+    const g = bridgeRubble();
+    if (CHASM_BRIDGE) CHASM_BRIDGE.visible = false;
+    const zc = 319;
+    for (let i = 0; i < 6; i++) {
+      burst(((i - 2.5) * 4) | 0, 0.8, zc - 8 + i * 3.2, "#c98a5a", 4, 9, 10);
+      burst(((i - 2.5) * 4) | 0, 1.4, zc - 8 + i * 3.2, "#8a6a44", 3, 7, 8);
+    }
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 0.3, 0.9),
+        new THREE.MeshLambertMaterial({ color: 0x6b4a2a })
+      );
+      m.position.set(rand(-6, 6), 0.2, rand(308, 330));
+      scene.add(m);
+      bridgeChunks.push({
+        mesh: m,
+        vy: rand(2, 5),
+        vx: rand(-2, 2),
+        vz: rand(-1, 1),
+        life: 1.6,
+      });
+    }
+    if (g) {
+      g.open = false;
+      g.opening = false;
+      g.t = 0;
+      g.mesh.visible = true;
+      g.mesh.position.y = 1.6;
+      buildNav();
+    }
+    screenFlash = Math.max(screenFlash, 0.8);
+    tone("explode");
+    banner = { text: "THE BRIDGE IS GONE", timer: 2.2, color: "#ff8a8a" };
+  }
+
+  function updateBridgeEvent(dt) {
+    if (bridgeState === 0) {
+      if (
+        areaIndex >= 8 &&
+        Math.abs(player.x) < 20 &&
+        player.z > 300 &&
+        player.z < 324
+      ) {
+        startBridgeTrap();
+      }
+      return;
+    }
+    if (bridgeState === 1) {
+      bridgeT -= dt;
+      if (bridgeLever) {
+        const k = clamp(1 - bridgeT / 1.15, 0, 1);
+        bridgeLever.children[1].rotation.x = -k * 1.1;
+      }
+      if (bridgeT <= 0) explodeBridge();
+    }
+    for (let i = bridgeChunks.length - 1; i >= 0; i--) {
+      const c = bridgeChunks[i];
+      c.life -= dt;
+      if (c.life <= 0) {
+        scene.remove(c.mesh);
+        bridgeChunks.splice(i, 1);
+        continue;
+      }
+      c.vy -= 9 * dt;
+      c.mesh.position.x += c.vx * dt;
+      c.mesh.position.y = Math.max(0.1, c.mesh.position.y + c.vy * dt);
+      c.mesh.position.z += c.vz * dt;
+      c.mesh.rotation.x += dt * 3;
+      c.mesh.rotation.z += dt * 2;
+    }
+  }
+
+  function ambushGate() {
+    for (let i = 0; i < GATES.length; i++) {
+      if (GATES[i].ambushGate) return GATES[i];
+    }
+    return null;
+  }
+
+  function updateDungeonAmbush() {
+    const g = ambushGate();
+    if (dungeonAmbush === 0) {
+      if (!roomContains("d5", player.x, player.z)) return;
+      dungeonAmbush = 1;
+      if (g) {
+        g.open = false;
+        g.opening = false;
+        g.t = 0;
+        g.mesh.visible = true;
+        g.mesh.position.y = 1.6;
+        buildNav();
+      }
+      for (let k = 0; k < 5; k++) {
+        const pt = randomRoomPoint("d5", 3);
+        markers.push({
+          x: pt.x,
+          z: pt.z,
+          type: pickType(9),
+          timer: 0.4 + k * 0.18,
+          area: -1,
+          ambush: true,
+        });
+      }
+      banner = { text: "THE WAY SEALS", timer: 1.8, color: "#ff8a8a" };
+      tone("explode");
+    } else if (dungeonAmbush === 1) {
+      let alive = 0;
+      for (let i = 0; i < enemies.length; i++) {
+        if (!enemies[i].dead && enemies[i].ambush) alive++;
+      }
+      for (let i = 0; i < markers.length; i++) {
+        if (markers[i].ambush) alive++;
+      }
+      if (alive === 0) {
+        dungeonAmbush = 2;
+        if (g) {
+          g.open = true;
+          g.opening = true;
+          g.t = 0;
+          buildNav();
+        }
+        banner = { text: "THE DOOR OPENS", timer: 1.8, color: C.gold };
+        tone("cool");
       }
     }
   }
@@ -9979,6 +10271,8 @@
     updateBossLaser(dt);
     updateGates(dt);
     updatePots(dt);
+    updateBridgeEvent(dt);
+    updateDungeonAmbush();
     applyBossScreenFx();
 
     if (rampageTime > 0) rampageTime = Math.max(0, rampageTime - dt);
@@ -10059,6 +10353,7 @@
         if (e) {
           e.area = m.area != null ? m.area : areaIndex;
           e.dormant = m.dormant === true;
+          if (m.ambush) e.ambush = true;
         }
         markers.splice(i, 1);
       }
@@ -13993,6 +14288,7 @@
         if (e) {
           e.area = m.area != null ? m.area : areaIndex;
           e.dormant = m.dormant === true;
+          if (m.ambush) e.ambush = true;
         }
         markers.splice(i, 1);
       }
