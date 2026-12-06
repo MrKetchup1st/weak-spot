@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r219";
+  const BUILD = "20261203r220";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -202,7 +202,7 @@
     shotgun: {
       name: "SHOTGUN",
       blurb: "Bullet · full-hit one-shot",
-      stats: ["BULLET · DMG 0.6 x7", "SEMI-AUTO", "FULL-HIT KILL"],
+      stats: ["BULLET · DMG 1 x7", "SEMI-AUTO", "FULL-HIT KILL"],
       semi: true,
       sfx: "shotgun",
       fireRate: 0.75,
@@ -210,7 +210,7 @@
       pellets: 7,
       spread: 0.62,
       speed: 36,
-      damage: 0.6,
+      damage: 1,
       bulletR: 0.14,
       life: 0.45,
     },
