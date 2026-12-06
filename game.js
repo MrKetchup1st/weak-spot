@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r217";
+  const BUILD = "20261203r218";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1191,6 +1191,7 @@
       area: 0,
       door: true,
       portal: true,
+      alwaysPresent: true,
       label: "ENTER",
       tx: -83,
       tz: 517,
@@ -2831,8 +2832,9 @@
       return;
     }
     if (bridgeCut) {
+      // Keys do nothing mid-scene (not even skip): the only way out early is
+      // the SKIP button drawn on the letterbox.
       e.preventDefault();
-      skipBridgeCut();
       return;
     }
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
@@ -3047,10 +3049,19 @@
     keys.delete(e.code);
   });
 
+  function bridgeSkipRect() {
+    return { x: W - 18 - 96, y: 22, w: 96, h: 28 };
+  }
+
   function handlePointerDown(e) {
     unlockAudio();
     if (bridgeCut) {
-      skipBridgeCut();
+      toMouse(e);
+      refreshRect();
+      const p = mouseScreen();
+      if (bridgeCut.t > 0.35 && pointInRect(p.x, p.y, bridgeSkipRect())) {
+        skipBridgeCut();
+      }
       return;
     }
     if (e.button === 2) {
@@ -10011,6 +10022,8 @@
     bridgeCut = { t: 0, blown: false };
     bridgeShake = 0;
     bridgeBeep = -1;
+    keys.clear();
+    mouseDown = false;
     // He comes over the far bank and walks to the middle of the span.
     const e = spawnEnemy("grunt", 0, 326.5);
     if (e) {
@@ -13465,12 +13478,24 @@
       octx.textAlign = "left";
     }
 
-    if (t < BRIDGE_CUT_BLAST) {
-      octx.globalAlpha = 0.45 + 0.35 * Math.sin(t * 4);
-      octx.textAlign = "right";
-      octx.fillStyle = C.dim;
-      octx.font = "11px " + FONT;
-      octx.fillText("ANY KEY TO SKIP", W - 18, 46);
+    if (t < BRIDGE_CUT_BLAST && bar > 60) {
+      const r = bridgeSkipRect();
+      const mp = mouseScreen();
+      const hot = pointInRect(mp.x, mp.y, r);
+      octx.globalAlpha = Math.min(1, (bar - 60) / 18);
+      octx.fillStyle = hot
+        ? "rgba(232,243,255,0.22)"
+        : "rgba(232,243,255,0.08)";
+      octx.fillRect(r.x, r.y, r.w, r.h);
+      octx.strokeStyle = hot
+        ? "rgba(232,243,255,0.9)"
+        : "rgba(232,243,255,0.4)";
+      octx.lineWidth = 1;
+      octx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+      octx.fillStyle = C.text;
+      octx.font = "bold 12px " + FONT;
+      octx.textAlign = "center";
+      octx.fillText("SKIP", r.x + r.w / 2, r.y + 18);
       octx.globalAlpha = 1;
       octx.textAlign = "left";
     }
@@ -15604,60 +15629,11 @@
 
 
 
-  // TEMP-DEBUG
-  const _q = new URLSearchParams(location.search);
-  let _freeze = false;
-  if (_q.get("dbg") === "shake" || _q.get("dbg") === "rubble") {
-    runMode = "waves";
-    startGame();
-    player.x = 0;
-    player.z = 302;
-    areaIndex = 8;
-    snapCamera();
-    startBridgeTrap();
-    const run = (n) => {
-      for (let i = 0; i < n; i++) {
-        if (bridgeCut) updateBridgeCut(1 / 60);
-        else updateBridgeEvent(1 / 60);
-        updateFx(1 / 60);
-      }
-    };
-    if (_q.get("dbg") === "shake") {
-      run(Math.round(3.62 * 60));
-      let mn = 1e9;
-      let mx = -1e9;
-      for (let i = 0; i < 12; i++) {
-        updateBridgeCut(1 / 60);
-        updateCamera(1 / 60);
-        if (camera.position.x < mn) mn = camera.position.x;
-        if (camera.position.x > mx) mx = camera.position.x;
-      }
-      document.body.textContent =
-        "SHAKE:" + (mx - mn).toFixed(2) + "|t=" + bridgeCut.t.toFixed(2);
-      _freeze = true;
-    } else {
-      run(Math.round(7.6 * 60));
-      camX = 0;
-      camZ = 321;
-      camera.zoom = 1.6;
-      camera.updateProjectionMatrix();
-      camera.position.set(0, 64, camZ + 30);
-      camera.lookAt(0, 0.5, camZ);
-      camera.updateMatrixWorld(true);
-      _freeze = true;
-    }
-  }
-  // /TEMP-DEBUG
+
 
   let last = 0;
 
   function frame(now) {
-    if (_freeze) {
-      renderer.render(scene, camera);
-      drawOverlay();
-      requestAnimationFrame(frame);
-      return;
-    }
     if (!last) last = now;
     let dt = (now - last) / 1000;
     last = now;
