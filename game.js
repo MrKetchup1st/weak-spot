@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r221";
+  const BUILD = "20261203r222";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1214,7 +1214,8 @@
       tx: 8,
       tz: 351,
     },
-    { x: -83, z: 592, w: 20, d: 1.6, area: 0, ambushGate: true }
+    { x: -83, z: 592, w: 30, d: 1.6, area: 0, ambushGate: true },
+    { x: -83, z: 580, w: 14, d: 1.6, area: 0, ambushGate: true }
   );
 
   LEVEL_ROOMS.push({
@@ -1290,7 +1291,7 @@
     const i1 = Math.min(GRID_COLS - 1, gridI(rv.x + rv.w / 2 - 1e-4));
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
-        if (Math.abs(cellX(i) - rv.bridgeX) > rv.bridgeW / 2) {
+        if (rv.chasm || Math.abs(cellX(i) - rv.bridgeX) > rv.bridgeW / 2) {
           WALK[cellIndex(i, j)] = 0;
         }
       }
@@ -10008,6 +10009,7 @@
     } else {
       arenaWave++;
       arenaToSpawn = arenaWave === 2 ? 15 : 20;
+      sealArenaGates(false);
       banner = {
         text: "WARDEN WAVE " + arenaWave,
         timer: 1.8,
@@ -10373,26 +10375,24 @@
     }
   }
 
-  function ambushGate() {
+  function sealAmbushGates(open) {
     for (let i = 0; i < GATES.length; i++) {
-      if (GATES[i].ambushGate) return GATES[i];
+      const g = GATES[i];
+      if (!g.ambushGate) continue;
+      g.open = open;
+      g.opening = false;
+      g.t = 0;
+      g.mesh.visible = !open;
+      g.mesh.position.y = 1.6;
     }
-    return null;
+    buildNav();
   }
 
   function updateDungeonAmbush() {
-    const g = ambushGate();
     if (dungeonAmbush === 0) {
       if (!roomContains("d5", player.x, player.z)) return;
       dungeonAmbush = 1;
-      if (g) {
-        g.open = false;
-        g.opening = false;
-        g.t = 0;
-        g.mesh.visible = true;
-        g.mesh.position.y = 1.6;
-        buildNav();
-      }
+      sealAmbushGates(false);
       for (let k = 0; k < 5; k++) {
         const pt = randomRoomPoint("d5", 3);
         markers.push({
@@ -10416,12 +10416,7 @@
       }
       if (alive === 0) {
         dungeonAmbush = 2;
-        if (g) {
-          g.open = true;
-          g.opening = true;
-          g.t = 0;
-          buildNav();
-        }
+        sealAmbushGates(true);
         banner = { text: "THE DOOR OPENS", timer: 1.8, color: C.gold };
         tone("cool");
       }
