@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r209";
+  const BUILD = "20261203r210";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2221,6 +2221,7 @@
   let bridgeLever = null;
   let bridgeGrunt = null;
   const bridgeChunks = [];
+  const bridgeBlasts = [];
   let dungeonAmbush = 0;
   let arenaState = 0;
   let arenaWave = 0;
@@ -4270,6 +4271,7 @@
     }
     for (let i = 0; i < bridgeChunks.length; i++) scene.remove(bridgeChunks[i].mesh);
     bridgeChunks.length = 0;
+    bridgeBlasts.length = 0;
     if (CHASM_BRIDGE) CHASM_BRIDGE.visible = true;
     dungeonAmbush = 0;
     arenaState = 0;
@@ -9899,59 +9901,42 @@
 
   function startBridgeTrap() {
     bridgeState = 1;
-    bridgeT = 1.15;
-    const lever = new THREE.Group();
-    const post = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 1.1, 0.18),
-      new THREE.MeshLambertMaterial({ color: 0x6b6f78 })
-    );
-    post.position.y = 0.55;
-    lever.add(post);
-    const handle = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.14, 0.9),
-      new THREE.MeshLambertMaterial({ color: 0xc9a24a })
-    );
-    handle.position.set(0, 1.05, 0.3);
-    lever.add(handle);
-    lever.position.set(10, 0, 336);
-    scene.add(lever);
-    bridgeLever = lever;
-    const e = spawnEnemy("grunt", 8, 334);
+    bridgeT = 0.9;
+    const e = spawnEnemy("grunt", 0, 319);
     if (e) {
       e.dormant = true;
       e.noWander = true;
       e.area = -1;
       e.homeRoom = "c9";
+      const remote = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 0.14, 0.2),
+        new THREE.MeshLambertMaterial({ color: 0x2a2f36, emissive: 0x0a0d10 })
+      );
+      remote.position.set(0.55, 0.95, 0.35);
+      e.mesh.add(remote);
+      const button = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.06, 0.12),
+        new THREE.MeshLambertMaterial({ color: 0xd94f4f, emissive: 0x5a0c0c })
+      );
+      button.position.set(0, 0.1, 0);
+      remote.add(button);
+      const antenna = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.34, 4),
+        new THREE.MeshLambertMaterial({ color: 0x11151a })
+      );
+      antenna.position.set(0.1, 0.22, 0);
+      remote.add(antenna);
+      bridgeGrunt = e;
     }
-    bridgeGrunt = e;
-    banner = { text: "SOMETHING IS WRONG", timer: 1.4, color: "#ffb36b" };
+    banner = { text: "HE HAS A DETONATOR", timer: 1.6, color: "#ffb36b" };
     tone("cool");
   }
 
   function explodeBridge() {
     bridgeState = 2;
+    bridgeT = 0;
     const g = bridgeRubble();
     if (CHASM_BRIDGE) CHASM_BRIDGE.visible = false;
-    const zc = 319;
-    for (let i = 0; i < 6; i++) {
-      burst(((i - 2.5) * 4) | 0, 0.8, zc - 8 + i * 3.2, "#c98a5a", 4, 9, 10);
-      burst(((i - 2.5) * 4) | 0, 1.4, zc - 8 + i * 3.2, "#8a6a44", 3, 7, 8);
-    }
-    for (let i = 0; i < 10; i++) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(1.4, 0.3, 0.9),
-        new THREE.MeshLambertMaterial({ color: 0x6b4a2a })
-      );
-      m.position.set(rand(-6, 6), 0.2, rand(308, 330));
-      scene.add(m);
-      bridgeChunks.push({
-        mesh: m,
-        vy: rand(2, 5),
-        vx: rand(-2, 2),
-        vz: rand(-1, 1),
-        life: 1.6,
-      });
-    }
     if (g) {
       g.open = false;
       g.opening = false;
@@ -9960,9 +9945,43 @@
       g.mesh.position.y = 1.6;
       buildNav();
     }
-    screenFlash = Math.max(screenFlash, 0.8);
+    // A chain of big blasts walks the length of the bridge.
+    for (let i = 0; i < 9; i++) {
+      bridgeBlasts.push({ x: rand(-5, 5), z: 309 + i * 2.4, delay: i * 0.1 });
+    }
+    // The detonator grunt goes up with the bridge.
+    if (bridgeGrunt && !bridgeGrunt.dead) {
+      const gx = bridgeGrunt.x;
+      const gz = bridgeGrunt.z;
+      bridgeGrunt.dead = true;
+      scene.remove(bridgeGrunt.mesh);
+      burst(gx, 1.1, gz, "#ffd95e", 6, 14, 16);
+      burst(gx, 1.1, gz, "#ff8a3a", 5, 12, 12);
+      bridgeGrunt = null;
+    }
+    screenFlash = Math.max(screenFlash, 0.9);
     tone("explode");
     banner = { text: "THE BRIDGE IS GONE", timer: 2.2, color: "#ff8a8a" };
+  }
+
+  function spawnBridgeDebris() {
+    for (let i = 0; i < 18; i++) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(rand(0.3, 0.7), rand(0.12, 0.24), rand(0.3, 0.6)),
+        new THREE.MeshLambertMaterial({ color: i % 3 ? 0x6b4a2a : 0x8a6a44 })
+      );
+      m.position.set(rand(-8, 8), rand(0.3, 1.2), rand(308, 330));
+      m.rotation.set(rand(-0.4, 0.4), Math.random() * TAU, rand(-0.4, 0.4));
+      scene.add(m);
+      bridgeChunks.push({
+        mesh: m,
+        vx: rand(-1.6, 1.6),
+        vy: rand(0.5, 3.5),
+        vz: rand(-1.2, 1.2),
+        settled: false,
+        phase: Math.random() * TAU,
+      });
+    }
   }
 
   function updateBridgeEvent(dt) {
@@ -9979,26 +9998,40 @@
     }
     if (bridgeState === 1) {
       bridgeT -= dt;
-      if (bridgeLever) {
-        const k = clamp(1 - bridgeT / 1.15, 0, 1);
-        bridgeLever.children[1].rotation.x = -k * 1.1;
+      if (bridgeGrunt && bridgeGrunt.mesh) {
+        bridgeGrunt.mesh.position.y = Math.sin(time * 20) * 0.02;
       }
       if (bridgeT <= 0) explodeBridge();
     }
+    for (let i = bridgeBlasts.length - 1; i >= 0; i--) {
+      const b = bridgeBlasts[i];
+      b.delay -= dt;
+      if (b.delay > 0) continue;
+      bridgeBlasts.splice(i, 1);
+      burst(b.x, 0.7, b.z, "#ffd95e", 8, 16, 22);
+      burst(b.x, 1.0, b.z, "#ff8a3a", 7, 14, 18);
+      burst(b.x, 1.2, b.z, "#6b4a2a", 6, 11, 14);
+      screenFlash = Math.max(screenFlash, 0.45);
+      tone("explode");
+      if (bridgeBlasts.length === 0) spawnBridgeDebris();
+    }
     for (let i = bridgeChunks.length - 1; i >= 0; i--) {
       const c = bridgeChunks[i];
-      c.life -= dt;
-      if (c.life <= 0) {
-        scene.remove(c.mesh);
-        bridgeChunks.splice(i, 1);
+      if (c.settled) {
+        c.mesh.position.y = 0.07 + Math.sin(time * 2 + c.phase) * 0.02;
+        c.mesh.rotation.y += dt * 0.05;
         continue;
       }
       c.vy -= 9 * dt;
       c.mesh.position.x += c.vx * dt;
-      c.mesh.position.y = Math.max(0.1, c.mesh.position.y + c.vy * dt);
+      c.mesh.position.y += c.vy * dt;
       c.mesh.position.z += c.vz * dt;
       c.mesh.rotation.x += dt * 3;
       c.mesh.rotation.z += dt * 2;
+      if (c.mesh.position.y <= 0.07) {
+        c.mesh.position.y = 0.07;
+        c.settled = true;
+      }
     }
   }
 
