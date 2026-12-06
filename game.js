@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r212";
+  const BUILD = "20261203r214";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2236,6 +2236,7 @@
   let bridgeButtonMat = null;
   let bridgeShake = 0;
   let bridgeBeep = -1;
+  let bridgeRubbleShown = false;
   let dungeonAmbush = 0;
   let arenaState = 0;
   let arenaWave = 0;
@@ -4292,6 +4293,7 @@
     bridgeCut = null;
     bridgeShake = 0;
     bridgeBeep = -1;
+    bridgeRubbleShown = false;
     bridgeRemote = null;
     bridgeButtonMat = null;
     if (bridgeLever) {
@@ -8987,12 +8989,19 @@
   }
 
   function sirenAlert(e) {
+    const seenX = player.x;
+    const seenZ = player.z;
     for (let i = 0; i < enemies.length; i++) {
       const o = enemies[i];
       if (o === e || o.dead || !o.dormant) continue;
       const dx = o.x - e.x;
       const dz = o.z - e.z;
-      if (dx * dx + dz * dz <= 30 * 30) o.dormant = false;
+      if (dx * dx + dz * dz <= 30 * 30) {
+        o.dormant = false;
+        o.alertX = seenX;
+        o.alertZ = seenZ;
+        o.alertT = 5;
+      }
     }
     burst(e.x, 1.3, e.z, "#ffe08a", 4, 10, 8);
     tone("summon");
@@ -9018,10 +9027,21 @@
       }
     }
     if (e.type === "siren") {
-      e.alertT = (e.alertT == null ? 2.5 : e.alertT) - dt;
-      if (e.alertT <= 0) {
-        e.alertT = 2.5;
+      e.pingT = (e.pingT == null ? 2.5 : e.pingT) - dt;
+      if (e.pingT <= 0) {
+        e.pingT = 2.5;
         sirenAlert(e);
+      }
+    }
+    if (e.alertT > 0) {
+      e.alertT -= dt;
+      const adx = e.alertX - e.x;
+      const adz = e.alertZ - e.z;
+      if (adx * adx + adz * adz > 7) {
+        tx = e.alertX;
+        tz = e.alertZ;
+      } else {
+        e.alertT = 0;
       }
     }
     updateGhostState(e, dt);
@@ -10019,19 +10039,25 @@
     tone("cool");
   }
 
-  function explodeBridge() {
-    bridgeState = 2;
-    bridgeT = 0;
-    const g = bridgeRubble();
+  function showBridgeRubble() {
+    if (bridgeRubbleShown) return;
+    bridgeRubbleShown = true;
     if (CHASM_BRIDGE) CHASM_BRIDGE.visible = false;
+    const g = bridgeRubble();
     if (g) {
       g.open = false;
       g.opening = false;
       g.t = 0;
       g.mesh.visible = true;
       g.mesh.position.y = 1.6;
-      buildNav();
     }
+    buildNav();
+  }
+
+  function explodeBridge() {
+    bridgeState = 2;
+    bridgeT = 0;
+    if (CHASM_BRIDGE) CHASM_BRIDGE.visible = false;
     // A chain of big blasts walks the length of the bridge.
     for (let i = 0; i < 9; i++) {
       bridgeBlasts.push({ x: rand(-5, 5), z: 309 + i * 2.4, delay: i * 0.1 });
@@ -10046,9 +10072,25 @@
       burst(gx, 1.1, gz, "#ff8a3a", 5, 12, 12);
       bridgeGrunt = null;
     }
+    // Anything still standing on the span goes down with it (no kill credit:
+    // this is a scripted demolition, not a shot).
+    if (CHASM_BRIDGE) {
+      const cz = CHASM_BRIDGE.position.z;
+      const hd = CHASM_BRIDGE.geometry.parameters.depth * 0.5;
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        if (e.dead) continue;
+        if (Math.abs(e.x) > 7 || e.z < cz - hd || e.z > cz + hd) continue;
+        e.dead = true;
+        scene.remove(e.mesh);
+        burst(e.x, 1, e.z, e.color || "#ffd95e", 4, 10, 8);
+      }
+    }
     screenFlash = Math.max(screenFlash, 0.9);
     tone("explode");
-    banner = { text: "THE BRIDGE IS GONE", timer: 2.2, color: "#ff8a8a" };
+    if (!bridgeCut) {
+      banner = { text: "THE BRIDGE IS GONE", timer: 2.2, color: "#ff8a8a" };
+    }
   }
 
   function spawnBridgeDebris() {
@@ -10096,9 +10138,20 @@
       burst(b.x, 0.7, b.z, "#ffd95e", 8, 16, 22);
       burst(b.x, 1.0, b.z, "#ff8a3a", 7, 14, 18);
       burst(b.x, 1.2, b.z, "#6b4a2a", 6, 11, 14);
+      spawnShockwave(b.x, b.z, 3.4, 0xffb24a, 0.42);
       screenFlash = Math.max(screenFlash, 0.45);
       tone("explode");
       if (bridgeBlasts.length === 0) spawnBridgeDebris();
+    }
+    // The rubble only drops in once the dust has settled (and never mid-shot,
+    // so the blast chain is not hidden behind the slab).
+    if (
+      !bridgeCut &&
+      bridgeState === 2 &&
+      !bridgeRubbleShown &&
+      bridgeBlasts.length === 0
+    ) {
+      showBridgeRubble();
     }
     for (let i = bridgeChunks.length - 1; i >= 0; i--) {
       const c = bridgeChunks[i];
@@ -10133,8 +10186,8 @@
   const BRIDGE_CUT_BLAST = 3.55;
   const BRIDGE_CUT_RETURN = 5.75;
   const BRIDGE_CUT_END = 7.2;
-  const BRIDGE_CUT_ZOOM = 1.9;
-  const BRIDGE_CUT_FOCUS_Z = 312;
+  const BRIDGE_CUT_ZOOM = 1.6;
+  const BRIDGE_CUT_FOCUS_Z = 321;
 
   function cutEase(t) {
     t = clamp(t, 0, 1);
@@ -10208,6 +10261,7 @@
 
   function endBridgeCut() {
     if (!bridgeCut) return;
+    const blown = bridgeCut.blown;
     bridgeCut = null;
     bridgeShake = 0;
     bridgeBeep = -1;
@@ -10216,6 +10270,13 @@
     camera.zoom = 1;
     camera.updateProjectionMatrix();
     player.invuln = Math.max(player.invuln, 1.0);
+    if (blown) {
+      // Whatever the player skipped past still lands: no pending booms behind
+      // the rubble, and no bridge pieces missing from the water.
+      bridgeBlasts.length = 0;
+      if (bridgeChunks.length === 0) spawnBridgeDebris();
+      showBridgeRubble();
+    }
   }
 
   function ambushGate() {
@@ -13185,25 +13246,7 @@
       octx.textAlign = "left";
     }
 
-    for (let i = 0; i < particles.length; i++) {
-      const p = particles[i];
-      const s = p.size * (p.life / p.max);
-      if (s <= 0.4) continue;
-      const q = projectTo(p.x, p.y, p.z);
-      if (p.flame) {
-        octx.globalCompositeOperation = "lighter";
-        octx.globalAlpha = Math.min(1, 0.3 + p.life / p.max);
-        octx.fillStyle = p.color;
-        octx.beginPath();
-        octx.arc(q.x, q.y, s * 0.65, 0, TAU);
-        octx.fill();
-        octx.globalAlpha = 1;
-        octx.globalCompositeOperation = "source-over";
-      } else {
-        octx.fillStyle = p.color;
-        octx.fillRect(q.x - s / 2, q.y - s / 2, s, s);
-      }
-    }
+    drawParticlesFx();
 
     // Boss laser telegraph: red creeps in from the corners of the stage.
     if (bossRed > 0.001) {
@@ -13225,6 +13268,28 @@
     }
   }
 
+  function drawParticlesFx() {
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const s = p.size * (p.life / p.max);
+      if (s <= 0.4) continue;
+      const q = projectTo(p.x, p.y, p.z);
+      if (p.flame) {
+        octx.globalCompositeOperation = "lighter";
+        octx.globalAlpha = Math.min(1, 0.3 + p.life / p.max);
+        octx.fillStyle = p.color;
+        octx.beginPath();
+        octx.arc(q.x, q.y, s * 0.65, 0, TAU);
+        octx.fill();
+        octx.globalAlpha = 1;
+        octx.globalCompositeOperation = "source-over";
+      } else {
+        octx.fillStyle = p.color;
+        octx.fillRect(q.x - s / 2, q.y - s / 2, s, s);
+      }
+    }
+  }
+
   function drawOverlay() {
     octx.clearRect(0, 0, W, H);
 
@@ -13232,6 +13297,8 @@
       drawWorldAnnotations();
 
       if (state === "playing" || state === "dead") drawHud();
+    } else {
+      drawParticlesFx();
     }
 
     if (screenFlash > 0) {
@@ -15468,57 +15535,11 @@
   // Loop
   // ---------------------------------------------------------------------------
 
-  // TEMP-DEBUG: jump straight into the bridge cutscene for screenshots.
-  const dbgQuery = new URLSearchParams(location.search);
-  let dbgFreeze = false;
-  if (dbgQuery.get("dbg") === "bridge") {
-    runMode = "waves";
-    startGame();
-    player.x = 0;
-    player.z = 300;
-    areaIndex = 8;
-    snapCamera();
-    startBridgeTrap();
-    const ff = Math.max(0, parseFloat(dbgQuery.get("t") || "0"));
-    for (let i = 0; i < Math.round(ff * 60); i++) {
-      updateBridgeCut(1 / 60);
-      updateFx(1 / 60);
-    }
-    updateCamera(0);
-    if (dbgQuery.get("dump")) {
-      const rows = [];
-      scene.traverse((o) => {
-        if (!o.isMesh && !o.isSprite) return;
-        const p = new THREE.Vector3();
-        o.getWorldPosition(p);
-        if (Math.abs(p.x) < 8 && p.z > 305 && p.z < 334) {
-          rows.push({
-            t: o.type,
-            g: o.geometry ? o.geometry.type : "",
-            x: +p.x.toFixed(2),
-            y: +p.y.toFixed(2),
-            z: +p.z.toFixed(2),
-            sx: +o.scale.x.toFixed(2),
-            sy: +o.scale.y.toFixed(2),
-            sz: +o.scale.z.toFixed(2),
-          });
-        }
-      });
-      document.body.textContent = "DUMP:" + JSON.stringify(rows);
-    }
-    dbgFreeze = true;
-  }
-  // /TEMP-DEBUG
+
 
   let last = 0;
 
   function frame(now) {
-    if (dbgFreeze) {
-      renderer.render(scene, camera);
-      drawOverlay();
-      requestAnimationFrame(frame);
-      return;
-    }
     if (!last) last = now;
     let dt = (now - last) / 1000;
     last = now;
