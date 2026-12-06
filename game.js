@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r203";
+  const BUILD = "20261203r205";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -914,23 +914,34 @@
     const side = i % 2 === 0 ? 1 : -1;
     const edge = cx + side * (ROOM_W / 2);
     const cz = top + ROOM_D / 2;
-    const throatX = edge + side * 17;
-    const doorX = edge + side * 20;
+    // The detour steps out of the room, turns north into the free band beside
+    // the route, and runs ~64 units up to its doorway.
+    const pathX = side * 44;
+    const outX = edge + side * 9;
+    const throatZ = cz - 61;
+    const doorZ = cz - 66;
     const subX = side * 52;
     const subZ = cz + 26;
 
     LEVEL_ROOMS.push({
       id: "b" + idx + "a",
-      x: edge + side * 7,
+      x: outX,
       z: cz,
-      w: 14,
+      w: 18,
       d: 24,
     });
     LEVEL_ROOMS.push({
+      id: "b" + idx + "n",
+      x: pathX,
+      z: cz - 24,
+      w: 24,
+      d: 64,
+    });
+    LEVEL_ROOMS.push({
       id: "b" + idx + "t",
-      x: throatX,
-      z: cz,
-      w: 6,
+      x: pathX,
+      z: throatZ,
+      w: 10,
       d: 10,
     });
     LEVEL_ROOMS.push({
@@ -961,10 +972,10 @@
     });
 
     const door = {
-      x: doorX,
-      z: cz,
-      w: 1.6,
-      d: 10,
+      x: pathX,
+      z: doorZ,
+      w: 10,
+      d: 1.6,
       area: 0,
       door: true,
       portal: true,
@@ -982,8 +993,8 @@
       portal: true,
       alwaysPresent: true,
       label: "LEAVE",
-      tx: throatX,
-      tz: cz,
+      tx: pathX,
+      tz: throatZ,
     };
     LEVEL_GATES.push(door, exitDoor);
     LEVEL_BRANCHES.push({
