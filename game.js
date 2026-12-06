@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r218";
+  const BUILD = "20261203r219";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1269,6 +1269,22 @@
     const j1 = Math.min(GRID_ROWS - 1, gridJ(r.maxZ - 1e-4));
     for (let j = j0; j <= j1; j++) {
       for (let ii = i0; ii <= i1; ii++) WALK[cellIndex(ii, j)] = 1;
+    }
+  }
+
+  // Two stone walls break up the Sentinel's hall.
+  const BOSS_WALLS = [
+    { x: -13, z: BOSS_POS.z - 4, w: 3, d: 14 },
+    { x: 13, z: BOSS_POS.z + 4, w: 3, d: 14 },
+  ];
+  for (let bwi = 0; bwi < BOSS_WALLS.length; bwi++) {
+    const bw = BOSS_WALLS[bwi];
+    const bi0 = Math.max(0, gridI(bw.x - bw.w / 2));
+    const bi1 = Math.min(GRID_COLS - 1, gridI(bw.x + bw.w / 2 - 1e-4));
+    const bj0 = Math.max(0, gridJ(bw.z - bw.d / 2));
+    const bj1 = Math.min(GRID_ROWS - 1, gridJ(bw.z + bw.d / 2 - 1e-4));
+    for (let bj = bj0; bj <= bj1; bj++) {
+      for (let bi = bi0; bi <= bi1; bi++) WALK[cellIndex(bi, bj)] = 0;
     }
   }
 
