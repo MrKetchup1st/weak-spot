@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r206";
+  const BUILD = "20261203r207";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -837,6 +837,7 @@
   const ROOM_GAPS = [14, 30, 14, 30, 14, 30, 14, 30, 14, 30, 30];
   const RIVER_CONNECTORS = [2, 6, 10];
   const FORK_CONNECTORS = [4, 8];
+  const NARROW_CONNECTORS = [1, 5, 9];
   const RIVERS = [];
   const ROOM_TOPS = [];
   const BOSS_POS = { x: 0, z: 0 };
@@ -902,6 +903,14 @@
         w: hi - lo,
         d: 6,
       });
+    } else if (NARROW_CONNECTORS.indexOf(idx) !== -1) {
+      LEVEL_ROOMS.push({
+        id: "c" + idx,
+        x: 0,
+        z: top + ROOM_D + gap / 2,
+        w: 12,
+        d: gap,
+      });
     } else {
       LEVEL_ROOMS.push({
         id: "c" + idx,
@@ -951,7 +960,7 @@
     // Detours run sideways out of the room; half of them open into a loop
     // around a central block before the door.
     const isLoop = b % 2 === 1;
-    const outLen = isLoop ? 20 : 40;
+    const outLen = isLoop ? 20 : 16;
     const outX = edge + side * (outLen / 2);
     const subX = side * 74;
     const subZ = cz + 60;
@@ -969,6 +978,7 @@
     let doorW;
     let doorD;
     let backX;
+    let backZ = cz;
 
     if (isLoop) {
       const near = edge + side * outLen;
@@ -1008,18 +1018,34 @@
       doorD = 12;
       backX = far - side * 3;
     } else {
+      // Two bends: out, north, out again.
+      LEVEL_ROOMS.push({
+        id: "b" + idx + "b2",
+        x: edge + side * 24,
+        z: cz - 10,
+        w: 16,
+        d: 20,
+      });
+      LEVEL_ROOMS.push({
+        id: "b" + idx + "c2",
+        x: edge + side * 40,
+        z: cz - 20,
+        w: 16,
+        d: 20,
+      });
       LEVEL_ROOMS.push({
         id: "b" + idx + "t",
-        x: edge + side * 45,
-        z: cz,
+        x: edge + side * 53,
+        z: cz - 20,
         w: 10,
         d: 10,
       });
-      doorX = edge + side * 50;
-      doorZ = cz;
-      doorW = 10;
-      doorD = 1.6;
-      backX = edge + side * 47;
+      doorX = edge + side * 58;
+      doorZ = cz - 20;
+      doorW = 1.6;
+      doorD = 10;
+      backX = edge + side * 55;
+      backZ = cz - 20;
     }
     LEVEL_ROOMS.push({
       id: "b" + idx + "b",
@@ -1071,7 +1097,7 @@
       alwaysPresent: true,
       label: "LEAVE",
       tx: backX,
-      tz: cz,
+      tz: backZ,
     };
     LEVEL_GATES.push(door, exitDoor);
     LEVEL_BRANCHES.push({
