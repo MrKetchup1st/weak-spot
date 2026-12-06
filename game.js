@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r216";
+  const BUILD = "20261203r217";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -9076,6 +9076,7 @@
     const slowMul =
       e.slowT > 0 ? clamp(e.slowMul != null ? e.slowMul : 0.85, 0, 1) : 1;
     let spd = e.speed * slowMul * (1 - clamp(e.chill || 0, 0, 1));
+    if (e.type === "warden" && !(e.shieldHp > 0)) spd += 2;
     if (e.type === "shield" && hasNearbyBulwark(e, 8)) spd *= 1.5;
 
     if (!e.dead && e.burnT > 0) {
@@ -10079,9 +10080,9 @@
       g.opening = false;
       g.t = 0;
       g.mesh.visible = true;
-      g.mesh.position.y = 1.6;
       // A collapsed heap instead of a slab filling the whole chasm, so the
       // water and the planks floating in it stay visible from the bank.
+      g.mesh.position.y = 0.8;
       g.mesh.scale.set(1, 0.5, 0.25);
       g.mesh.position.z = g.z;
     }
@@ -10129,12 +10130,16 @@
   }
 
   function spawnBridgeDebris() {
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 24; i++) {
       const m = new THREE.Mesh(
-        new THREE.BoxGeometry(rand(0.3, 0.7), rand(0.12, 0.24), rand(0.3, 0.6)),
+        new THREE.BoxGeometry(
+          rand(0.35, 0.85),
+          rand(0.14, 0.3),
+          rand(0.3, 0.65)
+        ),
         new THREE.MeshLambertMaterial({ color: i % 3 ? 0x6b4a2a : 0x8a6a44 })
       );
-      m.position.set(rand(-8, 8), rand(0.3, 1.2), rand(308, 330));
+      m.position.set(rand(-8, 8), rand(0.35, 1.3), rand(308, 331));
       m.rotation.set(rand(-0.4, 0.4), Math.random() * TAU, rand(-0.4, 0.4));
       scene.add(m);
       bridgeChunks.push({
