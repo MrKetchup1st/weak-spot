@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r245";
+  const BUILD = "20261203r246";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -12243,12 +12243,33 @@
       octx.restore();
     }
     if (attachmentOn(w, "laser")) {
+      // The beam keeps going past the cursor, but the first enemy on the line
+      // stops it.
+      let dx = aimPoint.x - player.x;
+      let dz = aimPoint.z - player.z;
+      const len = Math.sqrt(dx * dx + dz * dz) || 1;
+      const ux = dx / len;
+      const uz = dz / len;
+      let reach = 260;
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.dead) continue;
+        const ex = e.x - player.x;
+        const ez = e.z - player.z;
+        const t = ex * ux + ez * uz;
+        if (t <= 0 || t >= reach) continue;
+        const ox = ex - ux * t;
+        const oz = ez - uz * t;
+        const rr = e.r + 0.25;
+        if (ox * ox + oz * oz <= rr * rr) reach = t;
+      }
+      const pb2 = projectTo(player.x + ux * reach, 0.6, player.z + uz * reach);
       octx.save();
       octx.strokeStyle = "rgba(255,64,64,0.65)";
       octx.lineWidth = 1.4;
       octx.beginPath();
       octx.moveTo(a.x, a.y);
-      octx.lineTo(b.x, b.y);
+      octx.lineTo(pb2.x, pb2.y);
       octx.stroke();
       octx.restore();
     }
