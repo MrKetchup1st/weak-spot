@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r250";
+  const BUILD = "20261203r251";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -645,13 +645,15 @@
   for (let ai = 0; ai < ATTACH_WEAPONS.length; ai++) {
     WEAPON_ATTACHMENTS[ATTACH_WEAPONS[ai]] = ["flashlight", "laser"];
   }
-  // The sniper only takes the laser sight.
-  WEAPON_ATTACHMENTS.sniper = ["laser"];
+  // The sniper and the laser weapon do not take the laser attachment.
+  WEAPON_ATTACHMENTS.sniper = [];
   // Every weapon that can mount the laser can also mount the extended barrel.
   for (let wi = 0; wi < ATTACH_WEAPONS.length; wi++) {
     WEAPON_ATTACHMENTS[ATTACH_WEAPONS[wi]].push("barrel");
   }
-  WEAPON_ATTACHMENTS.sniper.push("barrel");
+  WEAPON_ATTACHMENTS.sniper = ["barrel"];
+  const laserList = WEAPON_ATTACHMENTS.laser || [];
+  WEAPON_ATTACHMENTS.laser = laserList.filter((a) => a !== "laser");
   const ATTACH_ROW_RECTS = [];
   let equippedAttach = {};
   try {
@@ -7127,7 +7129,8 @@
       const m = pPool.take();
       if (!m) break;
       if (blast) blast.total++;
-      const spread = w.spread ? (Math.random() - 0.5) * w.spread : 0;
+      const accMul = attachmentOn(selectedWeapon, "laser") ? 0.5 : 1;
+      const spread = w.spread ? (Math.random() - 0.5) * w.spread * accMul : 0;
       const a = base + spread;
       const dx = Math.cos(a);
       const dz = Math.sin(a);
@@ -12405,9 +12408,8 @@
       octx.fill();
       octx.restore();
     }
-    if (attachmentOn(w, "laser")) {
-      // The beam keeps going past the cursor, but the first enemy on the line
-      // stops it.
+    if (false) {
+      // The laser attachment is now an accuracy upgrade, not a sight line.
       let dx = aimPoint.x - player.x;
       let dz = aimPoint.z - player.z;
       const len = Math.sqrt(dx * dx + dz * dz) || 1;
@@ -14813,8 +14815,12 @@
   }
 
   function drawOverlay() {
-    const wantCursor = state === "playing" && !paused ? "none" : "default";
-    if (view.style.cursor !== wantCursor) view.style.cursor = wantCursor;
+    if (view.style.cursor !== "none") view.style.cursor = "none";
+    const md = mouseScreen();
+    octx.fillStyle = "rgba(255,255,255,0.92)";
+    octx.beginPath();
+    octx.arc(md.x, md.y, 3, 0, TAU);
+    octx.fill();
     octx.clearRect(0, 0, W, H);
 
     if (!bridgeCut && !sentinelCut) {
