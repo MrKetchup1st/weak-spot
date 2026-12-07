@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r230";
+  const BUILD = "20261203r231";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3614,8 +3614,25 @@
   }
 
   function moveCircle(ent, dx, dz, r) {
+    const ox = ent.x;
+    const oz = ent.z;
     if (!circleWallHit(ent.x + dx, ent.z, r)) ent.x += dx;
     if (!circleWallHit(ent.x, ent.z + dz, r)) ent.z += dz;
+    // Wedged into a corner: both axes refused. Slide along the wall instead of
+    // grinding into the point forever.
+    if (ent.x === ox && ent.z === oz && (dx !== 0 || dz !== 0)) {
+      const len = Math.sqrt(dx * dx + dz * dz) || 1;
+      const step = len * 0.8;
+      const sx = (-dz / len) * step;
+      const sz = (dx / len) * step;
+      if (!circleWallHit(ent.x + sx, ent.z + sz, r)) {
+        ent.x += sx;
+        ent.z += sz;
+      } else if (!circleWallHit(ent.x - sx, ent.z - sz, r)) {
+        ent.x -= sx;
+        ent.z -= sz;
+      }
+    }
   }
 
   function pushOutOfRect(ent, r, wl) {
