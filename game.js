@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r236";
+  const BUILD = "20261203r237";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -7434,8 +7434,8 @@
       burst(e.x, 2.4, e.z, "#ff5a5a", 5, 16, 26);
       tone("explode");
     }
-    // A blue core is a protected core: it cannot be cracked while dashing.
-    const guarded = e.dashPhase > 0;
+    // The core only opens up while the Sentinel is attacking (dash or laser).
+    const guarded = !bossCoreExposed(e);
     if (guarded !== e.bossGuarded) {
       e.bossGuarded = guarded;
       e.weakMesh.material = guarded ? weakMatShielded : weakMat;
@@ -9102,7 +9102,14 @@
     }
   }
 
+  function bossCoreExposed(e) {
+    if (e.dashPhase > 0) return true;
+    if (bossLaser && bossLaser.e === e) return true;
+    return false;
+  }
+
   function weakSpotOpen(e) {
+    if (e.type === BOSS_TYPE && !bossCoreExposed(e)) return false;
     return e.type !== "ghost" || e.ghostVisible === true;
   }
 
