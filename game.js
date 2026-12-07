@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r225";
+  const BUILD = "20261203r226";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1136,16 +1136,26 @@
       tx: backX,
       tz: backZ,
     };
-    LEVEL_GATES.push(door, exitDoor);
+    const ambushGate = {
+      x: subX,
+      z: subZ - 6,
+      w: 24,
+      d: 1.6,
+      area: 0,
+      branchGate: b,
+    };
+    LEVEL_GATES.push(door, exitDoor, ambushGate);
     LEVEL_BRANCHES.push({
       room: "b" + idx + "b",
       hall: "b" + idx + "d",
       area: idx,
       count: 3 + b,
       done: false,
+      cleared: false,
       armed: false,
       onExit: false,
       door: door,
+      gate: ambushGate,
     });
   }
 
@@ -10872,10 +10882,55 @@
     }
   }
 
+  function sealBranchGate(gate, open) {
+    if (!gate) return;
+    gate.open = open;
+    gate.opening = false;
+    gate.t = 0;
+    gate.mesh.visible = !open;
+    gate.mesh.position.y = 1.6;
+    buildNav();
+  }
+
+  function branchAmbushLeft(i) {
+    let alive = 0;
+    for (let k = 0; k < enemies.length; k++) {
+      if (!enemies[k].dead && enemies[k].branch === i) alive++;
+    }
+    for (let k = 0; k < markers.length; k++) {
+      if (markers[k].branch === i) alive++;
+    }
+    return alive;
+  }
+
+  function pointsAroundPlayer(n) {
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      let pt = null;
+      for (let t = 0; t < 30 && !pt; t++) {
+        const a = Math.random() * TAU;
+        const r = 2.6 + Math.random() * 3.4;
+        const x = player.x + Math.cos(a) * r;
+        const z = player.z + Math.sin(a) * r;
+        if (walkableAt(x, z)) pt = { x: x, z: z };
+      }
+      out.push(pt || { x: player.x, z: player.z });
+    }
+    return out;
+  }
+
   function updateBranchAmbush() {
     for (let i = 0; i < LEVEL_BRANCHES.length; i++) {
       const b = LEVEL_BRANCHES[i];
-      if (b.done) continue;
+      if (b.done) {
+        if (!b.cleared && branchAmbushLeft(i) === 0) {
+          b.cleared = true;
+          sealBranchGate(b.gate, true);
+          banner = { text: "THE WAY OPENS", timer: 1.6, color: C.gold };
+          tone("cool");
+        }
+        continue;
+      }
       const inside = roomContains(b.room, player.x, player.z);
       if (b.onExit) {
         // The trap springs once you turn around and leave the sub-dungeon.
@@ -10888,15 +10943,19 @@
         continue;
       }
       b.done = true;
+      b.cleared = false;
+      sealBranchGate(b.gate, false);
       const typeWave = Math.max(1, wave);
+      const around = b.onExit ? pointsAroundPlayer(b.count) : [];
       for (let k = 0; k < b.count; k++) {
-        const pt = randomRoomPoint(b.room, 2.4);
+        const pt = b.onExit ? around[k] : randomRoomPoint(b.room, 2.4);
         markers.push({
           x: pt.x,
           z: pt.z,
           type: pickType(typeWave),
           timer: 0.4 + k * 0.16,
           area: b.area,
+          branch: i,
         });
       }
       banner = {
@@ -11193,6 +11252,7 @@
           e.area = m.area != null ? m.area : areaIndex;
           e.dormant = m.dormant === true;
           if (m.ambush) e.ambush = true;
+          if (m.branch != null) e.branch = m.branch;
         }
         markers.splice(i, 1);
       }
@@ -15268,6 +15328,7 @@
           e.area = m.area != null ? m.area : areaIndex;
           e.dormant = m.dormant === true;
           if (m.ambush) e.ambush = true;
+          if (m.branch != null) e.branch = m.branch;
         }
         markers.splice(i, 1);
       }
