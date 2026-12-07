@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r240";
+  const BUILD = "20261203r241";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -626,8 +626,42 @@
   const GARAGE_BACK_RECT = { x: W / 2 - 90, y: 515, w: 180, h: 38 };
   const ATTACH_BTN = { x: W / 2 - 290, y: 515, w: 180, h: 38 };
   const ATTACH_BACK_RECT = { x: W / 2 - 90, y: 515, w: 180, h: 38 };
-  // Attachments per weapon. Empty for now; the panel reads this map.
+  // Two attachments exist so far: a flashlight (visual only, no effect yet) and
+  // a red laser sight. Both fit every firearm in ATTACH_WEAPONS.
+  const ATTACH_WEAPONS = [
+    "rifle",
+    "shotgun",
+    "railgun",
+    "laser",
+    "usp",
+    "uzi",
+  ];
+  const ATTACHMENT_DEFS = [
+    { id: "flashlight", name: "FLASHLIGHT", desc: "" },
+    { id: "laser", name: "LASER", desc: "RED AIM LINE" },
+  ];
   const WEAPON_ATTACHMENTS = {};
+  for (let ai = 0; ai < ATTACH_WEAPONS.length; ai++) {
+    WEAPON_ATTACHMENTS[ATTACH_WEAPONS[ai]] = ["flashlight", "laser"];
+  }
+  const ATTACH_ROW_RECTS = [];
+  let equippedAttach = {};
+  try {
+    equippedAttach =
+      JSON.parse(localStorage.getItem("weakspot3d_attach") || "{}") || {};
+  } catch (err) {
+    equippedAttach = {};
+  }
+  function attachmentOn(weapon, id) {
+    return !!(equippedAttach[weapon] && equippedAttach[weapon][id]);
+  }
+  function toggleAttachment(weapon, id) {
+    if (!equippedAttach[weapon]) equippedAttach[weapon] = {};
+    equippedAttach[weapon][id] = !equippedAttach[weapon][id];
+    try {
+      localStorage.setItem("weakspot3d_attach", JSON.stringify(equippedAttach));
+    } catch (err) {}
+  }
   const ABILITY_VIEW_X = 150;
   const ABILITY_VIEW_Y = 168;
   const ABILITY_VIEW_W = 700;
@@ -3228,6 +3262,14 @@
     if (state === "attachments") {
       refreshRect();
       const p = mouseScreen();
+      const list = WEAPON_ATTACHMENTS[attachWeapon] || [];
+      for (let i = 0; i < ATTACH_ROW_RECTS.length; i++) {
+        if (pointInRect(p.x, p.y, ATTACH_ROW_RECTS[i])) {
+          if (list[i]) toggleAttachment(attachWeapon, list[i]);
+          tone("cool");
+          return;
+        }
+      }
       if (pointInRect(p.x, p.y, ATTACH_BACK_RECT)) {
         state = "garage";
         mouseDown = false;
@@ -12164,7 +12206,46 @@
   // Overlay rendering (HUD, telegraphs, particles, menus)
   // ---------------------------------------------------------------------------
 
+  function drawAttachmentFx() {
+    if (state !== "playing" || mode === "pvp") return;
+    const w = selectedWeapon;
+    if (!WEAPON_ATTACHMENTS[w]) return;
+    const a = projectTo(player.x, 0.6, player.z);
+    const b = projectTo(aimPoint.x, 0.6, aimPoint.z);
+    if (attachmentOn(w, "flashlight")) {
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const len = Math.min(
+        560,
+        Math.max(90, Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)))
+      );
+      const half = Math.PI / 6;
+      octx.save();
+      octx.globalCompositeOperation = "lighter";
+      const grd = octx.createRadialGradient(a.x, a.y, 8, a.x, a.y, len);
+      grd.addColorStop(0, "rgba(255,244,200,0.18)");
+      grd.addColorStop(1, "rgba(255,244,200,0)");
+      octx.fillStyle = grd;
+      octx.beginPath();
+      octx.moveTo(a.x, a.y);
+      octx.arc(a.x, a.y, len, ang - half, ang + half);
+      octx.closePath();
+      octx.fill();
+      octx.restore();
+    }
+    if (attachmentOn(w, "laser")) {
+      octx.save();
+      octx.strokeStyle = "rgba(255,64,64,0.65)";
+      octx.lineWidth = 1.4;
+      octx.beginPath();
+      octx.moveTo(a.x, a.y);
+      octx.lineTo(b.x, b.y);
+      octx.stroke();
+      octx.restore();
+    }
+  }
+
   function drawHud() {
+    drawAttachmentFx();
     octx.textAlign = "left";
     octx.textBaseline = "alphabetic";
 
@@ -13351,22 +13432,38 @@
     octx.lineWidth = 1;
     octx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
 
+    ATTACH_ROW_RECTS.length = 0;
     if (list.length === 0) {
       octx.fillStyle = C.dim;
       octx.font = "14px " + FONT;
-      octx.fillText("NO ATTACHMENTS YET", W / 2, py + ph / 2);
-      octx.fillStyle = "#4a5a6e";
-      octx.font = "11px " + FONT;
-      octx.fillText(
-        "SLOTS FOR " + wdef.name + " WILL APPEAR HERE",
-        W / 2,
-        py + ph / 2 + 22
-      );
+      octx.fillText("NO ATTACHMENTS FOR " + wdef.name, W / 2, py + ph / 2);
     } else {
       for (let i = 0; i < list.length; i++) {
-        octx.fillStyle = "#9fb0c6";
-        octx.font = "14px " + FONT;
-        octx.fillText(list[i].name || list[i], W / 2, py + 40 + i * 28);
+        const id = list[i];
+        const def = ATTACHMENT_DEFS[i] || { name: id, desc: "" };
+        const ry = py + 20 + i * 62;
+        const rr = { x: px + 16, y: ry, w: pw - 32, h: 52 };
+        ATTACH_ROW_RECTS.push(rr);
+        const on = attachmentOn(attachWeapon, id);
+        octx.fillStyle = on ? "rgba(30,80,120,0.55)" : "rgba(14,22,32,0.9)";
+        octx.fillRect(rr.x, rr.y, rr.w, rr.h);
+        octx.strokeStyle = on ? "#6fd0ff" : "#2a3a4c";
+        octx.lineWidth = on ? 2 : 1;
+        octx.strokeRect(rr.x + 0.5, rr.y + 0.5, rr.w - 1, rr.h - 1);
+        octx.textAlign = "left";
+        octx.fillStyle = on ? C.text : "#9fb0c6";
+        octx.font = "bold 15px " + FONT;
+        octx.fillText(def.name, rr.x + 14, rr.y + 22);
+        if (def.desc) {
+          octx.fillStyle = C.dim;
+          octx.font = "11px " + FONT;
+          octx.fillText(def.desc, rr.x + 14, rr.y + 40);
+        }
+        octx.textAlign = "right";
+        octx.fillStyle = on ? "#6fd0ff" : "#4a5a6e";
+        octx.font = "11px " + FONT;
+        octx.fillText(on ? "EQUIPPED" : "CLICK TO EQUIP", rr.x + rr.w - 14, rr.y + 30);
+        octx.textAlign = "center";
       }
     }
 
