@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r234";
+  const BUILD = "20261203r235";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -5581,6 +5581,11 @@
     }
     e.overhealMesh.visible = true;
     burst(e.x, BULLET_Y, e.z, "#8fe6ff", 2, 6, 4);
+  }
+
+  function bossShotDamage(e) {
+    // Bosses shrug the percentage rule off: a scoped shot is a flat 10 there.
+    return e.type === BOSS_TYPE ? 10 : Math.max(4, e.maxHp * 0.7);
   }
 
   function damageEnemyBody(e, dmg, type) {
@@ -11774,7 +11779,7 @@
             if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
               weakSpotHit(
                 e,
-                b.sniper ? Math.max(4, e.maxHp * 0.7) : b.damage,
+                b.sniper ? bossShotDamage(e) : b.damage,
                 b.staff ? "laser" : "bullet"
               );
               b.dead = true;
@@ -11793,7 +11798,7 @@
             b.dead = true;
             const applied = damageEnemyBody(
               e,
-              b.sniper ? Math.max(4, e.maxHp * 0.7) : b.damage,
+              b.sniper ? bossShotDamage(e) : b.damage,
               b.staff ? "laser" : "bullet"
             );
             if (e.type === "lead" && !b.staff) leadSparks(b.x, b.z);
@@ -15789,7 +15794,7 @@
             b.railHits++;
             const applied = damageEnemyBody(
               e,
-              b.sniper ? Math.max(4, e.maxHp * 0.7) : b.damage,
+              b.sniper ? bossShotDamage(e) : b.damage,
               b.staff ? "laser" : "bullet"
             );
             if (e.type === "lead" && !b.staff) leadSparks(b.x, b.z);
@@ -15828,7 +15833,7 @@
           if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
             weakSpotHit(
                 e,
-                b.sniper ? Math.max(4, e.maxHp * 0.7) : b.damage,
+                b.sniper ? bossShotDamage(e) : b.damage,
                 b.staff ? "laser" : "bullet"
               );
             b.dead = true;
