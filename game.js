@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r255";
+  const BUILD = "20261203r256";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -15000,11 +15000,6 @@
 
   function drawOverlay() {
     if (view.style.cursor !== "none") view.style.cursor = "none";
-    const md = mouseScreen();
-    octx.fillStyle = "#ffffff";
-    octx.beginPath();
-    octx.arc(md.x, md.y, 4, 0, TAU);
-    octx.fill();
     octx.clearRect(0, 0, W, H);
 
     if (!bridgeCut && !sentinelCut) {
@@ -15072,6 +15067,13 @@
     if (mode === "coop" && state === "playing" && !player.alive && onlineStarted) {
       drawCoopRespawn();
     }
+
+    // Cursor dot, painted last so nothing can cover it.
+    const md = mouseScreen();
+    octx.fillStyle = "#ffffff";
+    octx.beginPath();
+    octx.arc(md.x, md.y, 4, 0, TAU);
+    octx.fill();
 
     if (state === "playing" && cardChoice) drawCardChoice();
     if (state === "playing" && sandboxMode) drawSandbox();
