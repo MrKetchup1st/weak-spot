@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r261";
+  const BUILD = "20261203r262";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2399,7 +2399,7 @@
   let playerShockSlowDelay = 0;
   let shieldStunT = 0;
   let offhandShot = false;
-  let selectedAbility = "dash";
+  let selectedAbility = "none";
   let activeWeapon = WEAPONS.rifle;
   let rampageTime = 0;
   let rampageCd = 0;
@@ -5982,9 +5982,18 @@
     callPlayerAirstrike(aimPoint.x, aimPoint.z);
   }
 
+  const DASH_SHARD_COST = 5;
+
   function tryDash() {
     if (selectedAbility !== "dash" || player.stun > 0) return;
     if (player.dashCool > 0 || player.dashTime > 0) return;
+    if (shards < DASH_SHARD_COST) {
+      banner = { text: "DASH NEEDS " + DASH_SHARD_COST + " SHARDS", timer: 1.4, color: "#ff8a8a" };
+      tone("hurt");
+      return;
+    }
+    shards -= DASH_SHARD_COST;
+    persistBest();
 
     let dx = 0;
     let dz = 0;
