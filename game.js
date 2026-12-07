@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r263";
+  const BUILD = "20261203r264";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -14261,6 +14261,9 @@
     octx.fillStyle = C.dim;
     octx.font = "13px " + FONT;
     octx.fillText("CHOOSE AN ABILITY", W / 2, 144);
+    octx.fillStyle = "#ff9ae6";
+    octx.font = "bold 14px " + FONT;
+    octx.fillText("SHARDS " + shards + "   ·   " + ABILITY_PRICE + " PER ABILITY", W / 2, 166);
 
     octx.save();
     octx.beginPath();
@@ -14277,19 +14280,24 @@
         continue;
       }
       const sel = selectedAbility === key;
+      const owned = owns("ability", key);
 
-      octx.fillStyle = sel ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.82)";
+      octx.fillStyle = !owned
+        ? "rgba(10,14,20,0.92)"
+        : sel
+        ? "rgba(30,80,120,0.55)"
+        : "rgba(10,16,24,0.82)";
       octx.fillRect(x, y, ABILITY_ROW_W, ABILITY_ROW_H);
-      octx.strokeStyle = sel ? "#6fd0ff" : "#2a3a4c";
+      octx.strokeStyle = !owned ? "#4a3a44" : sel ? "#6fd0ff" : "#2a3a4c";
       octx.lineWidth = sel ? 2 : 1;
       octx.strokeRect(x + 0.5, y + 0.5, ABILITY_ROW_W - 1, ABILITY_ROW_H - 1);
 
       drawAbilityIcon(key, x + 56, y + ABILITY_ROW_H / 2, sel);
 
       octx.textAlign = "left";
-      octx.fillStyle = sel ? C.text : "#9fb0c6";
+      octx.fillStyle = !owned ? "#7e6a74" : sel ? C.text : "#9fb0c6";
       octx.font = "bold 20px " + FONT;
-      octx.fillText(adef.name, x + 104, y + 34);
+      octx.fillText(owned ? adef.name : "LOCKED  ·  " + ABILITY_PRICE + " SHARDS", x + 104, y + 34);
 
       octx.fillStyle = C.dim;
       octx.font = "12px " + FONT;
