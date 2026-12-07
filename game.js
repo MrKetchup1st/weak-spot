@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r247";
+  const BUILD = "20261203r248";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2425,6 +2425,13 @@
     totalKills = 0;
   }
   let shards = 0;
+  let level2 = false;
+  let level2Unlocked = false;
+  try {
+    level2Unlocked = localStorage.getItem("weakspot3d_l2") === "1";
+  } catch (err) {
+    level2Unlocked = false;
+  }
   try {
     shards =
       parseInt(localStorage.getItem("weakspot3d_shards") || "0", 10) || 0;
@@ -3226,8 +3233,20 @@
       }
       if (pointInRect(p.x, p.y, START_RECT)) {
         runMode = "waves";
+        level2 = false;
         startGame();
         mouseDown = true;
+      }
+      if (
+        level2Unlocked &&
+        state === "title" &&
+        p.y > START_RECT.y + START_RECT.h + 6 &&
+        p.y < START_RECT.y + START_RECT.h + 48 &&
+        Math.abs(p.x - (START_RECT.x + START_RECT.w / 2)) < 110
+      ) {
+        startLevel2();
+        mouseDown = true;
+        return;
       }
       return;
     }
@@ -4384,6 +4403,11 @@
     }
     player.cool = 0;
     player.cool2 = 0;
+  }
+
+  function startLevel2() {
+    level2 = true;
+    startGame();
   }
 
   function startGame() {
@@ -5709,6 +5733,16 @@
 
   function damageEnemyBody(e, dmg, type) {
     e.dormant = false;
+    if (e.warlord) {
+      if (e.doomT > 0) e.doomHp = (e.doomHp || 0) + dmg;
+      e.wlHurt = (e.wlHurt || 0) + dmg;
+      if (e.wlHurt >= WL_DOOM_DMG && !(e.stunT > 0)) {
+        e.wlHurt = 0;
+        e.stunT = WL_STUN;
+        banner = { text: "WARLORD STUNNED", timer: 2, color: C.gold };
+        tone("wave");
+      }
+    }
     // Weapons (bullets and melee) put an enemy on you for five seconds; abilities
     // do not, so the extra heat always comes from the player's own shots.
     if (type === "bullet" || type === "melee") e.aggroT = 5;
@@ -7541,7 +7575,91 @@
     tone("summon");
   }
 
+  const WL_JUMP_WIND = 1;
+  const WL_JUMP_AIR = 0.5;
+  const WL_DOOM_WIND = 5;
+  const WL_DOOM_DMG = 50;
+  const WL_STUN = 5;
+
+  function updateWarlord(e, dt) {
+    // Stunned: no actions, no weak spot.
+    if (e.stunT > 0) {
+      e.stunT -= dt;
+      return;
+    }
+    if (e.stunStarT == null) e.stunStarT = 0;
+    e.stunStarT += dt;
+
+    // Doom windup: 50 damage in 5 seconds or the player takes 1 (lethal).
+    if (e.doomT > 0) {
+      e.doomT -= dt;
+      if (e.doomT <= 0) {
+        if (e.doomHp < WL_DOOM_DMG) {
+          burst(player.x, 1, player.z, "#ff5a5a", 10, 22, 20);
+          screenFlash = 1;
+          killPlayer();
+        } else {
+          e.doomT = 0;
+          e.doomHp = 0;
+        }
+      }
+    } else {
+      e.doomCd = (e.doomCd == null ? 10 : e.doomCd) - dt;
+      if (e.doomCd <= 0) {
+        e.doomCd = 14;
+        e.doomT = WL_DOOM_WIND;
+        e.doomHp = 0;
+        banner = { text: "THE WARLORD MARKS YOU  ·  HIT IT", timer: 2.2, color: "#ff8a8a" };
+        tone("explode");
+      }
+    }
+
+    // Jump attack: wind up, mark the ground, leap, shockwave.
+    if (e.wjPhase === 1) {
+      e.wjT -= dt;
+      if (e.wjT <= 0) {
+        e.wjPhase = 2;
+        e.wjT = WL_JUMP_AIR;
+      }
+      return;
+    }
+    if (e.wjPhase === 2) {
+      e.wjT -= dt;
+      if (e.wjT <= 0) {
+        const R = e.wjR;
+        spawnShockwave(e.wjX, e.wjZ, R * 2, 0xff6b6b, 0.55);
+        burst(e.wjX, 0.6, e.wjZ, "#ff8a8a", 8, 20, 18);
+        e.x = e.wjX;
+        e.z = e.wjZ;
+        e.mesh.position.set(e.x, 0, e.z);
+        const dx = player.x - e.wjX;
+        const dz = player.z - e.wjZ;
+        if (dx * dx + dz * dz <= (R * 2) * (R * 2)) {
+          applySlow(player, 3, 0.8);
+        }
+        e.wjPhase = 0;
+        e.wjCd = 5;
+        tone("explode");
+      }
+      return;
+    }
+    e.wjCd = (e.wjCd || 0) - dt;
+    if (e.wjCd <= 0) {
+      e.wjCd = 6;
+      e.wjPhase = 1;
+      e.wjT = WL_JUMP_WIND;
+      e.wjR = 9;
+      e.wjX = player.x;
+      e.wjZ = player.z;
+      tone("cool");
+    }
+  }
+
   function updateBossAbilities(e, dt) {
+    if (e.warlord) {
+      updateWarlord(e, dt);
+      return;
+    }
     if (!e.bossEnraged && e.hp <= e.maxHp * BOSS_RUSH_FRACTION) {
       e.bossEnraged = true;
       e.dashPhase = 0;
@@ -8803,6 +8921,12 @@
     } else if (e.type === BOSS_TYPE) {
       // Big finish: shockwave rings and a particle burst, no damage at all.
       bossExplosion(e);
+      if (!level2) {
+        level2Unlocked = true;
+        try {
+          localStorage.setItem("weakspot3d_l2", "1");
+        } catch (err) {}
+      }
     }
     scene.remove(e.mesh);
     if (mode === "coop" && onlineRole === "host" && e.netId) {
@@ -9226,6 +9350,7 @@
   }
 
   function bossCoreExposed(e) {
+    if (e.warlord) return !(e.stunT > 0);
     if (e.dashPhase > 0) return true;
     if (bossLaser && bossLaser.e === e) return true;
     return false;
@@ -10956,6 +11081,16 @@
     makeGroundShield(5.6, bz - 10.0, -0.5);
     makeGroundShield(-2.4, bz - 11.4, 1.9);
     sentinelBoss = spawnEnemy(BOSS_TYPE, BOSS_POS.x, BOSS_POS.z);
+    if (sentinelBoss && level2) {
+      sentinelBoss.warlord = true;
+      sentinelBoss.hp = 400;
+      sentinelBoss.maxHp = 400;
+      sentinelBoss.wjCd = 4;
+      sentinelBoss.doomT = 0;
+      sentinelBoss.doomHp = 0;
+      sentinelBoss.stunT = 0;
+      sentinelBoss.bossGuarded = false;
+    }
     if (sentinelBoss) {
       sentinelBoss.dormant = true;
       sentinelBoss.area = LEVEL_AREAS.length - 1;
@@ -12955,6 +13090,11 @@
     octx.fillStyle = C.gold;
     octx.font = "bold 18px " + FONT;
     octx.fillText("START", W / 2, sb.y + 26);
+    if (level2Unlocked) {
+      octx.fillStyle = "#ff9ae6";
+      octx.font = "bold 15px " + FONT;
+      octx.fillText("LEVEL 2  ·  THE DARK", W / 2, sb.y + sb.h + 30);
+    }
 
     const gb = GARAGE_BTN;
     octx.fillStyle = "rgba(30,80,120,0.30)";
@@ -14312,6 +14452,20 @@
     for (let i = hbCursor; i < hbMeshes.length; i++) hbMeshes[i].visible = false;
   }
 
+  function drawStunStars(x, y, t) {
+    octx.save();
+    octx.fillStyle = "#ffe08a";
+    for (let i = 0; i < 3; i++) {
+      const a = t * 3 + (i * TAU) / 3;
+      const sx = x + Math.cos(a) * 14;
+      const sy = y - 26 + Math.sin(a) * 5;
+      octx.beginPath();
+      octx.arc(sx, sy, 3, 0, TAU);
+      octx.fill();
+    }
+    octx.restore();
+  }
+
   function drawWorldAnnotations() {
     const m = mouseScreen();
 
@@ -14319,6 +14473,18 @@
       const p = projectTo(player.x, BULLET_Y, player.z);
       const px = p.x;
       const py = p.y;
+
+      for (let si = 0; si < enemies.length; si++) {
+        const se = enemies[si];
+        if (!se.dead && se.stunT > 0) {
+          const sp = projectTo(se.x, 2.6, se.z);
+          drawStunStars(sp.x, sp.y, time);
+        }
+      }
+      if (player.stun > 0) {
+        const pp2 = projectTo(player.x, 2.0, player.z);
+        drawStunStars(pp2.x, pp2.y, time);
+      }
 
       const portal = portalNear();
       if (portal) {
@@ -14631,6 +14797,19 @@
       if (state === "playing" || state === "dead") drawHud();
     } else {
       drawParticlesFx();
+    }
+
+    if (level2 && (state === "playing" || state === "dead") && !paused) {
+      const c = projectTo(player.x, 0.6, player.z);
+      const lit =
+        attachmentOn(selectedWeapon, "flashlight") ||
+        attachmentOn(selectedWeapon, "laser");
+      const radius = lit ? 300 : 130;
+      const g = octx.createRadialGradient(c.x, c.y, radius * 0.55, c.x, c.y, radius);
+      g.addColorStop(0, "rgba(0,0,0,0)");
+      g.addColorStop(1, "rgba(0,0,0,0.96)");
+      octx.fillStyle = g;
+      octx.fillRect(0, 0, W, H);
     }
 
     if (screenFlash > 0) {
