@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r253";
+  const BUILD = "20261203r254";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3147,6 +3147,9 @@
       } else if (state === "attachments") {
         state = "garage";
         mouseDown = false;
+      } else if (state === "skills") {
+        state = "title";
+        mouseDown = false;
       } else if (state === "levelselect") {
         state = "title";
         mouseDown = false;
@@ -3241,6 +3244,12 @@
       if (pointInRect(p.x, p.y, SANDBOX_BTN)) {
         runMode = "sandbox";
         startGame();
+        mouseDown = false;
+        tone("cool");
+        return;
+      }
+      if (pointInRect(p.x, p.y, SKILLS_BTN)) {
+        state = "skills";
         mouseDown = false;
         tone("cool");
         return;
@@ -3363,6 +3372,20 @@
       }
       if (pointInRect(p.x, p.y, ACC_BACK)) {
         state = "settings";
+        mouseDown = false;
+        tone("cool");
+      }
+      return;
+    }
+    if (state === "skills") {
+      refreshRect();
+      const p = mouseScreen();
+      if (pointInRect(p.x, p.y, SKILL_NODE)) {
+        if (skillHover >= 0) buySkill(SKILL_DEFS[skillHover].id);
+        return;
+      }
+      if (pointInRect(p.x, p.y, LVL_BACK)) {
+        state = "title";
         mouseDown = false;
         tone("cool");
       }
@@ -4441,7 +4464,7 @@
     state = "playing";
     mode =
       runMode === "cards" || runMode === "sandbox" ? runMode : "waves";
-    cardsActive = runMode === "cards" || runMode === "sandbox";
+    cardsActive = runMode === "sandbox";
     sandboxMode = runMode === "sandbox";
     cardChoice = null;
     clearTurret();
@@ -13173,6 +13196,16 @@
     octx.font = "bold 15px " + FONT;
     octx.fillText("ONLINE PLAY", ob.x + ob.w / 2, ob.y + 25);
 
+    const kb = SKILLS_BTN;
+    octx.fillStyle = "rgba(111,208,255,0.10)";
+    octx.fillRect(kb.x, kb.y, kb.w, kb.h);
+    octx.strokeStyle = "#4a7f9c";
+    octx.lineWidth = 1.5;
+    octx.strokeRect(kb.x + 0.5, kb.y + 0.5, kb.w - 1, kb.h - 1);
+    octx.fillStyle = "#9fd8ff";
+    octx.font = "bold 13px " + FONT;
+    octx.fillText("SKILL TREE", kb.x + kb.w / 2, kb.y + 20);
+
     const cb2 = CARDS_BTN;
     octx.fillStyle = "rgba(255,217,94,0.12)";
     octx.fillRect(cb2.x, cb2.y, cb2.w, cb2.h);
@@ -13414,6 +13447,106 @@
     octx.fillText("PROGRESS IS SAVED TO THE ACCOUNT YOU SIGN IN WITH", W / 2, 462);
 
     const bb = ACC_BACK;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(bb.x, bb.y, bb.w, bb.h);
+    octx.strokeStyle = C.gold;
+    octx.lineWidth = 2;
+    octx.strokeRect(bb.x + 0.5, bb.y + 0.5, bb.w - 1, bb.h - 1);
+    octx.fillStyle = C.gold;
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("BACK", W / 2, bb.y + 25);
+    octx.textAlign = "left";
+  }
+
+  const SKILLS_BTN = { x: W / 2 - 100, y: 592, w: 200, h: 30 };
+  const SKILL_DEFS = [
+    {
+      id: "test",
+      name: "TEST",
+      desc: "test",
+      max: 20,
+      x: 0,
+      y: 0,
+    },
+  ];
+  const skillLevels = {};
+  try {
+    skillLevels.raw = JSON.parse(localStorage.getItem("weakspot3d_skills") || "{}");
+  } catch (err) {
+    skillLevels.raw = {};
+  }
+  let skillHover = -1;
+  const SKILL_NODE = { x: W / 2 - 40, y: 250, w: 80, h: 80 };
+
+  function skillLevel(id) {
+    return skillLevels.raw[id] | 0;
+  }
+
+  function buySkill(id) {
+    const def = SKILL_DEFS.find((d) => d.id === id);
+    if (!def) return;
+    const cur = skillLevel(id);
+    if (cur >= def.max) return;
+    skillLevels.raw[id] = cur + 1;
+    try {
+      localStorage.setItem("weakspot3d_skills", JSON.stringify(skillLevels.raw));
+    } catch (err) {}
+    tone("cool");
+  }
+
+  function drawSkills() {
+    octx.fillStyle = "rgba(6,9,14,0.9)";
+    octx.fillRect(0, 0, W, H);
+    octx.textAlign = "center";
+    octx.fillStyle = C.text;
+    octx.font = "bold 42px " + FONT;
+    octx.fillText("SKILL TREE", W / 2, 118);
+    octx.fillStyle = C.dim;
+    octx.font = "12px " + FONT;
+    octx.fillText("CLICK A NODE TO SPEND A POINT", W / 2, 148);
+
+    const mp = mouseScreen();
+    skillHover = -1;
+    for (let i = 0; i < SKILL_DEFS.length; i++) {
+      const d = SKILL_DEFS[i];
+      const r = SKILL_NODE;
+      const lvl = skillLevel(d.id);
+      const over = pointInRect(mp.x, mp.y, r);
+      if (over) skillHover = i;
+      octx.fillStyle = over ? "rgba(40,90,130,0.85)" : "rgba(18,26,36,0.9)";
+      octx.fillRect(r.x, r.y, r.w, r.h);
+      octx.strokeStyle = lvl > 0 ? "#6fd0ff" : "#3a4a5c";
+      octx.lineWidth = 2;
+      octx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+      octx.fillStyle = lvl >= d.max ? C.gold : C.text;
+      octx.font = "bold 14px " + FONT;
+      octx.fillText(d.name, r.x + r.w / 2, r.y + 34);
+      octx.fillStyle = C.dim;
+      octx.font = "11px " + FONT;
+      octx.fillText(lvl + " / " + d.max, r.x + r.w / 2, r.y + 54);
+    }
+
+    if (skillHover >= 0) {
+      const d = SKILL_DEFS[skillHover];
+      const bx = SKILL_NODE.x + SKILL_NODE.w + 14;
+      const by = SKILL_NODE.y;
+      octx.fillStyle = "rgba(8,12,18,0.96)";
+      octx.fillRect(bx, by, 220, 78);
+      octx.strokeStyle = "#6fd0ff";
+      octx.lineWidth = 1;
+      octx.strokeRect(bx + 0.5, by + 0.5, 219, 77);
+      octx.textAlign = "left";
+      octx.fillStyle = C.text;
+      octx.font = "bold 13px " + FONT;
+      octx.fillText(d.name, bx + 10, by + 20);
+      octx.fillStyle = C.dim;
+      octx.font = "11px " + FONT;
+      octx.fillText(d.desc, bx + 10, by + 40);
+      octx.fillText("LEVEL " + skillLevel(d.id) + " / " + d.max, bx + 10, by + 58);
+      octx.textAlign = "center";
+    }
+
+    const bb = LVL_BACK;
     octx.fillStyle = "rgba(255,217,94,0.12)";
     octx.fillRect(bb.x, bb.y, bb.w, bb.h);
     octx.strokeStyle = C.gold;
@@ -14975,6 +15108,7 @@
     }
     else if (state === "account") drawAccount();
     else if (state === "levelselect") drawLevelSelect();
+    else if (state === "skills") drawSkills();
     else if (state === "dead") drawDead();
     else if (paused) drawPaused();
 
