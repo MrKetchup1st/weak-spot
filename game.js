@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r243";
+  const BUILD = "20261203r244";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -14323,13 +14323,6 @@
         octx.strokeStyle = "rgba(120,220,255,0.30)";
         octx.lineWidth = 1;
         octx.stroke();
-      } else {
-        octx.strokeStyle = "rgba(160,220,255,0.14)";
-        octx.lineWidth = 1;
-        octx.beginPath();
-        octx.moveTo(px, py);
-        octx.lineTo(m.x, m.y);
-        octx.stroke();
       }
 
       const q = projectTo(aimPoint.x, AIM_Y + 0.02, aimPoint.z);
@@ -14608,6 +14601,8 @@
   }
 
   function drawOverlay() {
+    const wantCursor = state === "playing" && !paused ? "none" : "default";
+    if (view.style.cursor !== wantCursor) view.style.cursor = wantCursor;
     octx.clearRect(0, 0, W, H);
 
     if (!bridgeCut && !sentinelCut) {
