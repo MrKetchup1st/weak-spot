@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r233";
+  const BUILD = "20261203r234";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -11772,7 +11772,11 @@
             const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
             const rr = e.weakR + b.r;
             if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
-              weakSpotHit(e, b.damage, b.staff ? "laser" : "bullet");
+              weakSpotHit(
+                e,
+                b.sniper ? Math.max(4, e.maxHp * 0.7) : b.damage,
+                b.staff ? "laser" : "bullet"
+              );
               b.dead = true;
               hit = true;
               break;
@@ -11789,7 +11793,7 @@
             b.dead = true;
             const applied = damageEnemyBody(
               e,
-              b.damage,
+              b.sniper ? Math.max(4, e.maxHp * 0.7) : b.damage,
               b.staff ? "laser" : "bullet"
             );
             if (e.type === "lead" && !b.staff) leadSparks(b.x, b.z);
@@ -15785,7 +15789,7 @@
             b.railHits++;
             const applied = damageEnemyBody(
               e,
-              b.damage,
+              b.sniper ? Math.max(4, e.maxHp * 0.7) : b.damage,
               b.staff ? "laser" : "bullet"
             );
             if (e.type === "lead" && !b.staff) leadSparks(b.x, b.z);
@@ -15822,7 +15826,11 @@
           const wz = e.z + Math.sin(e.weakAngle) * e.orbit;
           const rr = e.weakR + b.r;
           if (segDist2(b.px, b.pz, b.x, b.z, wx, wz) < rr * rr) {
-            weakSpotHit(e, b.damage, b.staff ? "laser" : "bullet");
+            weakSpotHit(
+                e,
+                b.sniper ? Math.max(4, e.maxHp * 0.7) : b.damage,
+                b.staff ? "laser" : "bullet"
+              );
             b.dead = true;
             hit = true;
             break;
