@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r260";
+  const BUILD = "20261203r261";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -13524,6 +13524,11 @@
   const SKILL_RESET = { x: W / 2 - 110, y: 486, w: 220, h: 34 };
 
   function resetSkills() {
+    const refund = skillLevels.raw.__spent || 0;
+    if (refund > 0) {
+      shards += refund;
+      persistBest();
+    }
     skillLevels.raw = {};
     try {
       localStorage.setItem("weakspot3d_skills", JSON.stringify(skillLevels.raw));
@@ -13536,7 +13541,11 @@
       player.overheated = false;
       player.shield = 0;
     }
-    banner = { text: "SKILLS RESET", timer: 1.8, color: "#ff9ae6" };
+    banner = {
+      text: refund > 0 ? "SKILLS RESET  ·  +" + refund + " SHARDS" : "SKILLS RESET",
+      timer: 1.8,
+      color: "#ff9ae6",
+    };
     tone("hurt");
   }
 
@@ -13572,6 +13581,7 @@
       return;
     }
     shards -= cost;
+    skillLevels.raw.__spent = (skillLevels.raw.__spent || 0) + cost;
     persistBest();
     skillLevels.raw[id] = cur + 1;
     try {
