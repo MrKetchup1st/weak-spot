@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r242";
+  const BUILD = "20261203r243";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -12214,8 +12214,11 @@
     if (state !== "playing" || mode === "pvp") return;
     const w = selectedWeapon;
     if (!WEAPON_ATTACHMENTS[w]) return;
-    const a = projectTo(player.x, 0.6, player.z);
-    const b = projectTo(aimPoint.x, 0.6, aimPoint.z);
+    // projectTo reuses one object, so capture each point before the next call.
+    const pa = projectTo(player.x, 0.6, player.z);
+    const a = { x: pa.x, y: pa.y };
+    const pb = projectTo(aimPoint.x, 0.6, aimPoint.z);
+    const b = { x: pb.x, y: pb.y };
     if (attachmentOn(w, "flashlight")) {
       const ang = Math.atan2(b.y - a.y, b.x - a.x);
       const len = Math.min(
