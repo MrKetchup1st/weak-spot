@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r238";
+  const BUILD = "20261203r239";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2385,6 +2385,13 @@
   } catch (err) {
     totalKills = 0;
   }
+  let shards = 0;
+  try {
+    shards =
+      parseInt(localStorage.getItem("weakspot3d_shards") || "0", 10) || 0;
+  } catch (err) {
+    shards = 0;
+  }
   try {
     bestWave =
       parseInt(localStorage.getItem("weakspot3d_best_wave") || "0", 10) || 0;
@@ -3494,6 +3501,7 @@
         "weakspot3d_best_wave",
         String(bestWave)
       );
+      localStorage.setItem("weakspot3d_shards", String(shards));
       localStorage.setItem(
         "weakspot3d_graphics",
         String(graphicsLevel)
@@ -4392,6 +4400,7 @@
       LEVEL_BRANCHES[i].onExit = Math.random() < 0.5;
     }
     arenaGateSummoned = false;
+    clearShardPickups();
     bridgeState = 0;
     bridgeT = 0;
     bridgeCut = null;
@@ -7588,6 +7597,10 @@
         15,
         10
       );
+    }
+    const drops = 2 + ((Math.random() * 3) | 0);
+    for (let i = 0; i < drops; i++) {
+      spawnShardPickup(e.x + rand(-2.2, 2.2), e.z + rand(-2.2, 2.2));
     }
     clearBossLaser();
     bossRed = 0;
@@ -11304,6 +11317,48 @@
     pottery.length = 0;
   }
 
+  const SHARD_GEM_GEO = new THREE.OctahedronGeometry(0.26, 0);
+  const SHARD_GEM_MAT = new THREE.MeshLambertMaterial({
+    color: 0xff7ad9,
+    emissive: 0x5a1246,
+  });
+  const shardPickups = [];
+
+  function spawnShardPickup(x, z) {
+    const m = new THREE.Mesh(SHARD_GEM_GEO, SHARD_GEM_MAT);
+    m.position.set(x, 0.55, z);
+    m.scale.set(0.8, 1.3, 0.8);
+    m.rotation.y = Math.random() * TAU;
+    scene.add(m);
+    shardPickups.push({ x: x, z: z, mesh: m, t: Math.random() * TAU });
+  }
+
+  function clearShardPickups() {
+    for (let i = 0; i < shardPickups.length; i++) scene.remove(shardPickups[i].mesh);
+    shardPickups.length = 0;
+  }
+
+  function updateShards(dt) {
+    for (let i = shardPickups.length - 1; i >= 0; i--) {
+      const s = shardPickups[i];
+      s.t += dt;
+      s.mesh.position.y = 0.55 + Math.sin(s.t * 2.4) * 0.12;
+      s.mesh.rotation.y += dt * 2.2;
+      const dx = player.x - s.x;
+      const dz = player.z - s.z;
+      if (dx * dx + dz * dz < 1.2 * 1.2) {
+        shards += 1;
+        burst(s.x, 0.7, s.z, "#ff9ae6", 5, 10, 8);
+        burst(s.x, 0.7, s.z, "#ffffff", 2, 5, 4);
+        tone("cool");
+        scene.remove(s.mesh);
+        shardPickups.splice(i, 1);
+        persistBest();
+        banner = { text: "SHARD  ·  " + shards, timer: 1.0, color: "#ff9ae6" };
+      }
+    }
+  }
+
   function smashPot(p) {
     if (p.dead) return;
     p.dead = true;
@@ -11330,6 +11385,8 @@
       const old = pottery.shift();
       scene.remove(old.mesh);
     }
+    // One shard in ten.
+    if (Math.random() < 0.1) spawnShardPickup(p.x, p.z);
   }
 
   function updatePots(dt) {
@@ -11475,6 +11532,7 @@
     updateBossLaser(dt);
     updateGates(dt);
     updatePots(dt);
+    updateShards(dt);
     updateBridgeEvent(dt);
     updateDungeonAmbush();
     updateArena(dt);
@@ -12093,6 +12151,8 @@
       octx.fillStyle = C.dim;
       octx.font = "13px " + FONT;
       octx.fillText("KILLS " + score, 19, 56);
+      octx.fillStyle = "#ff9ae6";
+      octx.fillText("SHARDS " + shards, 19, 74);
       octx.textAlign = "right";
       octx.fillStyle = coopLives <= 2 ? C.alert : C.dim;
       octx.fillText("LIVES " + coopLives, W - 18, 34);
@@ -12108,6 +12168,8 @@
       octx.fillStyle = C.dim;
       octx.font = "13px " + FONT;
       octx.fillText("KILLS " + score, 19, 56);
+      octx.fillStyle = "#ff9ae6";
+      octx.fillText("SHARDS " + shards, 19, 74);
       octx.textAlign = "right";
       octx.fillText("BEST " + best, W - 18, 34);
       octx.textAlign = "left";
