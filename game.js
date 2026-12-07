@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r262";
+  const BUILD = "20261203r263";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -11666,8 +11666,16 @@
 
   const SHARD_GEM_GEO = new THREE.OctahedronGeometry(0.26, 0);
   const SHARD_GEM_MAT = new THREE.MeshLambertMaterial({
+    color: 0xff9ae6,
+    emissive: 0xb02a86,
+  });
+  const SHARD_HALO_GEO = new THREE.SphereGeometry(0.5, 10, 8);
+  const SHARD_HALO_MAT = new THREE.MeshBasicMaterial({
     color: 0xff7ad9,
-    emissive: 0x5a1246,
+    transparent: true,
+    opacity: 0.28,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
   const shardPickups = [];
 
@@ -11676,6 +11684,10 @@
     m.position.set(x, 0.55, z);
     m.scale.set(0.8, 1.3, 0.8);
     m.rotation.y = Math.random() * TAU;
+    const halo = new THREE.Mesh(SHARD_HALO_GEO, SHARD_HALO_MAT);
+    halo.position.y = 0.0;
+    m.add(halo);
+    m.userData.halo = halo;
     scene.add(m);
     shardPickups.push({ x: x, z: z, mesh: m, t: Math.random() * TAU });
   }
@@ -11691,6 +11703,11 @@
       s.t += dt;
       s.mesh.position.y = 0.55 + Math.sin(s.t * 2.4) * 0.12;
       s.mesh.rotation.y += dt * 2.2;
+      if (s.mesh.userData.halo) {
+        const k = 0.85 + 0.25 * Math.sin(s.t * 3.4);
+        s.mesh.userData.halo.scale.setScalar(k);
+        s.mesh.userData.halo.material.opacity = 0.18 + 0.14 * (k - 0.6);
+      }
       const dx = player.x - s.x;
       const dz = player.z - s.z;
       if (dx * dx + dz * dz < 1.2 * 1.2) {
@@ -11705,6 +11722,8 @@
       }
     }
   }
+
+  let potDryStreak = 0;
 
   function smashPot(p) {
     if (p.dead) return;
@@ -11733,7 +11752,11 @@
       scene.remove(old.mesh);
     }
     // One shard in ten.
-    if (Math.random() < 0.1) spawnShardPickup(p.x, p.z);
+    potDryStreak++;
+    if (potDryStreak >= 30 || Math.random() < 0.05) {
+      potDryStreak = 0;
+      spawnShardPickup(p.x, p.z);
+    }
   }
 
   function updatePots(dt) {
