@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r235";
+  const BUILD = "20261203r236";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -5635,8 +5635,9 @@
       return false;
     }
     if (e.type === BOSS_TYPE) {
-      // The boss cannot be one-shot, but it takes the weapon's own damage.
-      damageEnemyBody(e, dmg, type);
+      // The boss cannot be one-shot, but its core takes triple damage.
+      damageEnemyBody(e, dmg * 3, type);
+      burst(e.x, 2.2, e.z, "#9fd8ff", 4, 12, 10);
       return false;
     }
     killEnemy(e);
@@ -7433,18 +7434,18 @@
       burst(e.x, 2.4, e.z, "#ff5a5a", 5, 16, 26);
       tone("explode");
     }
-    if (e.bossEnraged) {
-      e.bossFlashT += dt;
-      const k = 0.5 + 0.5 * Math.sin(e.bossFlashT * 14);
-      bossMat.emissive.setRGB(0.15 + 0.55 * k, 0.02, 0.02);
-      return;
-    }
-
     // A blue core is a protected core: it cannot be cracked while dashing.
     const guarded = e.dashPhase > 0;
     if (guarded !== e.bossGuarded) {
       e.bossGuarded = guarded;
       e.weakMesh.material = guarded ? weakMatShielded : weakMat;
+    }
+
+    if (e.bossEnraged) {
+      e.bossFlashT += dt;
+      const k = 0.5 + 0.5 * Math.sin(e.bossFlashT * 14);
+      bossMat.emissive.setRGB(0.15 + 0.55 * k, 0.02, 0.02);
+      return;
     }
 
     // Laser: the boss plants itself for the telegraph and the whole beam.
