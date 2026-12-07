@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r251";
+  const BUILD = "20261203r252";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -690,6 +690,9 @@
   let indexScroll = 0;
   let enemyIndexCategory = "NONE";
   const START_RECT = { x: W / 2 - 100, y: 478, w: 200, h: 38 };
+  const LVL1_RECT = { x: W / 2 - 150, y: 250, w: 300, h: 56 };
+  const LVL2_RECT = { x: W / 2 - 150, y: 324, w: 300, h: 56 };
+  const LVL_BACK = { x: W / 2 - 90, y: 440, w: 180, h: 38 };
 
   // ---------------------------------------------------------------------------
   // DOM / three.js setup
@@ -3144,6 +3147,9 @@
       } else if (state === "attachments") {
         state = "garage";
         mouseDown = false;
+      } else if (state === "levelselect") {
+        state = "title";
+        mouseDown = false;
       } else if (state === "account") {
         state = "settings";
         mouseDown = false;
@@ -3240,20 +3246,9 @@
         return;
       }
       if (pointInRect(p.x, p.y, START_RECT)) {
-        runMode = "waves";
-        level2 = false;
-        startGame();
-        mouseDown = true;
-      }
-      if (
-        level2Unlocked &&
-        state === "title" &&
-        p.y > START_RECT.y + START_RECT.h + 6 &&
-        p.y < START_RECT.y + START_RECT.h + 48 &&
-        Math.abs(p.x - (START_RECT.x + START_RECT.w / 2)) < 110
-      ) {
-        startLevel2();
-        mouseDown = true;
+        state = "levelselect";
+        mouseDown = false;
+        tone("cool");
         return;
       }
       return;
@@ -3368,6 +3363,30 @@
       }
       if (pointInRect(p.x, p.y, ACC_BACK)) {
         state = "settings";
+        mouseDown = false;
+        tone("cool");
+      }
+      return;
+    }
+    if (state === "levelselect") {
+      refreshRect();
+      const p = mouseScreen();
+      if (pointInRect(p.x, p.y, LVL1_RECT)) {
+        level2 = false;
+        runMode = "waves";
+        startGame();
+        mouseDown = true;
+        return;
+      }
+      if (level2Unlocked && pointInRect(p.x, p.y, LVL2_RECT)) {
+        level2 = true;
+        runMode = "waves";
+        startGame();
+        mouseDown = true;
+        return;
+      }
+      if (pointInRect(p.x, p.y, LVL_BACK)) {
+        state = "title";
         mouseDown = false;
         tone("cool");
       }
@@ -13406,6 +13425,54 @@
     octx.textAlign = "left";
   }
 
+  function drawLevelSelect() {
+    octx.fillStyle = "rgba(6,9,14,0.9)";
+    octx.fillRect(0, 0, W, H);
+    octx.textAlign = "center";
+    octx.fillStyle = C.text;
+    octx.font = "bold 42px " + FONT;
+    octx.fillText("CHOOSE LEVEL", W / 2, 140);
+    octx.fillStyle = C.dim;
+    octx.font = "12px " + FONT;
+    octx.fillText("PICK WHERE TO DROP IN", W / 2, 172);
+
+    const rows = [
+      { r: LVL1_RECT, title: "LEVEL 1", sub: "THE SENTINEL", color: "#6fd0ff", open: true },
+      {
+        r: LVL2_RECT,
+        title: "LEVEL 2  ·  THE DARK",
+        sub: level2Unlocked ? "THE WARLORD" : "LOCKED  ·  BEAT THE SENTINEL",
+        color: level2Unlocked ? "#ff9ae6" : "#4a5a6e",
+        open: level2Unlocked,
+      },
+    ];
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      octx.fillStyle = row.open ? "rgba(20,30,44,0.9)" : "rgba(10,14,20,0.9)";
+      octx.fillRect(row.r.x, row.r.y, row.r.w, row.r.h);
+      octx.strokeStyle = row.color;
+      octx.lineWidth = 2;
+      octx.strokeRect(row.r.x + 0.5, row.r.y + 0.5, row.r.w - 1, row.r.h - 1);
+      octx.fillStyle = row.color;
+      octx.font = "bold 20px " + FONT;
+      octx.fillText(row.title, row.r.x + row.r.w / 2, row.r.y + 26);
+      octx.fillStyle = C.dim;
+      octx.font = "11px " + FONT;
+      octx.fillText(row.sub, row.r.x + row.r.w / 2, row.r.y + 44);
+    }
+
+    const bb = LVL_BACK;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(bb.x, bb.y, bb.w, bb.h);
+    octx.strokeStyle = C.gold;
+    octx.lineWidth = 2;
+    octx.strokeRect(bb.x + 0.5, bb.y + 0.5, bb.w - 1, bb.h - 1);
+    octx.fillStyle = C.gold;
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("BACK", W / 2, bb.y + 25);
+    octx.textAlign = "left";
+  }
+
   function drawSettingsButton() {
     const ab = ACCOUNT_BTN;
     octx.textAlign = "center";
@@ -14907,6 +14974,7 @@
       drawSettingsButton();
     }
     else if (state === "account") drawAccount();
+    else if (state === "levelselect") drawLevelSelect();
     else if (state === "dead") drawDead();
     else if (paused) drawPaused();
 
