@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r224";
+  const BUILD = "20261203r225";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -10721,13 +10721,49 @@
     buildNav();
   }
 
+  // The exit gate sits at z 592: anything spawned south of it would be stuck
+  // behind the bars, so ambush spawns are pulled back into the room.
+  const AMBUSH_GATE_Z = 592;
+
+  function ambushPoint() {
+    for (let i = 0; i < 40; i++) {
+      const pt = randomRoomPoint("d5", 3);
+      if (pt.z < AMBUSH_GATE_Z - 5) return pt;
+    }
+    const r = ROOM_BY_ID["d5"];
+    return { x: r.x, z: AMBUSH_GATE_Z - 7 };
+  }
+
+  function pullBehindGate() {
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead || !e.ambush) continue;
+      if (e.z <= AMBUSH_GATE_Z - 3) continue;
+      const pt = ambushPoint();
+      burst(e.x, 1, e.z, "#ffe08a", 4, 8, 8);
+      e.x = pt.x;
+      e.z = pt.z;
+      e.mesh.position.set(pt.x, e.mesh.position.y, pt.z);
+      burst(pt.x, 1, pt.z, "#86d9ff", 4, 8, 8);
+      tone("summon");
+    }
+    for (let i = 0; i < markers.length; i++) {
+      const m = markers[i];
+      if (!m.ambush) continue;
+      if (m.z <= AMBUSH_GATE_Z - 3) continue;
+      const pt = ambushPoint();
+      m.x = pt.x;
+      m.z = pt.z;
+    }
+  }
+
   function updateDungeonAmbush() {
     if (dungeonAmbush === 0) {
       if (!roomContains("d5", player.x, player.z)) return;
       dungeonAmbush = 1;
       sealAmbushGates(false);
       for (let k = 0; k < 5; k++) {
-        const pt = randomRoomPoint("d5", 3);
+        const pt = ambushPoint();
         markers.push({
           x: pt.x,
           z: pt.z,
@@ -10740,6 +10776,7 @@
       banner = { text: "THE WAY SEALS", timer: 1.8, color: "#ff8a8a" };
       tone("explode");
     } else if (dungeonAmbush === 1) {
+      pullBehindGate();
       let alive = 0;
       for (let i = 0; i < enemies.length; i++) {
         if (!enemies[i].dead && enemies[i].ambush) alive++;
