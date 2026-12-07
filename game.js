@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r226";
+  const BUILD = "20261203r227";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -878,6 +878,12 @@
       d: ROOM_D,
     });
     LEVEL_AREAS.push({ name: ROOM_NAMES[i], room: id, waves: [idx, idx] });
+    if (SPAWN_WAVES.indexOf(idx) !== -1) {
+      LEVEL_GATES.push(
+        { x: cx, z: top - 1, w: 46, d: 1.6, area: idx, hordeGate: idx },
+        { x: cx, z: top + ROOM_D + 1, w: 46, d: 1.6, area: idx, hordeGate: idx }
+      );
+    }
 
     // Approach corridor to the next room (or the boss hall).
     const gap = ROOM_GAPS[i];
@@ -9747,6 +9753,7 @@
       tone("explode");
     } else if (SPAWN_WAVES.indexOf(i) !== -1) {
       startWave(i);
+      sealHordeGates(i, false);
       banner = {
         text: area.name + "  ·  WAVE " + i,
         timer: 2.6,
@@ -9992,6 +9999,21 @@
         g.mesh.visible = false;
       }
     }
+  }
+
+  function sealHordeGates(area, open) {
+    let any = false;
+    for (let i = 0; i < GATES.length; i++) {
+      const g = GATES[i];
+      if (g.hordeGate !== area) continue;
+      g.open = open;
+      g.opening = false;
+      g.t = 0;
+      g.mesh.visible = !open;
+      g.mesh.position.y = 1.6;
+      any = true;
+    }
+    if (any) buildNav();
   }
 
   function sealArenaGates(open) {
@@ -11588,6 +11610,7 @@
           tone("wave");
         } else {
           openGate(areaIndex);
+          sealHordeGates(areaIndex, true);
           if (cardsActive && wave >= 3 && wave % 3 === 0) {
             cardChoice = { options: rollCards(3) };
             banner = {
