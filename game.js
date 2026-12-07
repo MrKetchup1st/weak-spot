@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r256";
+  const BUILD = "20261203r257";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3375,6 +3375,10 @@
       const p = mouseScreen();
       if (pointInRect(p.x, p.y, SKILL_NODE)) {
         if (skillHover >= 0) buySkill(SKILL_DEFS[skillHover].id);
+        return;
+      }
+      if (pointInRect(p.x, p.y, SKILL_RESET)) {
+        resetSkills();
         return;
       }
       if (pointInRect(p.x, p.y, LVL_BACK)) {
@@ -13461,6 +13465,24 @@
   }
   let skillHover = -1;
   const SKILL_NODE = { x: W / 2 - 40, y: 250, w: 80, h: 80 };
+  const SKILL_RESET = { x: W / 2 - 110, y: 486, w: 220, h: 34 };
+
+  function resetSkills() {
+    skillLevels.raw = {};
+    try {
+      localStorage.setItem("weakspot3d_skills", JSON.stringify(skillLevels.raw));
+    } catch (err) {}
+    // Buffs go with the tree: card multipliers, rampage and heat are cleared too.
+    if (typeof cardDamageMul !== "undefined") cardDamageMul = 1;
+    if (typeof rampageTime !== "undefined") rampageTime = 0;
+    if (typeof player !== "undefined" && player) {
+      player.heat = 0;
+      player.overheated = false;
+      player.shield = 0;
+    }
+    banner = { text: "SKILLS RESET", timer: 1.8, color: "#ff9ae6" };
+    tone("hurt");
+  }
 
   function skillLevel(id) {
     return skillLevels.raw[id] | 0;
@@ -13539,6 +13561,16 @@
     octx.fillStyle = C.gold;
     octx.font = "bold 16px " + FONT;
     octx.fillText("BACK", W / 2, bb.y + 25);
+
+    const rb = SKILL_RESET;
+    octx.fillStyle = "rgba(255,138,138,0.10)";
+    octx.fillRect(rb.x, rb.y, rb.w, rb.h);
+    octx.strokeStyle = "#ff8a8a";
+    octx.lineWidth = 1.5;
+    octx.strokeRect(rb.x + 0.5, rb.y + 0.5, rb.w - 1, rb.h - 1);
+    octx.fillStyle = "#ff8a8a";
+    octx.font = "bold 13px " + FONT;
+    octx.fillText("RESET SKILLS", rb.x + rb.w / 2, rb.y + 22);
     octx.textAlign = "left";
   }
 
