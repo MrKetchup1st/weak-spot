@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r244";
+  const BUILD = "20261203r245";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -656,8 +656,11 @@
     return !!(equippedAttach[weapon] && equippedAttach[weapon][id]);
   }
   function toggleAttachment(weapon, id) {
-    if (!equippedAttach[weapon]) equippedAttach[weapon] = {};
-    equippedAttach[weapon][id] = !equippedAttach[weapon][id];
+    // One attachment slot per weapon: equipping one clears the others, and
+    // clicking the equipped one removes it.
+    const on = attachmentOn(weapon, id);
+    equippedAttach[weapon] = {};
+    if (!on) equippedAttach[weapon][id] = true;
     try {
       localStorage.setItem("weakspot3d_attach", JSON.stringify(equippedAttach));
     } catch (err) {}
@@ -14324,13 +14327,6 @@
         octx.lineWidth = 1;
         octx.stroke();
       }
-
-      const q = projectTo(aimPoint.x, AIM_Y + 0.02, aimPoint.z);
-      octx.strokeStyle = "rgba(120,220,255,0.55)";
-      octx.lineWidth = 2;
-      octx.beginPath();
-      octx.arc(q.x, q.y, 6, 0, TAU);
-      octx.stroke();
 
       if (hitscanBeamT > 0) {
         let ba = projectTo(player.x, BULLET_Y, player.z);
