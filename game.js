@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r228";
+  const BUILD = "20261203r229";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -9710,7 +9710,14 @@
     }
   }
 
-  function areaEnemiesLeft(area) {
+  function nextAreaAhead() {
+    for (let i = LEVEL_AREAS.length - 1; i > areaIndex; i--) {
+      if (roomContains(LEVEL_AREAS[i].room, player.x, player.z)) return i;
+    }
+    return -1;
+  }
+
+  function areaEnemiesLeft(i) {
     let n = 0;
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
@@ -11598,18 +11605,18 @@
         // sandbox: free roam, no wave progression
       } else if (cardChoice) {
         // wait for the player to pick a card
-      } else if (
-        areaIndex + 1 < LEVEL_AREAS.length &&
-        roomContains(LEVEL_AREAS[areaIndex + 1].room, player.x, player.z)
-      ) {
-        // Walking into the next room skips whatever is left of this one.
+      } else if (nextAreaAhead() > areaIndex) {
+        // Walking into any later battle room skips whatever is left behind.
+        const ahead = nextAreaAhead();
         if (areaActive) {
           for (let i = markers.length - 1; i >= 0; i--) {
-            if (markers[i].area === areaIndex) markers.splice(i, 1);
+            const a = markers[i].area;
+            if (a != null && a >= areaIndex && a < ahead) markers.splice(i, 1);
           }
+          for (let a = areaIndex; a < ahead; a++) sealHordeGates(a, true);
           banner = { text: "WAVE SKIPPED", timer: 1.4, color: "#9fb0c6" };
         }
-        areaIndex++;
+        areaIndex = ahead;
         areaActive = true;
         wave = areaIndex;
         beginArea(areaIndex);
