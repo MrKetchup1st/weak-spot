@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r231";
+  const BUILD = "20261203r232";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3618,21 +3618,31 @@
     const oz = ent.z;
     if (!circleWallHit(ent.x + dx, ent.z, r)) ent.x += dx;
     if (!circleWallHit(ent.x, ent.z + dz, r)) ent.z += dz;
-    // Wedged into a corner: both axes refused. Slide along the wall instead of
-    // grinding into the point forever.
-    if (ent.x === ox && ent.z === oz && (dx !== 0 || dz !== 0)) {
-      const len = Math.sqrt(dx * dx + dz * dz) || 1;
-      const step = len * 0.8;
-      const sx = (-dz / len) * step;
-      const sz = (dx / len) * step;
+    if (ent.x !== ox || ent.z !== oz) {
+      ent.slideDir = 0;
+      return;
+    }
+    if (dx === 0 && dz === 0) return;
+    // Blocked on both axes: wall-follow. The chosen side is remembered so the
+    // entity keeps sliding the same way instead of jittering at the corner, and
+    // it lets go as soon as a normal step works again.
+    const len = Math.sqrt(dx * dx + dz * dz) || 1;
+    const step = len * 0.9;
+    const px = -dz / len;
+    const pz = dx / len;
+    let dir = ent.slideDir || 1;
+    for (let t = 0; t < 2; t++) {
+      const sx = px * step * dir;
+      const sz = pz * step * dir;
       if (!circleWallHit(ent.x + sx, ent.z + sz, r)) {
         ent.x += sx;
         ent.z += sz;
-      } else if (!circleWallHit(ent.x - sx, ent.z - sz, r)) {
-        ent.x -= sx;
-        ent.z -= sz;
+        ent.slideDir = dir;
+        return;
       }
+      dir = -dir;
     }
+    ent.slideDir = 0;
   }
 
   function pushOutOfRect(ent, r, wl) {
