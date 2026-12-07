@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r229";
+  const BUILD = "20261203r230";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2277,6 +2277,11 @@
   let arenaWave = 0;
   let arenaToSpawn = 0;
   let arenaSpawnT = 0;
+  // Final warden wave: reinforcements arrive by parachute once half are down.
+  let arenaDrop = 0;
+  let arenaDropT = 0;
+  let arenaPlane = null;
+  const arenaChutes = [];
   let score = 0;
   let kills = 0;
   let intermission = 0;
@@ -4370,6 +4375,11 @@
     arenaWave = 0;
     arenaToSpawn = 0;
     arenaSpawnT = 0;
+    arenaDrop = 0;
+    arenaDropT = 0;
+    arenaPlane = null;
+    bigPlaneShadow.visible = false;
+    clearArenaChutes();
     resetLevelGates(sandboxMode);
     if (!sandboxMode) populateLevel();
     camera.zoom = 1;
@@ -5548,6 +5558,9 @@
 
   function damageEnemyBody(e, dmg, type) {
     e.dormant = false;
+    // Weapons (bullets and melee) put an enemy on you for five seconds; abilities
+    // do not, so the extra heat always comes from the player's own shots.
+    if (type === "bullet" || type === "melee") e.aggroT = 5;
     let d =
       dmg * (cardsActive ? cardDamageMul : 1) * damageTypeMul(e, type);
     if (e.type === "ghost" && d > 0) {
@@ -8963,6 +8976,18 @@
   planeShadow.visible = false;
   scene.add(planeShadow);
 
+  // A heavier transport shadow for the warden reinforcement drop: same shape,
+  // nearly twice the size, always shown (it is a scripted beat, not an ability).
+  const bigPlaneShadow = planeShadow.clone(true);
+  const bigPlaneMat = planeShadowMat.clone();
+  bigPlaneMat.opacity = 0.9;
+  bigPlaneShadow.traverse((o) => {
+    if (o.isMesh) o.material = bigPlaneMat;
+  });
+  bigPlaneShadow.scale.setScalar(2.2);
+  bigPlaneShadow.visible = false;
+  scene.add(bigPlaneShadow);
+
   let planeFlight = null;
   let planePending = null;
 
@@ -9068,6 +9093,12 @@
   }
 
   function updateEnemy(e, dt, tx, tz, targetId) {
+    // Wardens under a parachute hang until they touch down.
+    if (e.parachute) return;
+    if (e.aggroT > 0) {
+      e.aggroT -= dt;
+      if (e.dormant) e.dormant = false;
+    }
     if (e.dormant) {
       const ax = tx - e.x;
       const az = tz - e.z;
@@ -9078,7 +9109,7 @@
       }
       e.dormant = false;
       if (e.type === "siren") sirenAlert(e);
-    } else if (e.type !== BOSS_TYPE) {
+    } else if (e.type !== BOSS_TYPE && !(e.aggroT > 0)) {
       const ax = tx - e.x;
       const az = tz - e.z;
       if (ax * ax + az * az > AGGRO_LEASH * AGGRO_LEASH) {
@@ -10036,11 +10067,156 @@
     buildNav();
   }
 
+  // Reinforcement drop: a big transport shadow crosses the hall, then five
+  // wardens come down under parachutes that vanish on touchdown.
+  const ARENA_PLANE_SPEED = 46;
+  const ARENA_PLANE_LEAD = 38;
+  const ARENA_PLANE_TAIL = 62;
+
+  function startArenaPlaneFlyover(cx, cz) {
+    const ang = Math.random() * TAU;
+    const dx = Math.cos(ang);
+    const dz = Math.sin(ang);
+    arenaPlane = {
+      x: cx - dx * ARENA_PLANE_LEAD,
+      z: cz - dz * ARENA_PLANE_LEAD,
+      dx: dx,
+      dz: dz,
+      age: 0,
+      dur: (ARENA_PLANE_LEAD + ARENA_PLANE_TAIL) / ARENA_PLANE_SPEED,
+    };
+    bigPlaneShadow.rotation.y = Math.atan2(dx, dz);
+    bigPlaneShadow.position.set(arenaPlane.x, 0.022, arenaPlane.z);
+    bigPlaneShadow.visible = true;
+  }
+
+  function updateArenaPlane(dt) {
+    if (!arenaPlane) {
+      if (bigPlaneShadow.visible) bigPlaneShadow.visible = false;
+      return;
+    }
+    const f = arenaPlane;
+    f.age += dt;
+    if (f.age >= f.dur) {
+      arenaPlane = null;
+      bigPlaneShadow.visible = false;
+      return;
+    }
+    f.x += f.dx * ARENA_PLANE_SPEED * dt;
+    f.z += f.dz * ARENA_PLANE_SPEED * dt;
+    bigPlaneShadow.position.set(f.x, 0.022, f.z);
+  }
+
+  function makeParachute(x, y, z) {
+    const g = new THREE.Group();
+    const canopy = new THREE.Mesh(
+      new THREE.ConeGeometry(1.7, 1.15, 10),
+      new THREE.MeshLambertMaterial({ color: 0xeef3fa, emissive: 0x2a323c })
+    );
+    g.add(canopy);
+    const rim = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.7, 1.7, 0.1, 12, 1, true),
+      new THREE.MeshLambertMaterial({
+        color: 0xd9547a,
+        emissive: 0x3a1220,
+        side: THREE.DoubleSide,
+      })
+    );
+    rim.position.y = -0.5;
+    g.add(rim);
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0x9aa8b8 });
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU;
+      const line = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.015, 0.015, 2.6, 3),
+        lineMat
+      );
+      line.position.set(Math.cos(a) * 1.2, -1.8, Math.sin(a) * 1.2);
+      g.add(line);
+    }
+    g.position.set(x, y + 3.2, z);
+    scene.add(g);
+    return g;
+  }
+
+  function dropArenaParachutes(n) {
+    for (let i = 0; i < n; i++) {
+      let pt = randomRoomPoint("r15", 4);
+      for (let tries = 0; tries < 30; tries++) {
+        const cand = randomRoomPoint("r15", 4);
+        const dx = cand.x - player.x;
+        const dz = cand.z - player.z;
+        if (dx * dx + dz * dz >= 10 * 10) {
+          pt = cand;
+          break;
+        }
+      }
+      const e = spawnEnemy("warden", pt.x, pt.z);
+      if (!e) continue;
+      e.area = 15;
+      e.arena = true;
+      e.dormant = true;
+      e.parachute = true;
+      e.noWander = true;
+      const y0 = 15 + i * 0.8;
+      const chute = makeParachute(e.x, y0, e.z);
+      e.mesh.position.set(e.x, y0, e.z);
+      arenaChutes.push({
+        e: e,
+        group: chute,
+        t: 0,
+        dur: 2.6 + i * 0.12,
+        y0: y0,
+        phase: rand(0, TAU),
+      });
+    }
+    tone("airstrike");
+  }
+
+  function updateArenaChutes(dt) {
+    for (let i = arenaChutes.length - 1; i >= 0; i--) {
+      const c = arenaChutes[i];
+      if (c.e.dead) {
+        scene.remove(c.group);
+        arenaChutes.splice(i, 1);
+        continue;
+      }
+      c.t += dt;
+      const k = Math.min(1, c.t / c.dur);
+      const y = c.y0 * (1 - k);
+      const sway = Math.sin(time * 1.7 + c.phase) * (0.6 - 0.3 * k);
+      c.group.position.set(c.e.x + sway, y + 3.2, c.e.z);
+      c.group.rotation.y += dt * 0.6;
+      c.e.mesh.position.set(c.e.x, y, c.e.z);
+      if (k >= 1) {
+        scene.remove(c.group);
+        c.e.mesh.position.set(c.e.x, 0, c.e.z);
+        c.e.parachute = false;
+        c.e.dormant = false;
+        burst(c.e.x, 0.35, c.e.z, "#cfd6e0", 3, 8, 8);
+        tone("body");
+        arenaChutes.splice(i, 1);
+      }
+    }
+  }
+
+  function clearArenaChutes() {
+    for (let i = 0; i < arenaChutes.length; i++) {
+      scene.remove(arenaChutes[i].group);
+    }
+    arenaChutes.length = 0;
+  }
+
   function startArena() {
     arenaState = 1;
     arenaWave = 1;
     arenaToSpawn = 10;
     arenaSpawnT = 0;
+    arenaDrop = 0;
+    arenaDropT = 0;
+    arenaPlane = null;
+    bigPlaneShadow.visible = false;
+    clearArenaChutes();
     sealArenaGates(false);
     // Everything still on the map is removed without counting as kills.
     for (let i = 0; i < enemies.length; i++) {
@@ -10057,6 +10233,7 @@
   }
 
   function updateArena(dt) {
+    updateArenaPlane(dt);
     if (arenaState === 0) {
       if (
         state === "playing" &&
@@ -10097,15 +10274,41 @@
     for (let i = 0; i < enemies.length; i++) {
       if (!enemies[i].dead && enemies[i].arena) alive++;
     }
-    if (alive > 0) return;
+    // Last wave: once five of the fifteen are down, a transport crosses and
+    // drops five more in under parachutes.
+    if (arenaWave >= 3 && arenaDrop === 0 && alive > 0 && alive <= 10) {
+      arenaDrop = 1;
+      arenaDropT = 3;
+      const room = ROOM_BY_ID["r15"];
+      startArenaPlaneFlyover(room.x, room.z);
+      banner = {
+        text: "REINFORCEMENTS INBOUND",
+        timer: 2.2,
+        color: "#ffd95e",
+      };
+      tone("airstrike");
+    }
+    if (arenaDrop === 1) {
+      arenaDropT -= dt;
+      if (arenaDropT <= 0) {
+        arenaDrop = 2;
+        dropArenaParachutes(5);
+      }
+    }
+    if (alive > 0 || arenaDrop === 1) return;
     if (arenaWave >= 3) {
       arenaState = 2;
+      arenaDrop = 0;
+      arenaPlane = null;
+      bigPlaneShadow.visible = false;
+      clearArenaChutes();
       sealArenaGates(true);
       banner = { text: "WARDENS FALLEN", timer: 2.6, color: C.gold };
       tone("wave");
     } else {
       arenaWave++;
-      arenaToSpawn = arenaWave === 2 ? 15 : 20;
+      arenaToSpawn = 15;
+      arenaDrop = 0;
       sealArenaGates(false);
       banner = {
         text: "WARDEN WAVE " + arenaWave,
@@ -11367,6 +11570,7 @@
     }
     updateMinions(dt, true);
     separate();
+    updateArenaChutes(dt);
     updateTurret(dt);
 
     if (turret && turret.ability) {
@@ -16166,6 +16370,7 @@
   // ---------------------------------------------------------------------------
   // Loop
   // ---------------------------------------------------------------------------
+
 
 
 
