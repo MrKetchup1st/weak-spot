@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r239";
+  const BUILD = "20261203r240";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3090,6 +3090,9 @@
       } else if (state === "attachments") {
         state = "garage";
         mouseDown = false;
+      } else if (state === "account") {
+        state = "settings";
+        mouseDown = false;
       } else if (state === "garage" || state === "abilities" || state === "index") {
         state = "title";
         mouseDown = false;
@@ -3267,6 +3270,31 @@
       }
       return;
     }
+    if (state === "account") {
+      refreshRect();
+      const p = mouseScreen();
+      if (currentUser()) {
+        if (pointInRect(p.x, p.y, ACC_OUT)) {
+          accountLogout();
+          return;
+        }
+      } else {
+        if (pointInRect(p.x, p.y, ACC_REG)) {
+          accountFlow(true);
+          return;
+        }
+        if (pointInRect(p.x, p.y, ACC_LOG)) {
+          accountFlow(false);
+          return;
+        }
+      }
+      if (pointInRect(p.x, p.y, ACC_BACK)) {
+        state = "settings";
+        mouseDown = false;
+        tone("cool");
+      }
+      return;
+    }
     if (state === "settings") {
       refreshRect();
       const p = mouseScreen();
@@ -3296,6 +3324,12 @@
       ) {
         hitboxOn = !hitboxOn;
         persistBest();
+        tone("cool");
+        return;
+      }
+      if (pointInRect(p.x, p.y, ACCOUNT_BTN)) {
+        state = "account";
+        mouseDown = false;
         tone("cool");
         return;
       }
@@ -12883,6 +12917,180 @@
     return { x: W / 2 + 10, y: 476, w: 190, h: 28 };
   }
 
+  const ACCOUNT_BTN = { x: W / 2 - 90, y: 440, w: 180, h: 38 };
+  const ACC_REG = { x: W / 2 - 220, y: 330, w: 200, h: 40 };
+  const ACC_LOG = { x: W / 2 + 20, y: 330, w: 200, h: 40 };
+  const ACC_OUT = { x: W / 2 - 100, y: 330, w: 200, h: 40 };
+  const ACC_BACK = { x: W / 2 - 90, y: 515, w: 180, h: 38 };
+
+  function loadAccounts() {
+    try {
+      return JSON.parse(localStorage.getItem("weakspot3d_accounts") || "{}") || {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function saveAccounts(a) {
+    try {
+      localStorage.setItem("weakspot3d_accounts", JSON.stringify(a));
+    } catch (e) {}
+  }
+  function hashPass(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+  function currentUser() {
+    try {
+      return localStorage.getItem("weakspot3d_session") || "";
+    } catch (e) {
+      return "";
+    }
+  }
+  function setSession(u) {
+    try {
+      if (u) localStorage.setItem("weakspot3d_session", u);
+      else localStorage.removeItem("weakspot3d_session");
+    } catch (e) {}
+  }
+  function accountProgress() {
+    return {
+      shards: shards,
+      best: best,
+      totalKills: totalKills,
+      bestWave: bestWave,
+      graphicsLevel: graphicsLevel,
+    };
+  }
+  function applyProgress(pg) {
+    if (!pg) return;
+    shards = pg.shards | 0;
+    best = pg.best | 0;
+    totalKills = pg.totalKills | 0;
+    bestWave = pg.bestWave | 0;
+    if (pg.graphicsLevel) {
+      graphicsLevel = pg.graphicsLevel;
+      applyGraphics();
+    }
+  }
+  function storeProgress() {
+    const u = currentUser();
+    if (!u) return;
+    const accounts = loadAccounts();
+    if (!accounts[u]) return;
+    accounts[u].progress = accountProgress();
+    saveAccounts(accounts);
+  }
+  function accountFlow(register) {
+    const u = (window.prompt("USERNAME") || "").trim();
+    if (!u) return;
+    const pw = window.prompt("PASSWORD") || "";
+    if (!pw) return;
+    const accounts = loadAccounts();
+    if (register) {
+      if (accounts[u]) {
+        banner = { text: "NAME TAKEN", timer: 1.6, color: "#ff8a8a" };
+        return;
+      }
+      accounts[u] = { pass: hashPass(pw), progress: accountProgress() };
+      saveAccounts(accounts);
+      setSession(u);
+      persistBest();
+      banner = { text: "ACCOUNT CREATED", timer: 1.8, color: C.gold };
+      tone("cool");
+      return;
+    }
+    const a = accounts[u];
+    if (!a || a.pass !== hashPass(pw)) {
+      banner = { text: "WRONG NAME OR PASSWORD", timer: 1.8, color: "#ff8a8a" };
+      tone("hurt");
+      return;
+    }
+    applyProgress(a.progress);
+    setSession(u);
+    persistBest();
+    banner = { text: "SIGNED IN AS " + u, timer: 1.8, color: C.gold };
+    tone("cool");
+  }
+  function accountLogout() {
+    storeProgress();
+    setSession("");
+    banner = { text: "SIGNED OUT", timer: 1.6, color: "#9fb0c6" };
+    tone("cool");
+  }
+
+  function drawAccount() {
+    octx.fillStyle = "rgba(6,9,14,0.88)";
+    octx.fillRect(0, 0, W, H);
+    octx.textAlign = "center";
+    octx.fillStyle = C.text;
+    octx.font = "bold 42px " + FONT;
+    octx.fillText("ACCOUNT", W / 2, 118);
+
+    const u = currentUser();
+    octx.font = "bold 18px " + FONT;
+    octx.fillStyle = u ? "#9fd8ff" : C.dim;
+    octx.fillText(u ? "SIGNED IN AS " + u : "NOT SIGNED IN", W / 2, 168);
+
+    octx.font = "12px " + FONT;
+    octx.fillStyle = C.dim;
+    octx.fillText(
+      "SHARDS " + shards + "   ·   BEST " + best + "   ·   KILLS " + totalKills,
+      W / 2,
+      196
+    );
+
+    const buttons = u
+      ? [{ r: ACC_OUT, label: "SIGN OUT", color: "#ff9ae6" }]
+      : [
+          { r: ACC_REG, label: "REGISTER", color: C.gold },
+          { r: ACC_LOG, label: "LOG IN", color: "#6fd0ff" },
+        ];
+    for (let i = 0; i < buttons.length; i++) {
+      const b = buttons[i];
+      octx.fillStyle = "rgba(20,30,44,0.9)";
+      octx.fillRect(b.r.x, b.r.y, b.r.w, b.r.h);
+      octx.strokeStyle = b.color;
+      octx.lineWidth = 2;
+      octx.strokeRect(b.r.x + 0.5, b.r.y + 0.5, b.r.w - 1, b.r.h - 1);
+      octx.fillStyle = b.color;
+      octx.font = "bold 16px " + FONT;
+      octx.fillText(b.label, b.r.x + b.r.w / 2, b.r.y + 26);
+    }
+
+    octx.fillStyle = C.dim;
+    octx.font = "11px " + FONT;
+    octx.fillText("PROGRESS IS SAVED TO THE ACCOUNT YOU SIGN IN WITH", W / 2, 400);
+
+    const bb = ACC_BACK;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(bb.x, bb.y, bb.w, bb.h);
+    octx.strokeStyle = C.gold;
+    octx.lineWidth = 2;
+    octx.strokeRect(bb.x + 0.5, bb.y + 0.5, bb.w - 1, bb.h - 1);
+    octx.fillStyle = C.gold;
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("BACK", W / 2, bb.y + 25);
+    octx.textAlign = "left";
+  }
+
+  function drawSettingsButton() {
+    const ab = ACCOUNT_BTN;
+    octx.textAlign = "center";
+    octx.fillStyle = "rgba(111,208,255,0.10)";
+    octx.fillRect(ab.x, ab.y, ab.w, ab.h);
+    octx.strokeStyle = "#4a7f9c";
+    octx.lineWidth = 2;
+    octx.strokeRect(ab.x + 0.5, ab.y + 0.5, ab.w - 1, ab.h - 1);
+    octx.fillStyle = "#9fd8ff";
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("ACCOUNT", ab.x + ab.w / 2, ab.y + 25);
+    octx.textAlign = "left";
+  }
+
   function drawSettings() {
     octx.fillStyle = "rgba(6,9,14,0.92)";
     octx.fillRect(0, 0, W, H);
@@ -14317,7 +14525,11 @@
     else if (state === "online") drawOnline();
     else if (state === "controls") drawControls();
     else if (state === "index") drawEnemyIndex();
-    else if (state === "settings") drawSettings();
+    else if (state === "settings") {
+      drawSettings();
+      drawSettingsButton();
+    }
+    else if (state === "account") drawAccount();
     else if (state === "dead") drawDead();
     else if (paused) drawPaused();
 
