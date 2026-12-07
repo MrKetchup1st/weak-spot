@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r257";
+  const BUILD = "20261203r258";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -4525,7 +4525,7 @@
     player.aimZ = 1;
     player.yaw = 0;
     player.speed =
-      15.5 * PLAYER_SPEED_SCALE * (cardsActive ? cardSpeedMul : 1);
+      15.5 * PLAYER_SPEED_SCALE * (cardsActive ? cardSpeedMul : 1) * skillSpeedMul();
     player.cool = 0;
     player.cool2 = 0;
     player.dashTime = 0;
@@ -4638,7 +4638,8 @@
       if (cardSpeedCards < 2) {
         cardSpeedCards++;
         cardSpeedMul *= 1.1;
-        player.speed = 15.5 * PLAYER_SPEED_SCALE * cardSpeedMul;
+        player.speed =
+          15.5 * PLAYER_SPEED_SCALE * cardSpeedMul * skillSpeedMul();
       }
     } else if (id === "ability") {
       selectedAbility =
@@ -13450,9 +13451,11 @@
   const SKILL_DEFS = [
     {
       id: "test",
-      name: "TEST",
-      desc: "test",
+      name: "SWIFTNESS",
+      desc: "0.5% MORE MOVEMENT SPEED PER LEVEL",
       max: 20,
+      cost: 5,
+      costStep: 2,
       x: 0,
       y: 0,
     },
@@ -13488,11 +13491,35 @@
     return skillLevels.raw[id] | 0;
   }
 
+  function skillCost(id) {
+    const def = SKILL_DEFS.find((d) => d.id === id);
+    if (!def) return 0;
+    return (def.cost || 0) + skillLevel(id) * (def.costStep || 0);
+  }
+
+  function skillSpeedMul() {
+    let mul = 1;
+    for (let i = 0; i < SKILL_DEFS.length; i++) {
+      if (SKILL_DEFS[i].id === "test") {
+        mul *= 1 + 0.005 * skillLevel("test");
+      }
+    }
+    return mul;
+  }
+
   function buySkill(id) {
     const def = SKILL_DEFS.find((d) => d.id === id);
     if (!def) return;
     const cur = skillLevel(id);
     if (cur >= def.max) return;
+    const cost = skillCost(id);
+    if (shards < cost) {
+      banner = { text: "NEED " + cost + " SHARDS", timer: 1.6, color: "#ff8a8a" };
+      tone("hurt");
+      return;
+    }
+    shards -= cost;
+    persistBest();
     skillLevels.raw[id] = cur + 1;
     try {
       localStorage.setItem("weakspot3d_skills", JSON.stringify(skillLevels.raw));
@@ -13537,10 +13564,10 @@
       const bx = SKILL_NODE.x + SKILL_NODE.w + 14;
       const by = SKILL_NODE.y;
       octx.fillStyle = "rgba(8,12,18,0.96)";
-      octx.fillRect(bx, by, 220, 78);
+      octx.fillRect(bx, by, 220, 94);
       octx.strokeStyle = "#6fd0ff";
       octx.lineWidth = 1;
-      octx.strokeRect(bx + 0.5, by + 0.5, 219, 77);
+      octx.strokeRect(bx + 0.5, by + 0.5, 219, 93);
       octx.textAlign = "left";
       octx.fillStyle = C.text;
       octx.font = "bold 13px " + FONT;
@@ -13549,6 +13576,14 @@
       octx.font = "11px " + FONT;
       octx.fillText(d.desc, bx + 10, by + 40);
       octx.fillText("LEVEL " + skillLevel(d.id) + " / " + d.max, bx + 10, by + 58);
+      octx.fillStyle = "#ff9ae6";
+      octx.fillText(
+        skillLevel(d.id) >= d.max
+          ? "MAXED"
+          : "COST " + skillCost(d.id) + " SHARDS",
+        bx + 10,
+        by + 74
+      );
       octx.textAlign = "center";
     }
 
