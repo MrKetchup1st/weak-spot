@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r248";
+  const BUILD = "20261203r249";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -639,6 +639,7 @@
   const ATTACHMENT_DEFS = [
     { id: "flashlight", name: "FLASHLIGHT", desc: "" },
     { id: "laser", name: "LASER", desc: "RED AIM LINE" },
+    { id: "barrel", name: "EXTENDED BARREL", desc: "+15% DAMAGE" },
   ];
   const WEAPON_ATTACHMENTS = {};
   for (let ai = 0; ai < ATTACH_WEAPONS.length; ai++) {
@@ -646,6 +647,11 @@
   }
   // The sniper only takes the laser sight.
   WEAPON_ATTACHMENTS.sniper = ["laser"];
+  // Every weapon that can mount the laser can also mount the extended barrel.
+  for (let wi = 0; wi < ATTACH_WEAPONS.length; wi++) {
+    WEAPON_ATTACHMENTS[ATTACH_WEAPONS[wi]].push("barrel");
+  }
+  WEAPON_ATTACHMENTS.sniper.push("barrel");
   const ATTACH_ROW_RECTS = [];
   let equippedAttach = {};
   try {
@@ -5748,6 +5754,7 @@
     if (type === "bullet" || type === "melee") e.aggroT = 5;
     let d =
       dmg * (cardsActive ? cardDamageMul : 1) * damageTypeMul(e, type);
+    if (attachmentOn(selectedWeapon, "barrel")) d *= 1.15;
     if (e.type === "ghost" && d > 0) {
       // Reveal on the spot: waiting for the next update would delay the pop-in.
       e.ghostRevealT = GHOST_REVEAL_TIME;
