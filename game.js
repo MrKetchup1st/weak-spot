@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r254";
+  const BUILD = "20261203r255";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3230,13 +3230,6 @@
       }
       if (pointInRect(p.x, p.y, SETTINGS_BTN)) {
         state = "settings";
-        mouseDown = false;
-        tone("cool");
-        return;
-      }
-      if (pointInRect(p.x, p.y, CARDS_BTN)) {
-        runMode = "cards";
-        startGame();
         mouseDown = false;
         tone("cool");
         return;
@@ -13206,15 +13199,6 @@
     octx.font = "bold 13px " + FONT;
     octx.fillText("SKILL TREE", kb.x + kb.w / 2, kb.y + 20);
 
-    const cb2 = CARDS_BTN;
-    octx.fillStyle = "rgba(255,217,94,0.12)";
-    octx.fillRect(cb2.x, cb2.y, cb2.w, cb2.h);
-    octx.strokeStyle = "#c08bff";
-    octx.lineWidth = 2;
-    octx.strokeRect(cb2.x + 0.5, cb2.y + 0.5, cb2.w - 1, cb2.h - 1);
-    octx.fillStyle = "#d9b8ff";
-    octx.font = "bold 15px " + FONT;
-    octx.fillText("CARDS MODE", cb2.x + cb2.w / 2, cb2.y + 25);
 
     const sb2 = SANDBOX_BTN;
     octx.fillStyle = "rgba(30,80,120,0.30)";
@@ -13458,7 +13442,7 @@
     octx.textAlign = "left";
   }
 
-  const SKILLS_BTN = { x: W / 2 - 100, y: 592, w: 200, h: 30 };
+  const SKILLS_BTN = CARDS_BTN;
   const SKILL_DEFS = [
     {
       id: "test",
