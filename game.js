@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r241";
+  const BUILD = "20261203r242";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3316,6 +3316,10 @@
       refreshRect();
       const p = mouseScreen();
       if (currentUser()) {
+        if (pointInRect(p.x, p.y, ACC_NAME)) {
+          changeDisplayName();
+          return;
+        }
         if (pointInRect(p.x, p.y, ACC_OUT)) {
           accountLogout();
           return;
@@ -12998,10 +13002,11 @@
     return { x: W / 2 + 10, y: 476, w: 190, h: 28 };
   }
 
-  const ACCOUNT_BTN = { x: W / 2 - 90, y: 440, w: 180, h: 38 };
+  const ACCOUNT_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
+  const ACC_NAME = { x: W / 2 - 110, y: 330, w: 220, h: 40 };
   const ACC_REG = { x: W / 2 - 220, y: 330, w: 200, h: 40 };
   const ACC_LOG = { x: W / 2 + 20, y: 330, w: 200, h: 40 };
-  const ACC_OUT = { x: W / 2 - 100, y: 330, w: 200, h: 40 };
+  const ACC_OUT = { x: W / 2 - 100, y: 392, w: 200, h: 40 };
   const ACC_BACK = { x: W / 2 - 90, y: 515, w: 180, h: 38 };
 
   function loadAccounts() {
@@ -13076,7 +13081,12 @@
         banner = { text: "NAME TAKEN", timer: 1.6, color: "#ff8a8a" };
         return;
       }
-      accounts[u] = { pass: hashPass(pw), progress: accountProgress() };
+      accounts[u] = {
+        pass: hashPass(pw),
+        original: u,
+        display: u,
+        progress: accountProgress(),
+      };
       saveAccounts(accounts);
       setSession(u);
       persistBest();
@@ -13090,12 +13100,41 @@
       tone("hurt");
       return;
     }
+    if (!a.original) a.original = u;
+    if (!a.display) a.display = u;
+    saveAccounts(accounts);
     applyProgress(a.progress);
     setSession(u);
     persistBest();
-    banner = { text: "SIGNED IN AS " + u, timer: 1.8, color: C.gold };
+    banner = { text: "SIGNED IN AS " + a.display, timer: 1.8, color: C.gold };
     tone("cool");
   }
+  function displayName() {
+    const u = currentUser();
+    if (!u) return "";
+    const a = loadAccounts()[u];
+    return (a && (a.display || a.original)) || u;
+  }
+
+  function changeDisplayName() {
+    const u = currentUser();
+    if (!u) return;
+    const next = (window.prompt("DISPLAY NAME", displayName()) || "").trim();
+    if (!next) return;
+    if (next.length > 16) {
+      banner = { text: "NAME TOO LONG (16 MAX)", timer: 1.8, color: "#ff8a8a" };
+      return;
+    }
+    const accounts = loadAccounts();
+    if (!accounts[u]) return;
+    accounts[u].display = next;
+    if (!accounts[u].original) accounts[u].original = u;
+    saveAccounts(accounts);
+    persistBest();
+    banner = { text: "DISPLAY NAME SET", timer: 1.6, color: C.gold };
+    tone("cool");
+  }
+
   function accountLogout() {
     storeProgress();
     setSession("");
@@ -13114,7 +13153,16 @@
     const u = currentUser();
     octx.font = "bold 18px " + FONT;
     octx.fillStyle = u ? "#9fd8ff" : C.dim;
-    octx.fillText(u ? "SIGNED IN AS " + u : "NOT SIGNED IN", W / 2, 168);
+    octx.fillText(u ? "SIGNED IN AS " + displayName() : "NOT SIGNED IN", W / 2, 168);
+    if (u && loadAccounts()[u]) {
+      octx.font = "11px " + FONT;
+      octx.fillStyle = "#4a5a6e";
+      octx.fillText(
+        "ORIGINAL NAME: " + (loadAccounts()[u].original || u),
+        W / 2,
+        186
+      );
+    }
 
     octx.font = "12px " + FONT;
     octx.fillStyle = C.dim;
@@ -13125,7 +13173,10 @@
     );
 
     const buttons = u
-      ? [{ r: ACC_OUT, label: "SIGN OUT", color: "#ff9ae6" }]
+      ? [
+          { r: ACC_NAME, label: "CHANGE DISPLAY NAME", color: "#9fd8ff" },
+          { r: ACC_OUT, label: "SIGN OUT", color: "#ff9ae6" },
+        ]
       : [
           { r: ACC_REG, label: "REGISTER", color: C.gold },
           { r: ACC_LOG, label: "LOG IN", color: "#6fd0ff" },
@@ -13144,7 +13195,7 @@
 
     octx.fillStyle = C.dim;
     octx.font = "11px " + FONT;
-    octx.fillText("PROGRESS IS SAVED TO THE ACCOUNT YOU SIGN IN WITH", W / 2, 400);
+    octx.fillText("PROGRESS IS SAVED TO THE ACCOUNT YOU SIGN IN WITH", W / 2, 462);
 
     const bb = ACC_BACK;
     octx.fillStyle = "rgba(255,217,94,0.12)";
