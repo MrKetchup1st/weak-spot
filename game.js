@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r259";
+  const BUILD = "20261203r260";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -13160,6 +13160,10 @@
     octx.font = "bold 64px " + FONT;
     octx.fillText("WEAK SPOT", W / 2, 172);
 
+    octx.fillStyle = "#ff9ae6";
+    octx.font = "bold 13px " + FONT;
+    octx.fillText("SHARDS " + shards, W / 2, 228);
+
     octx.fillStyle = C.dim;
     octx.font = "13px " + FONT;
     octx.fillText(
@@ -13586,6 +13590,9 @@
     octx.fillStyle = C.dim;
     octx.font = "12px " + FONT;
     octx.fillText("CLICK A NODE TO SPEND A POINT", W / 2, 148);
+    octx.fillStyle = "#ff9ae6";
+    octx.font = "bold 14px " + FONT;
+    octx.fillText("SHARDS " + shards, W / 2, 176);
 
     const mp = mouseScreen();
     skillHover = -1;
@@ -17504,6 +17511,14 @@
     updateHitboxes();
     renderer.render(scene, camera);
     drawOverlay();
+
+    {
+      const md = mouseScreen();
+      octx.fillStyle = "#ffffff";
+      octx.beginPath();
+      octx.arc(md.x, md.y, 4, 0, TAU);
+      octx.fill();
+    }
 
     requestAnimationFrame(frame);
   }
