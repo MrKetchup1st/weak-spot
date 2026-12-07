@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r249";
+  const BUILD = "20261203r250";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -4871,7 +4871,8 @@
       tone("hurt");
       return;
     }
-    if (!TYPES[id]) {
+    const isWarlord = id === "boss2";
+    if (!TYPES[id] && !isWarlord) {
       sandboxMsg = "UNKNOWN ID: " + id.toUpperCase();
       sandboxMsgT = 1.8;
       tone("hurt");
@@ -4883,6 +4884,24 @@
     if (circleWallHit(x, z, 1.2)) {
       x = clamp(player.x + 3, -HALF_W + 2, HALF_W - 2);
       z = clamp(player.z, -HALF_D + 2, HALF_D - 2);
+    }
+    if (isWarlord) {
+      const wl = spawnEnemy(BOSS_TYPE, x, z);
+      if (wl) {
+        wl.warlord = true;
+        wl.hp = 400;
+        wl.maxHp = 400;
+        wl.wjCd = 3;
+        wl.doomT = 0;
+        wl.doomHp = 0;
+        wl.stunT = 0;
+        wl.bossGuarded = false;
+        wl.area = areaIndex;
+      }
+      sandboxMsg = "SUMMONED WARLORD";
+      sandboxMsgT = 1.8;
+      tone("cool");
+      return;
     }
     spawnEnemy(id, x, z);
     sandboxMsg = "SUMMONED " + id.toUpperCase();
