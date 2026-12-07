@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r237";
+  const BUILD = "20261203r238";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -624,6 +624,10 @@
   const GARAGE_ROW_GAP = 8;
   const GARAGE_ROW_Y0 = 176;
   const GARAGE_BACK_RECT = { x: W / 2 - 90, y: 515, w: 180, h: 38 };
+  const ATTACH_BTN = { x: W / 2 - 290, y: 515, w: 180, h: 38 };
+  const ATTACH_BACK_RECT = { x: W / 2 - 90, y: 515, w: 180, h: 38 };
+  // Attachments per weapon. Empty for now; the panel reads this map.
+  const WEAPON_ATTACHMENTS = {};
   const ABILITY_VIEW_X = 150;
   const ABILITY_VIEW_Y = 168;
   const ABILITY_VIEW_W = 700;
@@ -635,6 +639,7 @@
   const ABILITY_ROW_Y0 = 168;
   let abilityScroll = 0;
   let garageScroll = 0;
+  let attachWeapon = "rifle";
   let indexScroll = 0;
   let enemyIndexCategory = "NONE";
   const START_RECT = { x: W / 2 - 100, y: 478, w: 200, h: 38 };
@@ -3068,13 +3073,16 @@
         tone("cool");
       }
     } else if (e.code === bindings.menu) {
-      if (state === "playing" || state === "dead" || state === "garage" || state === "abilities" || state === "index") {
+      if (state === "playing" || state === "dead" || state === "garage" || state === "attachments" || state === "abilities" || state === "index") {
         returnToMenu();
       }
     } else if (e.code === bindings.pause || e.code === "Escape") {
       if (state === "playing" && mode !== "pvp" && mode !== "coop") {
         paused = !paused;
         if (paused) mouseDown = false;
+      } else if (state === "attachments") {
+        state = "garage";
+        mouseDown = false;
       } else if (state === "garage" || state === "abilities" || state === "index") {
         state = "title";
         mouseDown = false;
@@ -3193,10 +3201,27 @@
         tone("cool");
         return;
       }
+      if (pointInRect(p.x, p.y, ATTACH_BTN)) {
+        attachWeapon = weaponCat === "offhand" ? selectedOffhand : selectedWeapon;
+        state = "attachments";
+        mouseDown = false;
+        tone("cool");
+        return;
+      }
       if (pointInRect(p.x, p.y, GARAGE_BACK_RECT)) {
         state = "title";
         mouseDown = false;
         return;
+      }
+      return;
+    }
+    if (state === "attachments") {
+      refreshRect();
+      const p = mouseScreen();
+      if (pointInRect(p.x, p.y, ATTACH_BACK_RECT)) {
+        state = "garage";
+        mouseDown = false;
+        tone("cool");
       }
       return;
     }
@@ -13017,6 +13042,77 @@
     octx.textAlign = "left";
   }
 
+  function drawAttachButton() {
+    const ab = ATTACH_BTN;
+    octx.textAlign = "center";
+    octx.fillStyle = "rgba(111,208,255,0.10)";
+    octx.fillRect(ab.x, ab.y, ab.w, ab.h);
+    octx.strokeStyle = "#4a7f9c";
+    octx.lineWidth = 2;
+    octx.strokeRect(ab.x + 0.5, ab.y + 0.5, ab.w - 1, ab.h - 1);
+    octx.fillStyle = "#9fd8ff";
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("ATTACHMENTS", ab.x + ab.w / 2, ab.y + 25);
+    octx.textAlign = "left";
+  }
+
+  function drawAttachments() {
+    const wdef = WEAPONS[attachWeapon] || WEAPONS.rifle;
+    const list = WEAPON_ATTACHMENTS[attachWeapon] || [];
+    octx.fillStyle = "rgba(6,9,14,0.88)";
+    octx.fillRect(0, 0, W, H);
+
+    octx.textAlign = "center";
+    octx.fillStyle = C.text;
+    octx.font = "bold 42px " + FONT;
+    octx.fillText("ATTACHMENTS", W / 2, 118);
+
+    octx.fillStyle = "#9fb0c6";
+    octx.font = "bold 18px " + FONT;
+    octx.fillText(wdef.name, W / 2, 152);
+
+    const px = W / 2 - 300;
+    const py = 190;
+    const pw = 600;
+    const ph = 280;
+    octx.fillStyle = "rgba(10,16,24,0.82)";
+    octx.fillRect(px, py, pw, ph);
+    octx.strokeStyle = "#2a3a4c";
+    octx.lineWidth = 1;
+    octx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+
+    if (list.length === 0) {
+      octx.fillStyle = C.dim;
+      octx.font = "14px " + FONT;
+      octx.fillText("NO ATTACHMENTS YET", W / 2, py + ph / 2);
+      octx.fillStyle = "#4a5a6e";
+      octx.font = "11px " + FONT;
+      octx.fillText(
+        "SLOTS FOR " + wdef.name + " WILL APPEAR HERE",
+        W / 2,
+        py + ph / 2 + 22
+      );
+    } else {
+      for (let i = 0; i < list.length; i++) {
+        octx.fillStyle = "#9fb0c6";
+        octx.font = "14px " + FONT;
+        octx.fillText(list[i].name || list[i], W / 2, py + 40 + i * 28);
+      }
+    }
+
+    const bb = ATTACH_BACK_RECT;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(bb.x, bb.y, bb.w, bb.h);
+    octx.strokeStyle = C.gold;
+    octx.lineWidth = 2;
+    octx.strokeRect(bb.x + 0.5, bb.y + 0.5, bb.w - 1, bb.h - 1);
+    octx.fillStyle = C.gold;
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("BACK", W / 2, bb.y + 25);
+
+    octx.textAlign = "left";
+  }
+
   function drawAbilityIcon(key, x, y, sel) {
     octx.save();
     octx.translate(x, y);
@@ -14150,7 +14246,11 @@
     if (state === "playing" && sandboxMode) drawSandbox();
 
     if (state === "title") drawTitle();
-    else if (state === "garage") drawGarage();
+    else if (state === "garage") {
+      drawGarage();
+      drawAttachButton();
+    }
+    else if (state === "attachments") drawAttachments();
     else if (state === "abilities") drawAbilities();
     else if (state === "online") drawOnline();
     else if (state === "controls") drawControls();
