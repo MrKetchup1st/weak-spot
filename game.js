@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r246";
+  const BUILD = "20261203r247";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -644,6 +644,8 @@
   for (let ai = 0; ai < ATTACH_WEAPONS.length; ai++) {
     WEAPON_ATTACHMENTS[ATTACH_WEAPONS[ai]] = ["flashlight", "laser"];
   }
+  // The sniper only takes the laser sight.
+  WEAPON_ATTACHMENTS.sniper = ["laser"];
   const ATTACH_ROW_RECTS = [];
   let equippedAttach = {};
   try {
@@ -13518,7 +13520,8 @@
     } else {
       for (let i = 0; i < list.length; i++) {
         const id = list[i];
-        const def = ATTACHMENT_DEFS[i] || { name: id, desc: "" };
+        const def =
+          ATTACHMENT_DEFS.find((d) => d.id === id) || { name: id, desc: "" };
         const ry = py + 20 + i * 62;
         const rr = { x: px + 16, y: ry, w: pw - 32, h: 52 };
         ATTACH_ROW_RECTS.push(rr);
