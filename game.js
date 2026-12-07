@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r258";
+  const BUILD = "20261203r259";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -665,10 +665,53 @@
   function attachmentOn(weapon, id) {
     return !!(equippedAttach[weapon] && equippedAttach[weapon][id]);
   }
+  const WEAPON_PRICE = 100;
+  const ABILITY_PRICE = 100;
+  const ATTACH_PRICE = 50;
+  const FREE_WEAPONS = { rifle: true, ballisticshield: true };
+
+  function loadOwned() {
+    try {
+      return JSON.parse(localStorage.getItem("weakspot3d_owned") || "{}") || {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function saveOwned(o) {
+    try {
+      localStorage.setItem("weakspot3d_owned", JSON.stringify(o));
+    } catch (e) {}
+  }
+  function owns(kind, key) {
+    if (kind === "weapon" && FREE_WEAPONS[key]) return true;
+    const o = loadOwned();
+    return !!(o[kind] && o[kind][key]);
+  }
+  function buyOwned(kind, key, price, label) {
+    if (owns(kind, key)) return true;
+    if (shards < price) {
+      banner = { text: "NEED " + price + " SHARDS", timer: 1.8, color: "#ff8a8a" };
+      tone("hurt");
+      return false;
+    }
+    shards -= price;
+    const o = loadOwned();
+    if (!o[kind]) o[kind] = {};
+    o[kind][key] = true;
+    saveOwned(o);
+    persistBest();
+    banner = { text: label + " UNLOCKED", timer: 1.8, color: "#ff9ae6" };
+    tone("cool");
+    return true;
+  }
+
   function toggleAttachment(weapon, id) {
     // One attachment slot per weapon: equipping one clears the others, and
     // clicking the equipped one removes it.
     const on = attachmentOn(weapon, id);
+    if (!on && !owns("attach", weapon + ":" + id)) {
+      if (!buyOwned("attach", weapon + ":" + id, ATTACH_PRICE, "ATTACHMENT")) return;
+    }
     equippedAttach[weapon] = {};
     if (!on) equippedAttach[weapon][id] = true;
     try {
@@ -2444,8 +2487,8 @@
     level2Unlocked = false;
   }
   try {
-    shards =
-      parseInt(localStorage.getItem("weakspot3d_shards") || "0", 10) || 0;
+    const savedShards = localStorage.getItem("weakspot3d_shards");
+    shards = savedShards == null ? 10 : parseInt(savedShards, 10) || 0;
   } catch (err) {
     shards = 0;
   }
@@ -3269,8 +3312,13 @@
       }
       const key = garageRowAt(p.x, p.y);
       if (key) {
-        if (weaponCat === "offhand") selectedOffhand = key;
-        else selectedWeapon = key;
+        if (weaponCat === "offhand") {
+          if (!buyOwned("weapon", key, WEAPON_PRICE, "WEAPON")) return;
+          selectedOffhand = key;
+        } else {
+          if (!buyOwned("weapon", key, WEAPON_PRICE, "WEAPON")) return;
+          selectedWeapon = key;
+        }
         tone("cool");
         return;
       }
@@ -3311,6 +3359,7 @@
       const p = mouseScreen();
       const key = abilityRowAt(p.x, p.y);
       if (key) {
+        if (!buyOwned("ability", key, ABILITY_PRICE, "ABILITY")) return;
         selectedAbility = key;
         tone("cool");
         return;
