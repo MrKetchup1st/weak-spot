@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r278";
+  const BUILD = "20261203r281";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -758,6 +758,8 @@
   let indexScroll = 0;
   let enemyIndexCategory = "NONE";
   const START_RECT = { x: W / 2 - 100, y: 478, w: 200, h: 38 };
+  const CONSUM_BTN = { x: W - 190, y: 64, w: 172, h: 34 };
+  const CONSUM_BACK = { x: W / 2 - 90, y: 470, w: 180, h: 38 };
   const LVL1_RECT = { x: W / 2 - 150, y: 250, w: 300, h: 56 };
   const LVL2_RECT = { x: W / 2 - 150, y: 324, w: 300, h: 56 };
   const LVL_BACK = { x: W / 2 - 90, y: 440, w: 180, h: 38 };
@@ -2431,6 +2433,115 @@
   let shieldStunT = 0;
   let offhandShot = false;
   let selectedAbility = "none";
+  // Consumables: at most two kinds may be carried into a run.
+  const CONSUMABLES = {
+    flask: {
+      name: "FLASK",
+      desc: "1.5s OF INVULNERABILITY",
+      cool: 12,
+      use() {
+        player.invuln = Math.max(player.invuln, 1.5);
+        burst(player.x, 1, player.z, "#9fe8ff", 5, 12, 10);
+      },
+    },
+    energy: {
+      name: "ENERGY CELL",
+      desc: "CLEARS WEAPON HEAT",
+      cool: 10,
+      use() {
+        player.heat = 0;
+        player.overheated = false;
+        burst(player.x, 1, player.z, "#ffd95e", 5, 12, 10);
+      },
+    },
+  };
+  const GRENADE_RANGE = 7;
+  const CONSUMABLE_ORDER = ["flask", "energy", "grenade"];
+  CONSUMABLES.grenade = {
+    name: "GRENADE",
+    desc: "5 DMG CLOSE  ·  3 DMG OUT TO SWORD RANGE  ·  8 SHRAPNEL",
+    cool: 14,
+    use() {
+      const cx = aimPoint.x;
+      const cz = aimPoint.z;
+      let hit = 0;
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - cx, e.z - cz);
+        if (d <= GRENADE_RANGE * 0.5) {
+          damageEnemyBody(e, 5, "shockwave");
+          hit++;
+        } else if (d <= GRENADE_RANGE) {
+          damageEnemyBody(e, 3, "shockwave");
+          hit++;
+        }
+      }
+      spawnShockwave(cx, cz, GRENADE_RANGE, 0xffb24a, 0.5);
+      burst(cx, 0.8, cz, "#ffd95e", 8, 18, 22);
+      // Eight bits of shrapnel flung outward.
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + Math.random() * 0.2;
+        burst(
+          cx + Math.cos(a) * 1.2,
+          0.8,
+          cz + Math.sin(a) * 1.2,
+          "#ffcf6a",
+          3,
+          10,
+          6
+        );
+      }
+      tone("explode");
+    },
+  };
+  let consumableSlots = [null, null];
+  let consumableCool = [0, 0];
+  try {
+    const savedSlots = JSON.parse(
+      localStorage.getItem("weakspot3d_consumables") || "null"
+    );
+    if (Array.isArray(savedSlots)) consumableSlots = savedSlots.slice(0, 2);
+  } catch (err) {}
+
+  function saveConsumables() {
+    try {
+      localStorage.setItem(
+        "weakspot3d_consumables",
+        JSON.stringify(consumableSlots)
+      );
+    } catch (err) {}
+  }
+
+  function toggleConsumable(id) {
+    const at = consumableSlots.indexOf(id);
+    if (at >= 0) {
+      consumableSlots[at] = null;
+      saveConsumables();
+      tone("cool");
+      return;
+    }
+    const free = consumableSlots.indexOf(null);
+    if (free < 0) {
+      banner = { text: "TWO KINDS MAX", timer: 1.6, color: "#ff8a8a" };
+      tone("hurt");
+      return;
+    }
+    consumableSlots[free] = id;
+    saveConsumables();
+    tone("cool");
+  }
+
+  function useConsumable(slot) {
+    const id = consumableSlots[slot];
+    if (!id || consumableCool[slot] > 0) return;
+    const def = CONSUMABLES[id];
+    if (!def) return;
+    def.use();
+    consumableCool[slot] = def.cool;
+    banner = { text: def.name, timer: 1.2, color: C.gold };
+    tone("cool");
+  }
   const NOISE_TIME = 2.5;
   let noiseT = 0;
   let noiseMul = 1;
@@ -3186,6 +3297,16 @@
       ) {
         startGame();
       }
+    } else if (e.code === "Digit1" || e.code === "Numpad1") {
+      if (state === "playing" && !paused) {
+        e.preventDefault();
+        useConsumable(0);
+      }
+    } else if (e.code === "Digit2" || e.code === "Numpad2") {
+      if (state === "playing" && !paused) {
+        e.preventDefault();
+        useConsumable(1);
+      }
     } else if (e.code === "KeyG") {
       if (state === "title") {
         state = "garage";
@@ -3222,6 +3343,9 @@
         paused = !paused;
         if (paused) mouseDown = false;
       } else if (state === "attachments") {
+        state = "garage";
+        mouseDown = false;
+      } else if (state === "consumables") {
         state = "garage";
         mouseDown = false;
       } else if (state === "skills") {
@@ -3356,6 +3480,12 @@
         tone("cool");
         return;
       }
+      if (pointInRect(p.x, p.y, CONSUM_BTN)) {
+        state = "consumables";
+        mouseDown = false;
+        tone("cool");
+        return;
+      }
       if (pointInRect(p.x, p.y, ATTACH_BTN)) {
         attachWeapon = weaponCat === "offhand" ? selectedOffhand : selectedWeapon;
         state = "attachments";
@@ -3448,6 +3578,23 @@
       }
       if (pointInRect(p.x, p.y, ACC_BACK)) {
         state = "settings";
+        mouseDown = false;
+        tone("cool");
+      }
+      return;
+    }
+    if (state === "consumables") {
+      refreshRect();
+      const p = mouseScreen();
+      for (let i = 0; i < CONSUMABLE_ORDER.length; i++) {
+        const r = { x: W / 2 - 260, y: 190 + i * 74, w: 520, h: 60 };
+        if (pointInRect(p.x, p.y, r)) {
+          toggleConsumable(CONSUMABLE_ORDER[i]);
+          return;
+        }
+      }
+      if (pointInRect(p.x, p.y, CONSUM_BACK)) {
+        state = "garage";
         mouseDown = false;
         tone("cool");
       }
@@ -12152,6 +12299,9 @@
     updatePots(dt);
     updateShards(dt);
     updateChests(dt);
+    for (let ci = 0; ci < 2; ci++) {
+      if (consumableCool[ci] > 0) consumableCool[ci] -= dt;
+    }
     if (noiseT > 0) noiseT -= dt;
     updateBridgeEvent(dt);
     updateDungeonAmbush();
@@ -14006,6 +14156,54 @@
     octx.textAlign = "left";
   }
 
+  function drawConsumables() {
+    octx.fillStyle = "rgba(6,9,14,0.9)";
+    octx.fillRect(0, 0, W, H);
+    octx.textAlign = "center";
+    octx.fillStyle = C.text;
+    octx.font = "bold 42px " + FONT;
+    octx.fillText("CONSUMABLES", W / 2, 118);
+    octx.fillStyle = C.dim;
+    octx.font = "12px " + FONT;
+    octx.fillText("PICK UP TO TWO KINDS  ·  USE WITH 1 AND 2", W / 2, 146);
+
+    for (let i = 0; i < CONSUMABLE_ORDER.length; i++) {
+      const id = CONSUMABLE_ORDER[i];
+      const def = CONSUMABLES[id];
+      const y = 190 + i * 74;
+      const r = { x: W / 2 - 260, y: y, w: 520, h: 60 };
+      const on = consumableSlots.indexOf(id) >= 0;
+      octx.fillStyle = on ? "rgba(30,80,120,0.55)" : "rgba(10,16,24,0.82)";
+      octx.fillRect(r.x, r.y, r.w, r.h);
+      octx.strokeStyle = on ? "#6fd0ff" : "#2a3a4c";
+      octx.lineWidth = on ? 2 : 1;
+      octx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+      octx.textAlign = "left";
+      octx.fillStyle = on ? C.text : "#9fb0c6";
+      octx.font = "bold 18px " + FONT;
+      octx.fillText(def.name, r.x + 16, r.y + 26);
+      octx.fillStyle = C.dim;
+      octx.font = "11px " + FONT;
+      octx.fillText(def.desc, r.x + 16, r.y + 46);
+      octx.textAlign = "right";
+      octx.fillStyle = on ? "#6fd0ff" : "#4a5a6e";
+      octx.font = "11px " + FONT;
+      octx.fillText(on ? "EQUIPPED" : "CLICK TO EQUIP", r.x + r.w - 16, r.y + 34);
+      octx.textAlign = "center";
+    }
+
+    const bb = CONSUM_BACK;
+    octx.fillStyle = "rgba(255,217,94,0.12)";
+    octx.fillRect(bb.x, bb.y, bb.w, bb.h);
+    octx.strokeStyle = C.gold;
+    octx.lineWidth = 2;
+    octx.strokeRect(bb.x + 0.5, bb.y + 0.5, bb.w - 1, bb.h - 1);
+    octx.fillStyle = C.gold;
+    octx.font = "bold 16px " + FONT;
+    octx.fillText("BACK", W / 2, bb.y + 25);
+    octx.textAlign = "left";
+  }
+
   function drawSettingsButton() {
     const ab = ACCOUNT_BTN;
     octx.textAlign = "center";
@@ -14257,6 +14455,19 @@
     octx.fillStyle = "#9fd8ff";
     octx.font = "bold 16px " + FONT;
     octx.fillText("ATTACHMENTS", ab.x + ab.w / 2, ab.y + 25);
+    const cb3 = CONSUM_BTN;
+    octx.fillStyle = "rgba(255,217,94,0.10)";
+    octx.fillRect(cb3.x, cb3.y, cb3.w, cb3.h);
+    octx.strokeStyle = "#a08b4a";
+    octx.lineWidth = 2;
+    octx.strokeRect(cb3.x + 0.5, cb3.y + 0.5, cb3.w - 1, cb3.h - 1);
+    octx.fillStyle = "#ffd95e";
+    octx.font = "bold 14px " + FONT;
+    octx.fillText(
+      "CONSUMABLES  " + consumableSlots.filter(Boolean).length + "/2",
+      cb3.x + cb3.w / 2,
+      cb3.y + 22
+    );
     octx.textAlign = "left";
   }
 
@@ -15524,6 +15735,7 @@
     else if (state === "account") drawAccount();
     else if (state === "levelselect") drawLevelSelect();
     else if (state === "skills") drawSkills();
+    else if (state === "consumables") drawConsumables();
     else if (state === "dead") drawDead();
     else if (paused) drawPaused();
 
