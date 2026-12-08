@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r270";
+  const BUILD = "20261203r271";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -5957,6 +5957,11 @@
   }
 
   function damageShield(e, dmg, type) {
+    if (e) {
+      // Hitting a shield makes its owner turn on you.
+      e.dormant = false;
+      e.aggroT = Math.max(e.aggroT || 0, 5);
+    }
     if (!e || e.shieldHp <= 0) return false;
     if (type === "laser") dmg *= 0.5;
     e.shieldIdleT = 0;
@@ -11551,6 +11556,30 @@
     player.z = g.tz;
     player.dashTime = 0;
     player.invuln = Math.max(player.invuln, 0.8);
+    // Nothing may be waiting on the other side of a door: shove nearby enemies
+    // clear of the arrival point.
+    for (let di = 0; di < enemies.length; di++) {
+      const de = enemies[di];
+      if (de.dead) continue;
+      const ddx = de.x - player.x;
+      const ddz = de.z - player.z;
+      const dd = Math.hypot(ddx, ddz);
+      if (dd > 7 || dd < 1e-3) continue;
+      const push = 7 - dd + 0.6;
+      let nx = de.x + (ddx / dd) * push;
+      let nz = de.z + (ddz / dd) * push;
+      if (circleWallHit(nx, nz, de.r)) {
+        nx = player.x - (ddx / dd) * 7.5;
+        nz = player.z - (ddz / dd) * 7.5;
+      }
+      if (!circleWallHit(nx, nz, de.r)) {
+        de.x = nx;
+        de.z = nz;
+        de.mesh.position.set(nx, de.mesh.position.y, nz);
+      }
+      de.aggroT = 0;
+      de.dormant = true;
+    }
     burst(player.x, 1, player.z, "#dff3ff", 4, 10, 10);
     snapCamera();
     tone("cool");
