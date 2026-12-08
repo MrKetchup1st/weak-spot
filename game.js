@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r273";
+  const BUILD = "20261203r274";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -9601,14 +9601,46 @@
         wanderEnemy(e, dt);
         return;
       }
+      // Walls block sight: nothing wakes up through a wall.
+      if (segWallHit(e.x, e.z, tx, tz, 0.12)) {
+        wanderEnemy(e, dt);
+        return;
+      }
       e.dormant = false;
+      e.losLostT = 0;
+      e.lastSeenX = tx;
+      e.lastSeenZ = tz;
       if (e.type === "siren") sirenAlert(e);
     } else if (e.type !== BOSS_TYPE && !(e.aggroT > 0)) {
       const ax = tx - e.x;
       const az = tz - e.z;
       if (ax * ax + az * az > AGGRO_LEASH * AGGRO_LEASH) {
+        // Out of range: give up at once.
         e.dormant = true;
+        e.losLostT = 0;
         return;
+      }
+      if (segWallHit(e.x, e.z, tx, tz, 0.12)) {
+        // Player ducked behind a wall: keep hunting the last seen spot for 10s.
+        e.losLostT = (e.losLostT || 0) + dt;
+        if (e.losLostT > 10) {
+          e.dormant = true;
+          e.losLostT = 0;
+          return;
+        }
+        // Ghosts break off and flank the other way.
+        if (e.type === "ghost") {
+          e.strafe = (e.strafe || 0) > 0 ? -1 : 1;
+          e.flankT = 6;
+        }
+        if (e.lastSeenX != null) {
+          tx = e.lastSeenX;
+          tz = e.lastSeenZ;
+        }
+      } else {
+        e.losLostT = 0;
+        e.lastSeenX = tx;
+        e.lastSeenZ = tz;
       }
     }
     if (e.type === "siren") {
