@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r287";
+  const BUILD = "20261203r288";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -13179,6 +13179,30 @@
     const hbY = H - 94;
     const hbW = 150;
     const hbH = 8;
+    // Consumable slots sit just above the heat bar, bottom-left.
+    for (let ci = 0; ci < 2; ci++) {
+      const cid = consumableSlots[ci];
+      if (!cid || !CONSUMABLES[cid]) continue;
+      const cdef = CONSUMABLES[cid];
+      const cy = hbY - 34 + ci * 14;
+      octx.textAlign = "left";
+      octx.font = "10px " + FONT;
+      const ready = consumableUses[ci] > 0 && consumableCool[ci] <= 0;
+      octx.fillStyle = ready ? "#ffd95e" : "#4a5a6e";
+      octx.fillText(
+        (ci + 1) + " " + cdef.name + " x" + consumableUses[ci],
+        hbX,
+        cy
+      );
+      if (consumableCool[ci] > 0) {
+        octx.fillStyle = "#4a90c0";
+        octx.fillText(
+          consumableCool[ci].toFixed(1) + "s",
+          hbX + 118,
+          cy
+        );
+      }
+    }
     const statusX = cardsActive ? 54 : 18;
     const labelX = hbX + (cardsActive ? 36 : 0);
     if (cardsActive) {
