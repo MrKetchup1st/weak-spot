@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r283";
+  const BUILD = "20261203r284";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2452,7 +2452,7 @@
     },
   };
   const GRENADE_RANGE = 7;
-  const CONSUMABLE_ORDER = ["energy", "grenade"];
+  const CONSUMABLE_ORDER = ["energy", "grenade", "molotov"];
   CONSUMABLES.grenade = {
     name: "GRENADE",
     desc: "5 DMG CLOSE  ·  3 DMG OUT TO SWORD RANGE  ·  8 SHRAPNEL",
@@ -2503,6 +2503,8 @@
     const m = new THREE.Mesh(CELL_GEO, CELL_MAT);
     m.position.set(player.x, 1.0, player.z);
     scene.add(m);
+    // Lobbed, not thrown straight: the arc ignores walls so it can land on the
+    // far side of one.
     energyCells.push({
       mesh: m,
       x0: player.x,
@@ -2510,6 +2512,7 @@
       x1: aimPoint.x,
       z1: aimPoint.z,
       t: 0,
+      arc: 2.4,
     });
   }
 
@@ -2520,7 +2523,7 @@
       const k = Math.min(1, c.t);
       const x = c.x0 + (c.x1 - c.x0) * k;
       const z = c.z0 + (c.z1 - c.z0) * k;
-      c.mesh.position.set(x, 1.0 + Math.sin(k * Math.PI) * 1.6, z);
+      c.mesh.position.set(x, 1.0 + Math.sin(k * Math.PI) * (c.arc || 1.6), z);
       c.mesh.rotation.x += dt * 9;
       if (k < 1) continue;
       scene.remove(c.mesh);
@@ -2556,7 +2559,28 @@
     energyCells.length = 0;
   }
 
+  CONSUMABLES.molotov = {
+    name: "MOLOTOV",
+    desc: "FIRE BLAST AT THE CURSOR  ·  3 DMG",
+    cool: 15,
+    use() {
+      const cx = aimPoint.x;
+      const cz = aimPoint.z;
+      const R = 5;
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - cx, e.z - cz);
+        if (d <= R) damageEnemyBody(e, 3, "fire");
+      }
+      spawnShockwave(cx, cz, R, 0xff8a3a, 0.5);
+      burst(cx, 0.6, cz, "#ff8a3a", 8, 18, 20);
+      burst(cx, 1.0, cz, "#ffd95e", 5, 12, 12);
+      tone("explode");
+    },
+  };
   let consumableSlots = [null, null];
+  let consumableUses = [2, 2];
   let consumableCool = [0, 0];
   try {
     const savedSlots = JSON.parse(
@@ -2602,6 +2626,12 @@
     if (!id || consumableCool[slot] > 0) return;
     const def = CONSUMABLES[id];
     if (!def) return;
+    if (consumableUses[slot] <= 0) {
+      banner = { text: "NO USES LEFT", timer: 1.4, color: "#ff8a8a" };
+      tone("hurt");
+      return;
+    }
+    consumableUses[slot]--;
     def.use();
     consumableCool[slot] = def.cool;
     banner = { text: def.name, timer: 1.2, color: C.gold };
@@ -4886,6 +4916,7 @@
     clearShardPickups();
     clearChests();
     clearEnergyCells();
+    consumableUses = [2, 2];
     bridgeState = 0;
     bridgeT = 0;
     bridgeCut = null;
