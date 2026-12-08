@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r282";
+  const BUILD = "20261203r283";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2437,12 +2437,17 @@
   const CONSUMABLES = {
     energy: {
       name: "ENERGY CELL",
-      desc: "CLEARS WEAPON HEAT",
+      desc: "DRAINS 50% HEAT  ·  THROWN BLAST: 1 DMG + KNOCKBACK",
       cool: 10,
       use() {
-        player.heat = 0;
-        player.overheated = false;
+        // Only half the heat goes, and it leaves at ten times the normal rate.
+        const drained = player.heat * 0.5;
+        player.heat = Math.max(0, player.heat - drained * 10);
+        if (player.heat <= OVERHEAT_RESET * heatCapacity()) {
+          player.overheated = false;
+        }
         burst(player.x, 1, player.z, "#ffd95e", 5, 12, 10);
+        throwEnergyCell();
       },
     },
   };
@@ -2486,6 +2491,71 @@
       tone("explode");
     },
   };
+  const CELL_GEO = new THREE.BoxGeometry(0.36, 0.36, 0.36);
+  const CELL_MAT = new THREE.MeshLambertMaterial({
+    color: 0xffd95e,
+    emissive: 0x6a4a00,
+  });
+  const energyCells = [];
+  const CELL_RANGE = 7;
+
+  function throwEnergyCell() {
+    const m = new THREE.Mesh(CELL_GEO, CELL_MAT);
+    m.position.set(player.x, 1.0, player.z);
+    scene.add(m);
+    energyCells.push({
+      mesh: m,
+      x0: player.x,
+      z0: player.z,
+      x1: aimPoint.x,
+      z1: aimPoint.z,
+      t: 0,
+    });
+  }
+
+  function updateEnergyCells(dt) {
+    for (let i = energyCells.length - 1; i >= 0; i--) {
+      const c = energyCells[i];
+      c.t += dt * 2.6;
+      const k = Math.min(1, c.t);
+      const x = c.x0 + (c.x1 - c.x0) * k;
+      const z = c.z0 + (c.z1 - c.z0) * k;
+      c.mesh.position.set(x, 1.0 + Math.sin(k * Math.PI) * 1.6, z);
+      c.mesh.rotation.x += dt * 9;
+      if (k < 1) continue;
+      scene.remove(c.mesh);
+      energyCells.splice(i, 1);
+      // Landing: knockback and a single point of damage within sword range.
+      spawnShockwave(x, z, CELL_RANGE, 0xffd95e, 0.45);
+      burst(x, 0.8, z, "#ffd95e", 7, 16, 14);
+      for (let ei = 0; ei < enemies.length; ei++) {
+        const e = enemies[ei];
+        if (e.dead) continue;
+        const dx = e.x - x;
+        const dz = e.z - z;
+        const d = Math.hypot(dx, dz);
+        if (d > CELL_RANGE || d < 1e-3) continue;
+        damageEnemyBody(e, 1, "shockwave");
+        const push = 2.6 * (1 - d / CELL_RANGE) + 1.2;
+        let nx = e.x + (dx / d) * push;
+        let nz = e.z + (dz / d) * push;
+        if (circleWallHit(nx, nz, e.r)) {
+          nx = e.x;
+          nz = e.z;
+        }
+        e.x = nx;
+        e.z = nz;
+        e.mesh.position.set(nx, e.mesh.position.y, nz);
+      }
+      tone("explode");
+    }
+  }
+
+  function clearEnergyCells() {
+    for (let i = 0; i < energyCells.length; i++) scene.remove(energyCells[i].mesh);
+    energyCells.length = 0;
+  }
+
   let consumableSlots = [null, null];
   let consumableCool = [0, 0];
   try {
@@ -4815,6 +4885,7 @@
     arenaGateSummoned = false;
     clearShardPickups();
     clearChests();
+    clearEnergyCells();
     bridgeState = 0;
     bridgeT = 0;
     bridgeCut = null;
@@ -12294,6 +12365,7 @@
     updatePots(dt);
     updateShards(dt);
     updateChests(dt);
+    updateEnergyCells(dt);
     for (let ci = 0; ci < 2; ci++) {
       if (consumableCool[ci] > 0) consumableCool[ci] -= dt;
     }
