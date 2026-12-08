@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r285";
+  const BUILD = "20261203r286";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2447,7 +2447,7 @@
           player.overheated = false;
         }
         burst(player.x, 1, player.z, "#ffd95e", 5, 12, 10);
-        throwEnergyCell();
+        throwEnergyCell(drained);
       },
     },
   };
@@ -2501,7 +2501,8 @@
   const energyCells = [];
   const CELL_RANGE = 7;
 
-  function throwEnergyCell() {
+  function throwEnergyCell(drained) {
+    const power = Math.max(0, drained || 0);
     const m = new THREE.Mesh(CELL_GEO, CELL_MAT);
     m.position.set(player.x, 1.0, player.z);
     scene.add(m);
@@ -2515,6 +2516,7 @@
       z1: aimPoint.z,
       t: 0,
       arc: 2.4,
+      power: power,
     });
   }
 
@@ -2541,7 +2543,10 @@
         const d = Math.hypot(dx, dz);
         if (d > CELL_RANGE || d < 1e-3) continue;
         damageEnemyBody(e, 1, "shockwave");
-        const push = 2.6 * (1 - d / CELL_RANGE) + 1.2;
+        // Harder the more heat it pulled: 0 heat -> 1x, a full bar -> ~3x.
+        const heated = c.power / Math.max(1, heatCapacity());
+        const mul = 1 + Math.min(2, heated * 2);
+        const push = (2.6 * (1 - d / CELL_RANGE) + 1.2) * mul;
         let nx = e.x + (dx / d) * push;
         let nz = e.z + (dz / d) * push;
         if (circleWallHit(nx, nz, e.r)) {
