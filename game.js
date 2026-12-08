@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r288";
+  const BUILD = "20261203r289";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -13006,6 +13006,62 @@
   // Overlay rendering (HUD, telegraphs, particles, menus)
   // ---------------------------------------------------------------------------
 
+  function drawConsumableIcon(id, x, y, size, lit) {
+    const half = size / 2;
+    octx.save();
+    octx.translate(x, y);
+    if (id === "energy") {
+      // Battery cell.
+      octx.fillStyle = lit ? "#ffd95e" : "#6b5a2a";
+      octx.fillRect(-half * 0.55, -half * 0.75, half * 1.1, half * 1.5);
+      octx.fillStyle = lit ? "#2a1e00" : "#1a1408";
+      octx.fillRect(-half * 0.2, -half * 0.95, half * 0.4, half * 0.2);
+      octx.fillStyle = lit ? "#fff2b0" : "#4a4020";
+      octx.beginPath();
+      octx.moveTo(0, -half * 0.35);
+      octx.lineTo(-half * 0.3, half * 0.05);
+      octx.lineTo(0, half * 0.05);
+      octx.lineTo(-half * 0.1, half * 0.55);
+      octx.lineTo(half * 0.32, -half * 0.05);
+      octx.lineTo(half * 0.02, -half * 0.05);
+      octx.closePath();
+      octx.fill();
+    } else if (id === "grenade") {
+      // Pineapple grenade.
+      octx.fillStyle = lit ? "#4f7a3a" : "#2a3a24";
+      octx.beginPath();
+      octx.arc(0, half * 0.15, half * 0.62, 0, TAU);
+      octx.fill();
+      octx.fillStyle = lit ? "#9fb4a0" : "#4a5a50";
+      octx.fillRect(-half * 0.22, -half * 0.85, half * 0.44, half * 0.3);
+      octx.strokeStyle = lit ? "#c9d8c0" : "#4a5a50";
+      octx.lineWidth = 1.5;
+      octx.beginPath();
+      octx.arc(half * 0.42, -half * 0.62, half * 0.22, 0, TAU);
+      octx.stroke();
+    } else {
+      // Molotov bottle with flame.
+      octx.fillStyle = lit ? "#b8d8a8" : "#4a5a4a";
+      octx.fillRect(-half * 0.22, -half * 0.3, half * 0.44, half * 0.25);
+      octx.beginPath();
+      octx.moveTo(-half * 0.45, half * 0.15);
+      octx.lineTo(half * 0.45, half * 0.15);
+      octx.lineTo(half * 0.35, half * 0.85);
+      octx.lineTo(-half * 0.35, half * 0.85);
+      octx.closePath();
+      octx.fill();
+      octx.fillStyle = lit ? "#ff9a3a" : "#5a3a20";
+      octx.beginPath();
+      octx.moveTo(0, -half * 0.95);
+      octx.lineTo(-half * 0.3, -half * 0.35);
+      octx.lineTo(0, -half * 0.45);
+      octx.lineTo(half * 0.3, -half * 0.35);
+      octx.closePath();
+      octx.fill();
+    }
+    octx.restore();
+  }
+
   function drawAttachmentFx() {
     if (state !== "playing" || mode === "pvp") return;
     const w = selectedWeapon;
@@ -13188,10 +13244,11 @@
       octx.textAlign = "left";
       octx.font = "10px " + FONT;
       const ready = consumableUses[ci] > 0 && consumableCool[ci] <= 0;
+      drawConsumableIcon(cid, hbX + 8, cy - 3, 18, ready);
       octx.fillStyle = ready ? "#ffd95e" : "#4a5a6e";
       octx.fillText(
         (ci + 1) + " " + cdef.name + " x" + consumableUses[ci],
-        hbX,
+        hbX + 20,
         cy
       );
       if (consumableCool[ci] > 0) {
@@ -14308,13 +14365,14 @@
       octx.strokeStyle = on ? "#6fd0ff" : "#2a3a4c";
       octx.lineWidth = on ? 2 : 1;
       octx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+      drawConsumableIcon(id, r.x + 34, r.y + 30, 34, on);
       octx.textAlign = "left";
       octx.fillStyle = on ? C.text : "#9fb0c6";
       octx.font = "bold 18px " + FONT;
-      octx.fillText(def.name, r.x + 16, r.y + 26);
+      octx.fillText(def.name, r.x + 62, r.y + 26);
       octx.fillStyle = C.dim;
       octx.font = "11px " + FONT;
-      octx.fillText(def.desc, r.x + 16, r.y + 46);
+      octx.fillText(def.desc, r.x + 62, r.y + 46);
       octx.textAlign = "right";
       octx.fillStyle = on ? "#6fd0ff" : "#4a5a6e";
       octx.font = "11px " + FONT;
