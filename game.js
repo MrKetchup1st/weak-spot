@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r272";
+  const BUILD = "20261203r273";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -10340,16 +10340,19 @@
           e.homeRoom = br.hall;
         }
       }
-      if (Math.random() < 0.8) {
-        const potCount = 2 + ((Math.random() * 3) | 0);
+      if (Math.random() < 0.98) {
+        const potCount = 5 + ((Math.random() * 5) | 0);
         for (let k = 0; k < potCount; k++) {
           const pt = randomRoomPoint(br.hall, 2.6);
           spawnPot(pt.x, pt.z);
         }
       }
-      if (Math.random() < 0.5) {
-        const pt = randomRoomPoint(br.room, 2.4);
-        spawnPot(pt.x, pt.z);
+      if (Math.random() < 0.85) {
+        const entryPots = 1 + ((Math.random() * 3) | 0);
+        for (let k = 0; k < entryPots; k++) {
+          const pt = randomRoomPoint(br.room, 2.4);
+          spawnPot(pt.x, pt.z);
+        }
       }
     }
     // Guards on the longer approach corridors.
@@ -10382,6 +10385,11 @@
           e.area = -1;
           e.homeRoom = DUNGEON_IDS[i];
         }
+      }
+      const bigPots = 2 + ((Math.random() * 4) | 0);
+      for (let k = 0; k < bigPots; k++) {
+        const pt = randomRoomPoint(DUNGEON_IDS[i], 2.4);
+        spawnPot(pt.x, pt.z);
       }
     }
     // Both fork passages hold the same two guards.
