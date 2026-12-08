@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r266";
+  const BUILD = "20261203r267";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1836,6 +1836,12 @@
     color: 0x2f6fe0,
     emissive: 0x0c2158,
   });
+  function applyWarlordLook() {
+    bossMat.color.setHex(0xff8a1f);
+    bossMat.emissive.setHex(0x5a2600);
+    BOSS_CROWN_MAT.color.setHex(0xffb347);
+    BOSS_CROWN_MAT.emissive.setHex(0x5a3200);
+  }
   const BOSS_CROWN_GEO = new THREE.TorusGeometry(2.0, 0.22, 6, 18);
   const BOSS_CROWN_MAT = new THREE.MeshLambertMaterial({
     color: 0x7fb4ff,
@@ -4982,6 +4988,7 @@
       const wl = spawnEnemy(BOSS_TYPE, x, z);
       if (wl) {
         wl.warlord = true;
+        applyWarlordLook();
         wl.hp = 400;
         wl.maxHp = 400;
         wl.wjCd = 3;
@@ -11212,6 +11219,7 @@
     sentinelBoss = spawnEnemy(BOSS_TYPE, BOSS_POS.x, BOSS_POS.z);
     if (sentinelBoss && level2) {
       sentinelBoss.warlord = true;
+      applyWarlordLook();
       sentinelBoss.hp = 400;
       sentinelBoss.maxHp = 400;
       sentinelBoss.wjCd = 4;
@@ -12629,7 +12637,8 @@
       octx.font = "bold 11px " + FONT;
       octx.textAlign = "center";
       octx.fillText(
-        boss.bossEnraged ? "SENTINEL · ENRAGED" : "SENTINEL",
+        (boss.warlord ? "WARLORD" : "SENTINEL") +
+          (boss.bossEnraged ? " · ENRAGED" : ""),
         W / 2,
         by + 24
       );
