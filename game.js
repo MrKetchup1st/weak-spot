@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r275";
+  const BUILD = "20261203r276";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -10541,8 +10541,14 @@
     const k = Math.min(1, dt * 8);
     camX += (tx - camX) * k;
     camZ += (tz - camZ) * k;
-    camera.position.set(camX, 64, camZ + 30);
-    camera.lookAt(camX, 0, camZ);
+    // Screen shake during normal play too (bridge blasts, boss slams).
+    const shk = bridgeShake * 1.6;
+    const sox = rand(-shk, shk);
+    const soy = rand(-shk, shk) * 0.35;
+    const soz = rand(-shk, shk);
+    camera.position.set(camX + sox, 64 + soy, camZ + 30 + soz);
+    camera.lookAt(camX + sox * 0.4, 0, camZ + soz * 0.4);
+    if (bridgeShake > 0) bridgeShake = Math.max(0, bridgeShake - dt * 1.25);
     camera.updateMatrixWorld(true);
   }
 
