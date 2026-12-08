@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r269";
+  const BUILD = "20261203r270";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -660,6 +660,15 @@
   for (const wk in WEAPON_ATTACHMENTS) {
     if (wk === "tome" || wk === "staff") continue;
     WEAPON_ATTACHMENTS[wk].push("suppressor");
+  }
+  for (const fw of ["flame", "grenade"]) {
+    if (!WEAPON_ATTACHMENTS[fw]) WEAPON_ATTACHMENTS[fw] = [];
+    if (WEAPON_ATTACHMENTS[fw].indexOf("flashlight") < 0) {
+      WEAPON_ATTACHMENTS[fw].push("flashlight");
+    }
+    WEAPON_ATTACHMENTS[fw] = WEAPON_ATTACHMENTS[fw].filter(
+      (a) => a !== "suppressor"
+    );
   }
   const laserList = WEAPON_ATTACHMENTS.laser || [];
   WEAPON_ATTACHMENTS.laser = laserList.filter((a) => a !== "laser");
@@ -7974,6 +7983,19 @@
   }
 
   function explodeGrenade(g) {    if (g.dead) return;
+    // A grenade is loud: it wakes everything nearby and sharpens their hearing.
+    noiseT = NOISE_TIME;
+    noiseMul = 2.5;
+    for (let gi = 0; gi < enemies.length; gi++) {
+      const ge = enemies[gi];
+      if (ge.dead || !ge.dormant) continue;
+      const gdx = ge.x - g.x;
+      const gdz = ge.z - g.z;
+      if (gdx * gdx + gdz * gdz <= 34 * 34) {
+        ge.dormant = false;
+        ge.aggroT = Math.max(ge.aggroT || 0, 5);
+      }
+    }
     g.dead = true;
     const x = g.x;
     const z = g.z;
