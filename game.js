@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r264";
+  const BUILD = "20261203r265";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -13536,7 +13536,7 @@
   const SKILL_DEFS = [
     {
       id: "test",
-      name: "SWIFTNESS",
+      name: "FAST FEET",
       desc: "0.5% MORE MOVEMENT SPEED PER LEVEL",
       max: 20,
       cost: 5,
