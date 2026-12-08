@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r267";
+  const BUILD = "20261203r268";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -669,6 +669,13 @@
   const ABILITY_PRICE = 100;
   const ATTACH_PRICE = 50;
   const FREE_WEAPONS = { rifle: true, ballisticshield: true };
+  // One-handed weapons are cheaper and never need anything in the off hand.
+  const ONE_HANDED = { usp: true, uzi: true, sword: true };
+
+  function weaponPrice(key) {
+    if (FREE_WEAPONS[key]) return 0;
+    return ONE_HANDED[key] ? 50 : WEAPON_PRICE;
+  }
 
   function loadOwned() {
     try {
@@ -3319,10 +3326,10 @@
       const key = garageRowAt(p.x, p.y);
       if (key) {
         if (weaponCat === "offhand") {
-          if (!buyOwned("weapon", key, WEAPON_PRICE, "WEAPON")) return;
+          if (!buyOwned("weapon", key, weaponPrice(key), "WEAPON")) return;
           selectedOffhand = key;
         } else {
-          if (!buyOwned("weapon", key, WEAPON_PRICE, "WEAPON")) return;
+          if (!buyOwned("weapon", key, weaponPrice(key), "WEAPON")) return;
           selectedWeapon = key;
         }
         tone("cool");
@@ -13935,10 +13942,15 @@
 
       drawWeaponIcon(key, x + 56, y + ABILITY_ROW_H / 2, sel);
 
+      const owned = owns("weapon", key);
       octx.textAlign = "left";
-      octx.fillStyle = sel ? C.text : "#9fb0c6";
+      octx.fillStyle = !owned ? "#7e6a74" : sel ? C.text : "#9fb0c6";
       octx.font = "bold 20px " + FONT;
-      octx.fillText(wdef.name, x + 104, y + 34);
+      octx.fillText(
+        owned ? wdef.name : "LOCKED  ·  " + weaponPrice(key) + " SHARDS",
+        x + 104,
+        y + 34
+      );
 
       octx.fillStyle = C.dim;
       octx.font = "12px " + FONT;
