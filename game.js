@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r265";
+  const BUILD = "20261203r266";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -4510,7 +4510,7 @@
     state = "playing";
     mode =
       runMode === "cards" || runMode === "sandbox" ? runMode : "waves";
-    cardsActive = runMode === "sandbox";
+    cardsActive = false;
     sandboxMode = runMode === "sandbox";
     cardChoice = null;
     clearTurret();
@@ -4678,6 +4678,8 @@
   }
 
   function applyCard(id) {
+    // Cards are gone: the sandbox no longer hands out card buffs either.
+    if (runMode === "sandbox") return;
     if (id === "firerate") {
       cardFireRateMul *= 0.9;
       rebuildWeapon();
