@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r281";
+  const BUILD = "20261203r282";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2435,15 +2435,6 @@
   let selectedAbility = "none";
   // Consumables: at most two kinds may be carried into a run.
   const CONSUMABLES = {
-    flask: {
-      name: "FLASK",
-      desc: "1.5s OF INVULNERABILITY",
-      cool: 12,
-      use() {
-        player.invuln = Math.max(player.invuln, 1.5);
-        burst(player.x, 1, player.z, "#9fe8ff", 5, 12, 10);
-      },
-    },
     energy: {
       name: "ENERGY CELL",
       desc: "CLEARS WEAPON HEAT",
@@ -2456,7 +2447,7 @@
     },
   };
   const GRENADE_RANGE = 7;
-  const CONSUMABLE_ORDER = ["flask", "energy", "grenade"];
+  const CONSUMABLE_ORDER = ["energy", "grenade"];
   CONSUMABLES.grenade = {
     name: "GRENADE",
     desc: "5 DMG CLOSE  ·  3 DMG OUT TO SWORD RANGE  ·  8 SHRAPNEL",
@@ -2501,7 +2492,11 @@
     const savedSlots = JSON.parse(
       localStorage.getItem("weakspot3d_consumables") || "null"
     );
-    if (Array.isArray(savedSlots)) consumableSlots = savedSlots.slice(0, 2);
+    if (Array.isArray(savedSlots)) {
+      consumableSlots = savedSlots
+        .slice(0, 2)
+        .map((id) => (CONSUMABLE_ORDER.indexOf(id) >= 0 ? id : null));
+    }
   } catch (err) {}
 
   function saveConsumables() {
