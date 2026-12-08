@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r271";
+  const BUILD = "20261203r272";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3944,6 +3944,20 @@
     }
     for (let i = 0; i < GATES.length; i++) {
       if (!GATES[i].open) pushOutOfRect(ent, r, GATES[i]);
+    }
+    // Pots are solid: nothing walks through a pot.
+    for (let i = 0; i < pots.length; i++) {
+      const po = pots[i];
+      if (po.dead) continue;
+      const dx = ent.x - po.x;
+      const dz = ent.z - po.z;
+      const rr = po.r + r;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < rr * rr && d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        ent.x += (dx / d) * (rr - d);
+        ent.z += (dz / d) * (rr - d);
+      }
     }
   }
 
@@ -11726,7 +11740,7 @@
 
   // Smashable pots and their pottery. The shards are pure decoration: they
   // settle, and the player can nudge them around.
-  const POT_GEO = new THREE.CylinderGeometry(0.34, 0.26, 0.68, 8);
+  const POT_GEO = new THREE.CylinderGeometry(0.58, 0.44, 1.15, 8);
   const POT_MAT = new THREE.MeshLambertMaterial({
     color: 0x9c5a33,
     emissive: 0x201008,
@@ -11741,10 +11755,10 @@
 
   function spawnPot(x, z) {
     const m = new THREE.Mesh(POT_GEO, POT_MAT);
-    m.position.set(x, 0.34, z);
+    m.position.set(x, 0.58, z);
     m.rotation.y = Math.random() * TAU;
     scene.add(m);
-    pots.push({ x: x, z: z, r: 0.5, mesh: m, dead: false });
+    pots.push({ x: x, z: z, r: 0.78, mesh: m, dead: false });
   }
 
   function clearPots() {
