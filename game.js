@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r276";
+  const BUILD = "20261203r277";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -4672,6 +4672,7 @@
     }
     arenaGateSummoned = false;
     clearShardPickups();
+    clearChests();
     bridgeState = 0;
     bridgeT = 0;
     bridgeCut = null;
@@ -10390,6 +10391,10 @@
           e.homeRoom = br.hall;
         }
       }
+      if (Math.random() < 0.01) {
+        const cpt = randomRoomPoint(br.hall, 2.6);
+        spawnChest(cpt.x, cpt.z);
+      }
       if (Math.random() < 0.98) {
         const potCount = 5 + ((Math.random() * 5) | 0);
         for (let k = 0; k < potCount; k++) {
@@ -10435,6 +10440,10 @@
           e.area = -1;
           e.homeRoom = DUNGEON_IDS[i];
         }
+      }
+      if (Math.random() < 0.01) {
+        const cpt = randomRoomPoint(DUNGEON_IDS[i], 2.6);
+        spawnChest(cpt.x, cpt.z);
       }
       const bigPots = 2 + ((Math.random() * 4) | 0);
       for (let k = 0; k < bigPots; k++) {
@@ -11893,6 +11902,61 @@
 
   let potDryStreak = 0;
 
+  const CHEST_GEO = new THREE.BoxGeometry(1.15, 0.78, 0.85);
+  const CHEST_MAT = new THREE.MeshLambertMaterial({
+    color: 0x8a5a2a,
+    emissive: 0x2a1405,
+  });
+  const CHEST_LID_GEO = new THREE.BoxGeometry(1.2, 0.18, 0.9);
+  const CHEST_LID_MAT = new THREE.MeshLambertMaterial({
+    color: 0xffcf6a,
+    emissive: 0x4a3208,
+  });
+  const chests = [];
+
+  function spawnChest(x, z) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(CHEST_GEO, CHEST_MAT);
+    body.position.y = 0.39;
+    g.add(body);
+    const lid = new THREE.Mesh(CHEST_LID_GEO, CHEST_LID_MAT);
+    lid.position.set(0, 0.82, -0.02);
+    g.add(lid);
+    g.position.set(x, 0, z);
+    g.rotation.y = Math.random() * TAU;
+    scene.add(g);
+    chests.push({ x: x, z: z, mesh: g, lid: lid, opened: false, t: 0 });
+  }
+
+  function clearChests() {
+    for (let i = 0; i < chests.length; i++) scene.remove(chests[i].mesh);
+    chests.length = 0;
+  }
+
+  function updateChests(dt) {
+    for (let i = 0; i < chests.length; i++) {
+      const c = chests[i];
+      if (c.opened) continue;
+      c.t += dt;
+      c.lid.position.y = 0.82 + Math.sin(c.t * 2.2) * 0.03;
+      const dx = player.x - c.x;
+      const dz = player.z - c.z;
+      if (dx * dx + dz * dz < 1.5 * 1.5) {
+        c.opened = true;
+        c.lid.position.y = 1.15;
+        c.lid.rotation.x = -0.9;
+        const n = 2 + ((Math.random() * 2) | 0);
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * TAU + Math.random() * 0.4;
+          spawnShardPickup(c.x + Math.cos(a) * 1.1, c.z + Math.sin(a) * 1.1);
+        }
+        burst(c.x, 2.2, c.z, "#ffd95e", 6, 14, 10);
+        tone("cool");
+        banner = { text: "CHEST  ·  " + n + " SHARDS", timer: 1.8, color: C.gold };
+      }
+    }
+  }
+
   function smashPot(p) {
     if (p.dead) return;
     p.dead = true;
@@ -12071,6 +12135,7 @@
     updateGates(dt);
     updatePots(dt);
     updateShards(dt);
+    updateChests(dt);
     if (noiseT > 0) noiseT -= dt;
     updateBridgeEvent(dt);
     updateDungeonAmbush();
