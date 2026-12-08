@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r274";
+  const BUILD = "20261203r275";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3897,17 +3897,35 @@
     const step = len * 0.9;
     const px = -dz / len;
     const pz = dx / len;
-    let dir = ent.slideDir || 1;
-    for (let t = 0; t < 2; t++) {
-      const sx = px * step * dir;
-      const sz = pz * step * dir;
-      if (!circleWallHit(ent.x + sx, ent.z + sz, r)) {
-        ent.x += sx;
-        ent.z += sz;
-        ent.slideDir = dir;
-        return;
-      }
-      dir = -dir;
+    // Try a fan of escapes around the blocked direction: perpendicular first
+    // (wall-follow), then diagonals, then a reverse nudge. The first free step
+    // wins, and the perpendicular side is remembered so it keeps circling one
+    // way instead of jittering in the corner.
+    const bias = ent.slideDir || 1;
+    const tries = [
+      bias * 90,
+      -bias * 90,
+      bias * 45,
+      -bias * 45,
+      bias * 135,
+      -bias * 135,
+      180,
+    ];
+    const base = Math.atan2(dz, dx);
+    for (let t = 0; t < tries.length; t++) {
+      const ang = base + (tries[t] * Math.PI) / 180;
+      const sx = Math.cos(ang) * step;
+      const sz = Math.sin(ang) * step;
+      if (circleWallHit(ent.x + sx, ent.z + sz, r)) continue;
+      ent.x += sx;
+      ent.z += sz;
+      ent.slideDir = tries[t] === 90 || tries[t] === -90 ? bias : 0;
+      return;
+    }
+    // Fully boxed in: drift a hair sideways so the next frame can escape.
+    if (!circleWallHit(ent.x + px * 0.4, ent.z + pz * 0.4, r)) {
+      ent.x += px * 0.4;
+      ent.z += pz * 0.4;
     }
     ent.slideDir = 0;
   }
