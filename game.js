@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r277";
+  const BUILD = "20261203r278";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -9015,6 +9015,11 @@
       usePortal(portal);
       return false;
     }
+    const chest = chestNear();
+    if (chest) {
+      openChest(chest);
+      return false;
+    }
     const ramp = rampageTime > 0;
     if (activeWeapon.burst) {
       if (player.cool > 0) return false;
@@ -11933,27 +11938,38 @@
     chests.length = 0;
   }
 
+  function chestNear() {
+    for (let i = 0; i < chests.length; i++) {
+      const c = chests[i];
+      if (c.opened) continue;
+      const dx = player.x - c.x;
+      const dz = player.z - c.z;
+      if (dx * dx + dz * dz < 2.2 * 2.2) return c;
+    }
+    return null;
+  }
+
+  function openChest(c) {
+    if (!c || c.opened) return;
+    c.opened = true;
+    c.lid.position.y = 1.15;
+    c.lid.rotation.x = -0.9;
+    const n = 2 + ((Math.random() * 2) | 0);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * TAU + Math.random() * 0.4;
+      spawnShardPickup(c.x + Math.cos(a) * 1.1, c.z + Math.sin(a) * 1.1);
+    }
+    burst(c.x, 2.2, c.z, "#ffd95e", 6, 14, 10);
+    tone("cool");
+    banner = { text: "CHEST  ·  " + n + " SHARDS", timer: 1.8, color: C.gold };
+  }
+
   function updateChests(dt) {
     for (let i = 0; i < chests.length; i++) {
       const c = chests[i];
       if (c.opened) continue;
       c.t += dt;
       c.lid.position.y = 0.82 + Math.sin(c.t * 2.2) * 0.03;
-      const dx = player.x - c.x;
-      const dz = player.z - c.z;
-      if (dx * dx + dz * dz < 1.5 * 1.5) {
-        c.opened = true;
-        c.lid.position.y = 1.15;
-        c.lid.rotation.x = -0.9;
-        const n = 2 + ((Math.random() * 2) | 0);
-        for (let k = 0; k < n; k++) {
-          const a = (k / n) * TAU + Math.random() * 0.4;
-          spawnShardPickup(c.x + Math.cos(a) * 1.1, c.z + Math.sin(a) * 1.1);
-        }
-        burst(c.x, 2.2, c.z, "#ffd95e", 6, 14, 10);
-        tone("cool");
-        banner = { text: "CHEST  ·  " + n + " SHARDS", timer: 1.8, color: C.gold };
-      }
     }
   }
 
