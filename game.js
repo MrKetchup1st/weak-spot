@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r286";
+  const BUILD = "20261203r287";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2543,9 +2543,10 @@
         const d = Math.hypot(dx, dz);
         if (d > CELL_RANGE || d < 1e-3) continue;
         damageEnemyBody(e, 1, "shockwave");
-        // Harder the more heat it pulled: 0 heat -> 1x, a full bar -> ~3x.
-        const heated = c.power / Math.max(1, heatCapacity());
-        const mul = 1 + Math.min(2, heated * 2);
+        // Knockback follows how much of the bar it took: 0 -> 10%, a quarter
+        // bar -> half, half a bar (the cap) -> full.
+        const drainedFrac = c.power / Math.max(1, heatCapacity());
+        const mul = 0.1 + 0.9 * Math.min(1, drainedFrac / 0.5);
         const push = (2.6 * (1 - d / CELL_RANGE) + 1.2) * mul;
         let nx = e.x + (dx / d) * push;
         let nz = e.z + (dz / d) * push;
