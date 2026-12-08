@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r268";
+  const BUILD = "20261203r269";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -640,6 +640,11 @@
     { id: "flashlight", name: "FLASHLIGHT", desc: "" },
     { id: "laser", name: "LASER", desc: "RED AIM LINE" },
     { id: "barrel", name: "EXTENDED BARREL", desc: "+15% DAMAGE" },
+    {
+      id: "suppressor",
+      name: "SUPPRESSOR",
+      desc: "SHOTS NO LONGER ALERT ENEMIES FURTHER AWAY",
+    },
   ];
   const WEAPON_ATTACHMENTS = {};
   for (let ai = 0; ai < ATTACH_WEAPONS.length; ai++) {
@@ -652,6 +657,10 @@
     WEAPON_ATTACHMENTS[ATTACH_WEAPONS[wi]].push("barrel");
   }
   WEAPON_ATTACHMENTS.sniper = ["barrel"];
+  for (const wk in WEAPON_ATTACHMENTS) {
+    if (wk === "tome" || wk === "staff") continue;
+    WEAPON_ATTACHMENTS[wk].push("suppressor");
+  }
   const laserList = WEAPON_ATTACHMENTS.laser || [];
   WEAPON_ATTACHMENTS.laser = laserList.filter((a) => a !== "laser");
   const ATTACH_ROW_RECTS = [];
@@ -2413,6 +2422,9 @@
   let shieldStunT = 0;
   let offhandShot = false;
   let selectedAbility = "none";
+  const NOISE_TIME = 2.5;
+  let noiseT = 0;
+  let noiseMul = 1;
   let activeWeapon = WEAPONS.rifle;
   let rampageTime = 0;
   let rampageCd = 0;
@@ -7251,6 +7263,14 @@
 
       m.visible = true;
       m.position.set(ox, BULLET_Y, oz);
+      if (
+        selectedWeapon !== "sword" &&
+        selectedWeapon !== "ballisticshield" &&
+        !attachmentOn(selectedWeapon, "suppressor")
+      ) {
+        noiseT = NOISE_TIME;
+        noiseMul = selectedWeapon === "sniper" ? 2 : 1.5;
+      }
 
       pbullets.push({
         x: ox,
@@ -9533,7 +9553,9 @@
     if (e.dormant) {
       const ax = tx - e.x;
       const az = tz - e.z;
-      const range = e.type === "siren" ? AGGRO_RANGE * 2 : AGGRO_RANGE;
+      const heard = noiseT > 0 ? noiseMul : 1;
+      const range =
+        (e.type === "siren" ? AGGRO_RANGE * 2 : AGGRO_RANGE) * heard;
       if (ax * ax + az * az > range * range) {
         wanderEnemy(e, dt);
         return;
@@ -11920,6 +11942,7 @@
     updateGates(dt);
     updatePots(dt);
     updateShards(dt);
+    if (noiseT > 0) noiseT -= dt;
     updateBridgeEvent(dt);
     updateDungeonAmbush();
     updateArena(dt);
