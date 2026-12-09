@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r304";
+  const BUILD = "20261203r305";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2481,20 +2481,37 @@
       }
       spawnShockwave(cx, cz, GRENADE_RANGE, 0xffb24a, 0.5);
       burst(cx, 0.8, cz, "#ffd95e", 8, 18, 22);
-      // Eight bits of shrapnel flung outward; each one cuts for 2.
+      // Eight bits of shrapnel flung outward at rifle speed; each cuts for 2.
+      const shrapSpeed = WEAPONS.rifle.speed;
+      const shrapLife = Math.max(1.2, WEAPONS.rifle.life * 2.2);
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * TAU + Math.random() * 0.2;
         const ux = Math.cos(a);
         const uz = Math.sin(a);
-        const ex = cx + ux * GRENADE_RANGE;
-        const ez = cz + uz * GRENADE_RANGE;
         burst(cx + ux * 1.2, 0.8, cz + uz * 1.2, "#ffcf6a", 3, 10, 6);
-        for (let ei = 0; ei < enemies.length; ei++) {
-          const e = enemies[ei];
-          if (e.dead) continue;
-          if (segDist2(cx, cz, ex, ez, e.x, e.z) > 1.3 * 1.3) continue;
-          damageEnemyBody(e, 2, "shockwave");
-        }
+        const mesh = pPool.take();
+        if (!mesh) continue;
+        mesh.visible = true;
+        mesh.position.set(cx, BULLET_Y, cz);
+        pbullets.push({
+          x: cx,
+          z: cz,
+          px: cx,
+          pz: cz,
+          vx: ux * shrapSpeed,
+          vz: uz * shrapSpeed,
+          r: 0.14,
+          damage: 2,
+          life: shrapLife,
+          sniper: false,
+          rail: false,
+          railHits: 0,
+          hitEnemies: null,
+          blast: null,
+          volley: 0,
+          blastTotal: 0,
+          staff: false,
+        });
       }
       tone("explode");
     },
