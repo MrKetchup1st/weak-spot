@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r290";
+  const BUILD = "20261203r291";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2562,6 +2562,55 @@
     }
   }
 
+  const firePatches = [];
+
+  function addFirePatch(x, z, r) {
+    firePatches.push({ x: x, z: z, r: r, life: 5, tick: 0, fx: 0 });
+  }
+
+  function clearFirePatches() {
+    firePatches.length = 0;
+  }
+
+  function updateFirePatches(dt) {
+    for (let i = firePatches.length - 1; i >= 0; i--) {
+      const f = firePatches[i];
+      f.life -= dt;
+      f.tick -= dt;
+      f.fx -= dt;
+      if (f.life <= 0) {
+        firePatches.splice(i, 1);
+        continue;
+      }
+      if (f.tick <= 0) {
+        f.tick = 0.5;
+        for (let ei = 0; ei < enemies.length; ei++) {
+          const e = enemies[ei];
+          if (e.dead) continue;
+          const dx = e.x - f.x;
+          const dz = e.z - f.z;
+          if (dx * dx + dz * dz <= f.r * f.r) {
+            damageEnemyBody(e, 1, "fire");
+          }
+        }
+      }
+      if (f.fx <= 0) {
+        f.fx = 0.18;
+        const a = Math.random() * TAU;
+        const rr = Math.random() * f.r * 0.85;
+        burst(
+          f.x + Math.cos(a) * rr,
+          0.3,
+          f.z + Math.sin(a) * rr,
+          Math.random() < 0.5 ? "#ff8a3a" : "#ffd95e",
+          1.5,
+          6,
+          3
+        );
+      }
+    }
+  }
+
   function clearEnergyCells() {
     for (let i = 0; i < energyCells.length; i++) scene.remove(energyCells[i].mesh);
     energyCells.length = 0;
@@ -2581,6 +2630,7 @@
         const d = Math.hypot(e.x - cx, e.z - cz);
         if (d <= R) damageEnemyBody(e, 3, "fire");
       }
+      addFirePatch(cx, cz, R);
       spawnShockwave(cx, cz, R, 0xff8a3a, 0.5);
       burst(cx, 0.6, cz, "#ff8a3a", 8, 18, 20);
       burst(cx, 1.0, cz, "#ffd95e", 5, 12, 12);
@@ -4924,6 +4974,7 @@
     clearShardPickups();
     clearChests();
     clearEnergyCells();
+    clearFirePatches();
     consumableUses = [2, 2];
     bridgeState = 0;
     bridgeT = 0;
@@ -12405,6 +12456,7 @@
     updateShards(dt);
     updateChests(dt);
     updateEnergyCells(dt);
+    updateFirePatches(dt);
     for (let ci = 0; ci < 2; ci++) {
       if (consumableCool[ci] > 0) consumableCool[ci] -= dt;
     }
