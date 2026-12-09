@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r307";
+  const BUILD = "20261203r308";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -14281,6 +14281,7 @@
     octx.strokeRect(gb.x + 0.5, gb.y + 0.5, gb.w - 1, gb.h - 1);
     octx.fillStyle = "#bfe9ff";
     octx.font = "bold 15px " + FONT;
+    octx.textAlign = "center";
     octx.fillText("WEAPON GARAGE", gb.x + gb.w / 2, gb.y + 25);
 
     const ab = ABILITY_BTN;
@@ -14291,6 +14292,7 @@
     octx.strokeRect(ab.x + 0.5, ab.y + 0.5, ab.w - 1, ab.h - 1);
     octx.fillStyle = "#bfe9ff";
     octx.font = "bold 15px " + FONT;
+    octx.textAlign = "center";
     octx.fillText("ABILITY", ab.x + ab.w / 2, ab.y + 25);
 
     const ob = ONLINE_BTN;
@@ -14301,7 +14303,9 @@
     octx.strokeRect(ob.x + 0.5, ob.y + 0.5, ob.w - 1, ob.h - 1);
     octx.fillStyle = "#bfe9ff";
     octx.font = "bold 15px " + FONT;
+    octx.textAlign = "center";
     octx.fillText("ONLINE PLAY", ob.x + ob.w / 2, ob.y + 25);
+    octx.textAlign = "left";
 
     const kb = SKILLS_BTN;
     octx.fillStyle = "rgba(111,208,255,0.10)";
