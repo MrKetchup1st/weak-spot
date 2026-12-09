@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r294";
+  const BUILD = "20261203r295";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -10688,9 +10688,35 @@
 
   function areaEnemiesLeft(area) {
     let n = 0;
+    const areaDef = LEVEL_AREAS[area];
+    const room = areaDef ? ROOM_BY_ID[areaDef.room] : null;
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
-      if (!e.dead && e.area === area) n++;
+      if (e.dead || e.area !== area) continue;
+      // A wave enemy that somehow left its room is pulled back in, well away
+      // from the player, so the wave can always be finished.
+      if (room && !roomContains(room.id, e.x, e.z)) {
+        let px = e.x;
+        let pz = e.z;
+        for (let t = 0; t < 60; t++) {
+          const cx2 = rand(room.minX + 2, room.maxX - 2);
+          const cz2 = rand(room.minZ + 2, room.maxZ - 2);
+          if (!walkableAt(cx2, cz2)) continue;
+          if (circleWallHit(cx2, cz2, e.r)) continue;
+          const dx = cx2 - player.x;
+          const dz = cz2 - player.z;
+          if (dx * dx + dz * dz < 9 * 9) continue;
+          px = cx2;
+          pz = cz2;
+          break;
+        }
+        burst(e.x, 1, e.z, "#9fd8ff", 3, 8, 6);
+        e.x = px;
+        e.z = pz;
+        e.mesh.position.set(px, e.mesh.position.y, pz);
+        burst(px, 1, pz, "#9fd8ff", 3, 8, 6);
+      }
+      n++;
     }
     for (let i = 0; i < markers.length; i++) {
       if (markers[i].area === area) n++;
