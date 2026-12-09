@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r306";
+  const BUILD = "20261203r307";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -14350,7 +14350,7 @@
   }
 
   const ACCOUNT_BTN = { x: W - 190, y: 18, w: 172, h: 38 };
-  const ACC_NAME = { x: W / 2 - 110, y: 330, w: 220, h: 40 };
+  const ACC_NAME = { x: W / 2 - 140, y: 330, w: 280, h: 40 };
   const ACC_REG = { x: W / 2 - 220, y: 330, w: 200, h: 40 };
   const ACC_LOG = { x: W / 2 + 20, y: 330, w: 200, h: 40 };
   const ACC_OUT = { x: W / 2 - 100, y: 392, w: 200, h: 40 };
@@ -14536,7 +14536,8 @@
       octx.lineWidth = 2;
       octx.strokeRect(b.r.x + 0.5, b.r.y + 0.5, b.r.w - 1, b.r.h - 1);
       octx.fillStyle = b.color;
-      octx.font = "bold 16px " + FONT;
+      const bFont = b.label.length > 14 ? 12 : 16;
+      octx.font = "bold " + bFont + "px " + FONT;
       octx.fillText(b.label, b.r.x + b.r.w / 2, b.r.y + 26);
     }
 
@@ -15077,8 +15078,8 @@
     octx.lineWidth = 2;
     octx.strokeRect(ab.x + 0.5, ab.y + 0.5, ab.w - 1, ab.h - 1);
     octx.fillStyle = "#9fd8ff";
-    octx.font = "bold 16px " + FONT;
-    octx.fillText("ATTACHMENTS", ab.x + ab.w / 2, ab.y + 25);
+    octx.font = "bold 13px " + FONT;
+    octx.fillText("ATTACHMENTS", ab.x + ab.w / 2, ab.y + 24);
     const cb3 = CONSUM_BTN;
     octx.fillStyle = "rgba(255,217,94,0.10)";
     octx.fillRect(cb3.x, cb3.y, cb3.w, cb3.h);
@@ -15086,11 +15087,11 @@
     octx.lineWidth = 2;
     octx.strokeRect(cb3.x + 0.5, cb3.y + 0.5, cb3.w - 1, cb3.h - 1);
     octx.fillStyle = "#ffd95e";
-    octx.font = "bold 14px " + FONT;
+    octx.font = "bold 11px " + FONT;
     octx.fillText(
-      "CONSUMABLES  " + consumableSlots.filter(Boolean).length + "/2",
+      "CONSUMABLES " + consumableSlots.filter(Boolean).length + "/2",
       cb3.x + cb3.w / 2,
-      cb3.y + 22
+      cb3.y + 21
     );
     octx.textAlign = "left";
   }
