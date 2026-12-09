@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r292";
+  const BUILD = "20261203r293";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -5009,6 +5009,7 @@
     clearEnergyCells();
     clearFirePatches();
     consumableUses = [2, 2];
+    consumableCool = [0, 0];
     bridgeState = 0;
     bridgeT = 0;
     bridgeCut = null;
