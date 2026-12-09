@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r311";
+  const BUILD = "20261203r312";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2457,6 +2457,7 @@
   let selectedAbility = "none";
   let gatlingRev = 0;
   let gatlingRightHeld = false;
+  let gatlingBloom = 0;
   const GATLING_REV_UP = 1.5;
   const GATLING_REV_DOWN = 1;
   function gatlingSpeedMul() {
@@ -7769,7 +7770,11 @@
       if (!m) break;
       if (blast) blast.total++;
       const accMul = attachmentOn(selectedWeapon, "laser") ? 0.5 : 1;
-      const spread = w.spread ? (Math.random() - 0.5) * w.spread * accMul : 0;
+      // The minigun walks its aim wider the longer the burst runs.
+    const bloom = w.gatling ? 1 + gatlingBloom * 2.6 : 1;
+    const spread = w.spread
+      ? (Math.random() - 0.5) * w.spread * accMul * bloom
+      : 0;
       const a = base + spread;
       const dx = Math.cos(a);
       const dz = Math.sin(a);
@@ -12841,6 +12846,11 @@
     }
     if (noiseT > 0) noiseT -= dt;
     if (selectedWeapon === "gatling") {
+      if (mouseDown && player.alive) {
+        gatlingBloom = Math.min(1, gatlingBloom + dt / 2.2);
+      } else {
+        gatlingBloom = Math.max(0, gatlingBloom - dt / 1.1);
+      }
       if ((mouseDown || gatlingRightHeld) && player.alive) {
         gatlingRev = Math.min(1, gatlingRev + dt / GATLING_REV_UP);
       } else {
