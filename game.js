@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r295";
+  const BUILD = "20261203r296";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2404,6 +2404,7 @@
   let sentinelShake = 0;
   const sentinelProps = [];
   let dungeonAmbush = 0;
+  let dungeonTimer = 0;
   let arenaState = 0;
   let arenaWave = 0;
   let arenaToSpawn = 0;
@@ -5092,6 +5093,7 @@
     bridgeBlasts.length = 0;
     if (CHASM_BRIDGE) CHASM_BRIDGE.visible = true;
     dungeonAmbush = 0;
+    dungeonTimer = 0;
     arenaState = 0;
     arenaWave = 0;
     arenaToSpawn = 0;
@@ -12010,6 +12012,7 @@
     if (dungeonAmbush === 0) {
       if (!roomContains("d5", player.x, player.z)) return;
       dungeonAmbush = 1;
+      dungeonTimer = 5;
       sealAmbushGates(false);
       for (let k = 0; k < 5; k++) {
         const pt = ambushPoint();
@@ -12033,7 +12036,8 @@
       for (let i = 0; i < markers.length; i++) {
         if (markers[i].ambush) alive++;
       }
-      if (alive === 0) {
+      dungeonTimer -= dt;
+      if (alive === 0 || dungeonTimer <= 0) {
         dungeonAmbush = 2;
         sealAmbushGates(true);
         banner = { text: "THE DOOR OPENS", timer: 1.8, color: C.gold };
