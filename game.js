@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r303";
+  const BUILD = "20261203r304";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2403,6 +2403,11 @@
   let sentinelWaveRing = null;
   let sentinelShake = 0;
   const sentinelProps = [];
+  // Exit-door cutscene after the Sentinel falls (into level 2).
+  let doorCut = null;
+  let doorProp = null;
+  let doorFade = 0;
+  let doorCutShown = false;
   let dungeonAmbush = 0;
   let dungeonTimer = 0;
   let arenaState = 0;
@@ -3362,7 +3367,7 @@
       e.preventDefault();
       return;
     }
-    if (bridgeCut || sentinelCut) {
+    if (bridgeCut || sentinelCut || doorCut) {
       // Keys do nothing mid-scene (not even skip): the only way out early is
       // the SKIP button drawn on the letterbox.
       e.preventDefault();
@@ -3611,14 +3616,19 @@
 
   function handlePointerDown(e) {
     unlockAudio();
-    if (bridgeCut || sentinelCut) {
+    if (bridgeCut || sentinelCut || doorCut) {
       toMouse(e);
       refreshRect();
       const p = mouseScreen();
-      const ct = bridgeCut ? bridgeCut.t : sentinelCut.t;
+      const ct = bridgeCut
+        ? bridgeCut.t
+        : sentinelCut
+        ? sentinelCut.t
+        : doorCut.t;
       if (ct > 0.35 && pointInRect(p.x, p.y, bridgeSkipRect())) {
         if (bridgeCut) skipBridgeCut();
-        else skipSentinelCut();
+        else if (sentinelCut) skipSentinelCut();
+        else skipDoorCut();
       }
       return;
     }
@@ -5073,6 +5083,13 @@
     sentinelCut = null;
     sentinelCutDone = false;
     sentinelBoss = null;
+    doorCut = null;
+    doorFade = 0;
+    doorCutShown = false;
+    if (doorProp) {
+      scene.remove(doorProp.group);
+      doorProp = null;
+    }
     sentinelShield = null;
     sentinelShake = 0;
     removeSentinelProps();
@@ -8383,6 +8400,12 @@
       bossSummon(e);
       return;
     }
+    // Too close to be fair: skip the wave and reposition instead.
+    const SHOCK_MIN_DIST = 8;
+    if (d < SHOCK_MIN_DIST) {
+      e.bossAtk = 1.2;
+      return;
+    }
     spawnBossShockwave(e, dx / d, dz / d);
   }
 
@@ -9545,6 +9568,7 @@
         try {
           localStorage.setItem("weakspot3d_l2", "1");
         } catch (err) {}
+        if (mode === "waves" && !doorCutShown) startDoorCut();
       }
     }
     scene.remove(e.mesh);
@@ -10938,6 +10962,20 @@
   }
 
   function updateCamera(dt) {
+    if (doorCut && state === "playing") {
+      const t = doorCut.t;
+      const px = clamp(player.x, -HALF_W + 8, HALF_W - 8);
+      const pz = clamp(player.z, -HALF_D + CAM_HALF_H, HALF_D - CAM_HALF_H);
+      const w = cutEase(t / 1.4);
+      camX = px * (1 - w);
+      camZ = pz * (1 - w) + (doorZ() - 6.5) * w;
+      camera.zoom = 1 + 1.2 * w;
+      camera.updateProjectionMatrix();
+      camera.position.set(camX, 64, camZ + 30);
+      camera.lookAt(camX, 0, camZ);
+      camera.updateMatrixWorld(true);
+      return;
+    }
     if (sentinelCut && state === "playing") {
       const t = sentinelCut.t;
       const px = clamp(player.x, -HALF_W + 8, HALF_W - 8);
@@ -11977,6 +12015,148 @@
     }
     banner = { text: "THE SENTINEL", timer: 2.0, color: "#7fb4ff" };
     tone("wave");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Exit-door cutscene
+  //
+  // The Sentinel is down: a sealed door at the far end of the hall grinds open
+  // and the player walks through it into level 2.
+  // ---------------------------------------------------------------------------
+
+  const DOOR_OPEN_START = 1.0;
+  const DOOR_OPEN_END = 2.6;
+  const DOOR_WALK_START = 2.8;
+  const DOOR_WALK_END = 5.6;
+  const DOOR_FADE_START = 5.8;
+  const DOOR_END = 6.9;
+
+  function doorZ() {
+    return BOSS_POS.z + 13.0;
+  }
+
+  function buildDoorProp() {
+    const g = new THREE.Group();
+    const frameMat = new THREE.MeshLambertMaterial({
+      color: 0x39455a,
+      emissive: 0x0a1018,
+    });
+    const leftP = new THREE.Mesh(new THREE.BoxGeometry(1.0, 6.0, 0.9), frameMat);
+    leftP.position.set(-2.4, 3.0, 0);
+    g.add(leftP);
+    const rightP = new THREE.Mesh(new THREE.BoxGeometry(1.0, 6.0, 0.9), frameMat);
+    rightP.position.set(2.4, 3.0, 0);
+    g.add(rightP);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.2, 0.9), frameMat);
+    lintel.position.set(0, 5.4, 0);
+    g.add(lintel);
+    const panelMat = new THREE.MeshLambertMaterial({
+      color: 0x6a5842,
+      emissive: 0x120c06,
+    });
+    const left = new THREE.Mesh(new THREE.BoxGeometry(2.0, 4.8, 0.35), panelMat);
+    left.position.set(-1.02, 2.4, 0.12);
+    g.add(left);
+    const right = new THREE.Mesh(new THREE.BoxGeometry(2.0, 4.8, 0.35), panelMat);
+    right.position.set(1.02, 2.4, 0.12);
+    g.add(right);
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: 0xcfeaff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 4.6), glowMat);
+    glow.position.set(0, 2.4, 0);
+    g.add(glow);
+    const light = new THREE.PointLight(0xcfeaff, 0, 16);
+    light.position.set(0, 2.8, 1.6);
+    g.add(light);
+    g.position.set(0, 0, doorZ());
+    g.scale.setScalar(1.9);
+    scene.add(g);
+    doorProp = {
+      group: g,
+      left: left,
+      right: right,
+      glow: glowMat,
+      light: light,
+      baseL: -1.02,
+      baseR: 1.02,
+    };
+  }
+
+  function startDoorCut() {
+    if (doorCut || doorCutShown) return;
+    doorCut = { t: 0, fromX: player.x, fromZ: player.z, opened: false };
+    doorCutShown = true;
+    keys.clear();
+    mouseDown = false;
+    // Sweep up any shards the Sentinel dropped so the transition costs nothing.
+    for (let i = shardPickups.length - 1; i >= 0; i--) {
+      shards += 1;
+      scene.remove(shardPickups[i].mesh);
+      shardPickups.splice(i, 1);
+    }
+    buildDoorProp();
+    tone("cool");
+  }
+
+  function updateDoorCut(dt) {
+    if (!doorCut) return;
+    doorCut.t += dt;
+    time += dt;
+    const t = doorCut.t;
+    if (doorProp) {
+      const k = cutEase(
+        (t - DOOR_OPEN_START) / (DOOR_OPEN_END - DOOR_OPEN_START)
+      );
+      doorProp.left.position.x = doorProp.baseL - 1.45 * k;
+      doorProp.right.position.x = doorProp.baseR + 1.45 * k;
+      doorProp.glow.opacity = 0.85 * k;
+      doorProp.light.intensity = 10 * k;
+      if (!doorCut.opened && k > 0.02) {
+        doorCut.opened = true;
+        tone("shield");
+        burst(0, 1.2, doorZ() - 0.6, "#cfeaff", 3, 9, 10);
+      }
+    }
+    if (t > DOOR_WALK_START) {
+      const k = cutEase(
+        (t - DOOR_WALK_START) / (DOOR_WALK_END - DOOR_WALK_START)
+      );
+      player.x = doorCut.fromX * (1 - k);
+      player.z = doorCut.fromZ + (doorZ() - 1.0 - doorCut.fromZ) * k;
+      player.yaw = 0;
+      player.aimX = 0;
+      player.aimZ = 1;
+    }
+    doorFade = clamp(
+      (t - DOOR_FADE_START) / (DOOR_END - 0.25 - DOOR_FADE_START),
+      0,
+      1
+    );
+    if (t >= DOOR_END) endDoorCut(true);
+  }
+
+  function skipDoorCut() {
+    endDoorCut(true);
+  }
+
+  function endDoorCut(goNext) {
+    if (!doorCut) return;
+    doorCut = null;
+    doorFade = 0;
+    if (doorProp) {
+      scene.remove(doorProp.group);
+      doorProp = null;
+    }
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
+    keys.clear();
+    mouseDown = false;
+    if (goNext) startLevel2();
   }
 
   function sealAmbushGates(open) {
@@ -16029,7 +16209,7 @@
     if (view.style.cursor !== "none") view.style.cursor = "none";
     octx.clearRect(0, 0, W, H);
 
-    if (!bridgeCut && !sentinelCut) {
+    if (!bridgeCut && !sentinelCut && !doorCut) {
       drawWorldAnnotations();
 
       if (state === "playing" || state === "dead") drawHud();
@@ -16128,6 +16308,7 @@
 
     if (bridgeCut && state === "playing") drawBridgeCut();
     if (sentinelCut && state === "playing") drawSentinelCut();
+    if (doorCut && state === "playing") drawDoorCut();
   }
 
   // Letterbox, subtitles and the skip button for the Sentinel's entrance.
@@ -16193,6 +16374,71 @@
       octx.fillText("SKIP", r.x + r.w / 2, r.y + 18);
       octx.globalAlpha = 1;
       octx.textAlign = "left";
+    }
+  }
+
+  // Letterbox, subtitles, skip button and the fade for the exit door.
+  function drawDoorCut() {
+    const t = doorCut.t;
+    const bar = Math.round(
+      78 * Math.min(cutEase(t / 0.55), cutEase((DOOR_END - t) / 0.45))
+    );
+    if (bar > 0) {
+      octx.fillStyle = "#05070b";
+      octx.fillRect(0, 0, W, bar);
+      octx.fillRect(0, H - bar, W, bar);
+      octx.fillStyle = "rgba(232,243,255,0.05)";
+      octx.fillRect(0, bar, W, 1);
+      octx.fillRect(0, H - bar - 1, W, 1);
+    }
+
+    let text = "";
+    let a = 0;
+    if (t > 0.5 && t < 2.2) {
+      text = "THE SENTINEL IS FALLEN.";
+      a = Math.min(1, (t - 0.5) / 0.25, (2.2 - t) / 0.25);
+    } else if (t > 2.5 && t < 4.4) {
+      text = "THE WAY OPENS.";
+      a = Math.min(1, (t - 2.5) / 0.25, (4.4 - t) / 0.3);
+    } else if (t > 4.6 && t < 6.0) {
+      text = "BEYOND THE DOOR: THE DARK.";
+      a = Math.min(1, (t - 4.6) / 0.3, (6.0 - t) / 0.3);
+    }
+    if (text && a > 0) {
+      octx.globalAlpha = Math.max(0, a);
+      octx.textAlign = "center";
+      octx.fillStyle = C.text;
+      octx.font = "bold 21px " + FONT;
+      octx.fillText(text, W / 2, H - 30);
+      octx.globalAlpha = 1;
+      octx.textAlign = "left";
+    }
+
+    if (bar > 60 && t < DOOR_END - 1.0) {
+      const r = bridgeSkipRect();
+      const mp = mouseScreen();
+      const hot = pointInRect(mp.x, mp.y, r);
+      octx.globalAlpha = Math.min(1, (bar - 60) / 18);
+      octx.fillStyle = hot
+        ? "rgba(232,243,255,0.22)"
+        : "rgba(232,243,255,0.08)";
+      octx.fillRect(r.x, r.y, r.w, r.h);
+      octx.strokeStyle = hot
+        ? "rgba(232,243,255,0.9)"
+        : "rgba(232,243,255,0.4)";
+      octx.lineWidth = 1;
+      octx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+      octx.fillStyle = C.text;
+      octx.font = "bold 12px " + FONT;
+      octx.textAlign = "center";
+      octx.fillText("SKIP", r.x + r.w / 2, r.y + 18);
+      octx.globalAlpha = 1;
+      octx.textAlign = "left";
+    }
+
+    if (doorFade > 0) {
+      octx.fillStyle = "rgba(0,0,0," + doorFade.toFixed(3) + ")";
+      octx.fillRect(0, 0, W, H);
     }
   }
 
@@ -18416,9 +18662,61 @@
 
 
 
+  // TEMP-DEBUG
+  const _q = new URLSearchParams(location.search);
+  let _freeze = false;
+  if (_q.get("dbg") === "door") {
+    runMode = "waves";
+    level2 = false;
+    startGame();
+    player.x = BOSS_POS.x;
+    player.z = BOSS_POS.z - 4;
+    areaIndex = LEVEL_AREAS.length - 1;
+    snapCamera();
+    startDoorCut();
+    const ff = Math.max(0, parseFloat(_q.get("t") || "0"));
+    for (let i = 0; i < Math.round(ff * 60); i++) {
+      if (doorCut) updateDoorCut(1 / 60);
+      else update(1 / 60);
+      updateFx(1 / 60);
+    }
+    updateCamera(0);
+    syncPlayerMesh();
+    if (_q.get("info") === "1") {
+      document.body.textContent =
+        "PINFO:" +
+        player.x.toFixed(2) +
+        "," +
+        player.z.toFixed(2) +
+        "|mesh=" +
+        playerGroup.position.x.toFixed(2) +
+        "," +
+        playerGroup.position.z.toFixed(2) +
+        "|vis=" +
+        playerGroup.visible +
+        "|state=" +
+        state +
+        "|doorZ=" +
+        doorZ().toFixed(1);
+    }
+    if (_q.get("skipit") === "1") {
+      skipDoorCut();
+      document.body.textContent =
+        "DOOREND:cut=" + (doorCut === null) + "|level2=" + level2;
+    }
+    _freeze = true;
+  }
+  // /TEMP-DEBUG
+
   let last = 0;
 
   function frame(now) {
+    if (_freeze) {
+      renderer.render(scene, camera);
+      drawOverlay();
+      requestAnimationFrame(frame);
+      return;
+    }
     if (!last) last = now;
     let dt = (now - last) / 1000;
     last = now;
@@ -18429,6 +18727,7 @@
     if (state === "playing" && !paused) {
       if (bridgeCut) updateBridgeCut(dt);
       else if (sentinelCut) updateSentinelCut(dt);
+      else if (doorCut) updateDoorCut(dt);
       else update(dt);
     }
     if (!paused) updateFx(dt);
