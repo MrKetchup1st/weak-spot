@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r301";
+  const BUILD = "20261203r302";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -38,7 +38,7 @@
   const AGGRO_RANGE = 24;
   const AGGRO_LEASH = AGGRO_RANGE * 1.5;
   let chargeSeq = 0;
-  const BOSS_SHOCK_SPEED = 38;
+  const BOSS_SHOCK_SPEED = 12.5; // was 38: 67% slower
   const BOSS_SHOCK_STUN = 0.5;
   // A shield ride: the wave shoves the player until they hit something.
   const BOSS_SHOCK_PUSH_SPEED = 24;
@@ -48,7 +48,7 @@
   // Dash: proximity-gated charge with a one-second telegraph.
   const BOSS_DASH_RANGE = 26;
   const BOSS_DASH_WINDUP = 1;
-  const BOSS_DASH_SPEED = 34;
+  const BOSS_DASH_SPEED = 21;
   const BOSS_DASH_TIME = 0.6;
   const BOSS_DASH_CD = 5;
 
@@ -7875,6 +7875,7 @@
     group.add(mesh);
     group.rotation.y = Math.atan2(-az, ax);
     group.position.set(e.x, 0.5, e.z);
+    group.scale.setScalar(2);
     scene.add(group);
     bossWaves.push({
       group: group,
@@ -7904,7 +7905,7 @@
       ) {
         const dx = player.x - w.x;
         const dz = player.z - w.z;
-        const rr = 2.6 + player.r;
+        const rr = 5.2 + player.r;
         if (dx * dx + dz * dz < rr * rr) {
           if (playerShieldBlocks(w.x, w.z)) {
             // The shield rides the wave instead of breaking: it shoves the
