@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r289";
+  const BUILD = "20261203r290";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -13007,55 +13007,36 @@
   // ---------------------------------------------------------------------------
 
   function drawConsumableIcon(id, x, y, size, lit) {
-    const half = size / 2;
+    // Same visual language as the weapon silhouettes: solid blocks, no glow.
+    const h = size / 2;
     octx.save();
     octx.translate(x, y);
+    octx.fillStyle = lit ? "#bfe9ff" : "#5b6b80";
     if (id === "energy") {
-      // Battery cell.
-      octx.fillStyle = lit ? "#ffd95e" : "#6b5a2a";
-      octx.fillRect(-half * 0.55, -half * 0.75, half * 1.1, half * 1.5);
-      octx.fillStyle = lit ? "#2a1e00" : "#1a1408";
-      octx.fillRect(-half * 0.2, -half * 0.95, half * 0.4, half * 0.2);
-      octx.fillStyle = lit ? "#fff2b0" : "#4a4020";
-      octx.beginPath();
-      octx.moveTo(0, -half * 0.35);
-      octx.lineTo(-half * 0.3, half * 0.05);
-      octx.lineTo(0, half * 0.05);
-      octx.lineTo(-half * 0.1, half * 0.55);
-      octx.lineTo(half * 0.32, -half * 0.05);
-      octx.lineTo(half * 0.02, -half * 0.05);
-      octx.closePath();
-      octx.fill();
+      octx.fillRect(-h * 0.38, -h * 0.62, h * 0.76, h * 1.32);
+      octx.fillRect(-h * 0.18, -h * 0.86, h * 0.36, h * 0.26);
+      octx.fillRect(-h * 0.24, -h * 0.3, h * 0.48, h * 0.12);
+      octx.fillRect(-h * 0.24, h * 0.04, h * 0.48, h * 0.12);
     } else if (id === "grenade") {
-      // Pineapple grenade.
-      octx.fillStyle = lit ? "#4f7a3a" : "#2a3a24";
       octx.beginPath();
-      octx.arc(0, half * 0.15, half * 0.62, 0, TAU);
+      octx.arc(0, h * 0.16, h * 0.6, 0, TAU);
       octx.fill();
-      octx.fillStyle = lit ? "#9fb4a0" : "#4a5a50";
-      octx.fillRect(-half * 0.22, -half * 0.85, half * 0.44, half * 0.3);
-      octx.strokeStyle = lit ? "#c9d8c0" : "#4a5a50";
-      octx.lineWidth = 1.5;
-      octx.beginPath();
-      octx.arc(half * 0.42, -half * 0.62, half * 0.22, 0, TAU);
-      octx.stroke();
+      octx.fillRect(-h * 0.16, -h * 0.62, h * 0.32, h * 0.22);
+      octx.fillRect(h * 0.1, -h * 0.58, h * 0.4, h * 0.1);
+      octx.fillRect(-h * 0.5, h * 0.02, h * 1.0, h * 0.1);
     } else {
-      // Molotov bottle with flame.
-      octx.fillStyle = lit ? "#b8d8a8" : "#4a5a4a";
-      octx.fillRect(-half * 0.22, -half * 0.3, half * 0.44, half * 0.25);
+      octx.fillRect(-h * 0.14, -h * 0.52, h * 0.28, h * 0.36);
       octx.beginPath();
-      octx.moveTo(-half * 0.45, half * 0.15);
-      octx.lineTo(half * 0.45, half * 0.15);
-      octx.lineTo(half * 0.35, half * 0.85);
-      octx.lineTo(-half * 0.35, half * 0.85);
+      octx.moveTo(-h * 0.16, -h * 0.16);
+      octx.lineTo(h * 0.16, -h * 0.16);
+      octx.lineTo(h * 0.46, h * 0.72);
+      octx.lineTo(-h * 0.46, h * 0.72);
       octx.closePath();
       octx.fill();
-      octx.fillStyle = lit ? "#ff9a3a" : "#5a3a20";
       octx.beginPath();
-      octx.moveTo(0, -half * 0.95);
-      octx.lineTo(-half * 0.3, -half * 0.35);
-      octx.lineTo(0, -half * 0.45);
-      octx.lineTo(half * 0.3, -half * 0.35);
+      octx.moveTo(0, -h * 0.98);
+      octx.lineTo(h * 0.22, -h * 0.58);
+      octx.lineTo(-h * 0.22, -h * 0.58);
       octx.closePath();
       octx.fill();
     }
