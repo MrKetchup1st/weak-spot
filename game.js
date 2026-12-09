@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r300";
+  const BUILD = "20261203r301";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -10699,7 +10699,19 @@
       if (e.branch != null || e.ambush) continue;
       // A wave enemy that somehow left its room is pulled back in, well away
       // from the player, so the wave can always be finished.
-      if (room && !roomContains(room.id, e.x, e.z)) {
+      // Only pull them home when they are stuck, or not hunting you at all.
+      let movedLittle = false;
+      if (e.px != null) {
+        const mdx = e.x - e.px;
+        const mdz = e.z - e.pz;
+        movedLittle = mdx * mdx + mdz * mdz < 0.0004;
+      }
+      e.px = e.x;
+      e.pz = e.z;
+      e.stuckT = movedLittle ? (e.stuckT || 0) + 1 / 60 : 0;
+      const shouldRecover =
+        room && !roomContains(room.id, e.x, e.z) && ((e.stuckT || 0) > 1.2 || e.dormant);
+      if (shouldRecover) {
         let px = e.x;
         let pz = e.z;
         for (let t = 0; t < 60; t++) {
