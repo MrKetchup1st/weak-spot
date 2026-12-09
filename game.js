@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r299";
+  const BUILD = "20261203r300";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -18426,6 +18426,17 @@
     drawOverlay();
 
     {
+      // Banner last of all, so menu blackouts can never hide a message.
+      if (banner) {
+        const ba = Math.min(1, banner.timer / 0.5);
+        octx.globalAlpha = ba;
+        octx.textAlign = "center";
+        octx.fillStyle = banner.color;
+        octx.font = "bold 30px " + FONT;
+        octx.fillText(banner.text, W / 2, 96);
+        octx.globalAlpha = 1;
+        octx.textAlign = "left";
+      }
       const md = mouseScreen();
       octx.fillStyle = "#ffffff";
       octx.beginPath();
