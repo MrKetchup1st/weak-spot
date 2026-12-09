@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r308";
+  const BUILD = "20261203r309";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -13997,7 +13997,17 @@
     octx.save();
     octx.translate(x, y);
     octx.fillStyle = sel ? "#bfe9ff" : "#5b6b80";
-    if (key === "rifle") {
+    if (key === "gatling") {
+      // Minigun: fat barrel cluster with three stubs on top.
+      octx.fillRect(-34, -7, 26, 14);
+      octx.fillRect(-8, -4, 42, 8);
+      octx.fillRect(-30, 7, 13, 12);
+      octx.fillRect(-24, 19, 22, 4);
+      octx.fillRect(0, -11, 5, 4);
+      octx.fillRect(12, -11, 5, 4);
+      octx.fillRect(24, -11, 5, 4);
+      octx.fillRect(34, -2, 6, 4);
+    } else if (key === "rifle") {
       octx.fillRect(-30, -3, 58, 6);
       octx.fillRect(-34, 1, 10, 10);
       octx.fillRect(6, 3, 7, 10);
