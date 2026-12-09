@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r298";
+  const BUILD = "20261203r299";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -10695,6 +10695,8 @@
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.dead || e.area !== area) continue;
+      // Side-dungeon ambushers belong to their own room, not to this wave.
+      if (e.branch != null || e.ambush) continue;
       // A wave enemy that somehow left its room is pulled back in, well away
       // from the player, so the wave can always be finished.
       if (room && !roomContains(room.id, e.x, e.z)) {
@@ -10721,7 +10723,10 @@
       n++;
     }
     for (let i = 0; i < markers.length; i++) {
-      if (markers[i].area === area) n++;
+      const m = markers[i];
+      if (m.area !== area) continue;
+      if (m.branch != null || m.ambush) continue;
+      n++;
     }
     return n;
   }
