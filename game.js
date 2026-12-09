@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r305";
+  const BUILD = "20261203r306";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -166,6 +166,22 @@
       damage: 1,
       bulletR: 0.17,
       life: 1.4,
+    },
+    gatling: {
+      name: "GATLING GUN",
+      blurb: "Bullet · spinning barrels · needs spin-up",
+      stats: ["BULLET · DMG 0.5", "0.09s SPIN-UP 1.5s", "SLOWS YOU"],
+      category: "two-hand",
+      sfx: "shoot",
+      fireRate: 0.09,
+      heat: 0.075 * 0.3,
+      pellets: 1,
+      spread: 0.14,
+      speed: 49,
+      damage: 0.5,
+      bulletR: 0.15,
+      life: 1.4,
+      gatling: true,
     },
     usp: {
       name: "USP",
@@ -492,7 +508,7 @@
     },
   };
 
-  const WEAPON_ORDER = ["rifle", "usp", "uzi", "shotgun", "sniper", "railgun", "sword", "ballisticshield", "laser", "grenade", "flame", "staff", "tome"];
+  const WEAPON_ORDER = ["rifle", "gatling", "usp", "uzi", "shotgun", "sniper", "railgun", "sword", "ballisticshield", "laser", "grenade", "flame", "staff", "tome"];
 
   // Weapon loadout categories. Everything currently lives in TWO-HAND; the
   // other two tabs are wired up and simply empty for now.
@@ -2439,6 +2455,13 @@
   let shieldStunT = 0;
   let offhandShot = false;
   let selectedAbility = "none";
+  let gatlingRev = 0;
+  const GATLING_REV_UP = 1.5;
+  const GATLING_REV_DOWN = 1;
+  function gatlingSpeedMul() {
+    if (selectedWeapon !== "gatling") return 1;
+    return gatlingRev > 0.05 ? 0.7 : 0.9;
+  }
   // Consumables: at most two kinds may be carried into a run.
   const CONSUMABLES = {
     energy: {
@@ -5051,7 +5074,11 @@
     player.aimZ = 1;
     player.yaw = 0;
     player.speed =
-      15.5 * PLAYER_SPEED_SCALE * (cardsActive ? cardSpeedMul : 1) * skillSpeedMul();
+      15.5 *
+    PLAYER_SPEED_SCALE *
+    (cardsActive ? cardSpeedMul : 1) *
+    skillSpeedMul() *
+    gatlingSpeedMul();
     player.cool = 0;
     player.cool2 = 0;
     player.dashTime = 0;
@@ -9441,6 +9468,10 @@
     if (state !== "playing" || paused || player.overheated || burstShots > 0) {
       return false;
     }
+    if (activeWeapon.gatling && gatlingRev < 0.999) {
+      // Still spinning up: hold fire.
+      return false;
+    }
     const portal = portalNear();
     if (portal) {
       usePortal(portal);
@@ -12794,6 +12825,15 @@
       if (consumableCool[ci] > 0) consumableCool[ci] -= dt;
     }
     if (noiseT > 0) noiseT -= dt;
+    if (selectedWeapon === "gatling") {
+      if (mouseDown && player.alive) {
+        gatlingRev = Math.min(1, gatlingRev + dt / GATLING_REV_UP);
+      } else {
+        gatlingRev = Math.max(0, gatlingRev - dt / GATLING_REV_DOWN);
+      }
+    } else {
+      gatlingRev = 0;
+    }
     updateBridgeEvent(dt);
     updateDungeonAmbush(dt);
     updateArena(dt);
@@ -12830,8 +12870,8 @@
         if (playerShockSlowT > 0) moveMul *= BOSS_SHOCK_SLOW_MUL;
         moveCircle(
           player,
-          (mx / l) * player.speed * moveMul * dt,
-          (mz / l) * player.speed * moveMul * dt,
+          (mx / l) * player.speed * moveMul * gatlingSpeedMul() * dt,
+          (mz / l) * player.speed * moveMul * gatlingSpeedMul() * dt,
           player.r
         );
       }
@@ -17131,8 +17171,8 @@
           const l = Math.hypot(mx, mz);
           moveCircle(
             player,
-            (mx / l) * player.speed * dt,
-            (mz / l) * player.speed * dt,
+            (mx / l) * player.speed * gatlingSpeedMul() * dt,
+            (mz / l) * player.speed * gatlingSpeedMul() * dt,
             player.r
           );
         }
@@ -17798,8 +17838,8 @@
         const l = Math.hypot(mx, mz);
         moveCircle(
           player,
-          (mx / l) * player.speed * dt,
-          (mz / l) * player.speed * dt,
+          (mx / l) * player.speed * gatlingSpeedMul() * dt,
+          (mz / l) * player.speed * gatlingSpeedMul() * dt,
           player.r
         );
       }
@@ -18679,61 +18719,10 @@
 
 
 
-  // TEMP-DEBUG
-  const _q = new URLSearchParams(location.search);
-  let _freeze = false;
-  if (_q.get("dbg") === "door") {
-    runMode = "waves";
-    level2 = false;
-    startGame();
-    player.x = BOSS_POS.x;
-    player.z = BOSS_POS.z - 4;
-    areaIndex = LEVEL_AREAS.length - 1;
-    snapCamera();
-    startDoorCut();
-    const ff = Math.max(0, parseFloat(_q.get("t") || "0"));
-    for (let i = 0; i < Math.round(ff * 60); i++) {
-      if (doorCut) updateDoorCut(1 / 60);
-      else update(1 / 60);
-      updateFx(1 / 60);
-    }
-    updateCamera(0);
-    syncPlayerMesh();
-    if (_q.get("info") === "1") {
-      document.body.textContent =
-        "PINFO:" +
-        player.x.toFixed(2) +
-        "," +
-        player.z.toFixed(2) +
-        "|mesh=" +
-        playerGroup.position.x.toFixed(2) +
-        "," +
-        playerGroup.position.z.toFixed(2) +
-        "|vis=" +
-        playerGroup.visible +
-        "|state=" +
-        state +
-        "|doorZ=" +
-        doorZ().toFixed(1);
-    }
-    if (_q.get("skipit") === "1") {
-      skipDoorCut();
-      document.body.textContent =
-        "DOOREND:cut=" + (doorCut === null) + "|level2=" + level2;
-    }
-    _freeze = true;
-  }
-  // /TEMP-DEBUG
 
   let last = 0;
 
   function frame(now) {
-    if (_freeze) {
-      renderer.render(scene, camera);
-      drawOverlay();
-      requestAnimationFrame(frame);
-      return;
-    }
     if (!last) last = now;
     let dt = (now - last) / 1000;
     last = now;
