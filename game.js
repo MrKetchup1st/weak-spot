@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r313";
+  const BUILD = "20261203r314";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1781,7 +1781,9 @@
     gunMesh.position.set(0, 0.95, 0.55);
     playerGroup.add(gunMesh);
 
-    coreMesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), coreMat);
+    // Six-sided pyramid: the player's body.
+  coreMesh = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.9, 6), coreMat);
+  coreMesh.position.y = 0.45;
     coreMesh.position.set(0, 1.5, 0.05);
     playerGroup.add(coreMesh);
   }
@@ -2458,6 +2460,15 @@
   let gatlingRev = 0;
   let gatlingRightHeld = false;
   let gatlingBloom = 0;
+  let spinAngle = 0;
+  let playerSpinT = 0;
+  let playerSpinVel = 0;
+
+  function startPlayerSpin(w) {
+    const dmg = (w && w.damage ? w.damage : 1) * ((w && w.pellets) || 1);
+    playerSpinT = 0.45;
+    playerSpinVel = 7 + dmg * 3.2;
+  }
   const GATLING_REV_UP = 1.5;
   const GATLING_REV_DOWN = 1;
   function gatlingSpeedMul() {
@@ -7781,6 +7792,7 @@
 
       m.visible = true;
       m.position.set(ox, BULLET_Y, oz);
+      startPlayerSpin(activeWeapon);
       if (
         selectedWeapon !== "sword" &&
         selectedWeapon !== "ballisticshield" &&
@@ -12845,6 +12857,11 @@
       if (consumableCool[ci] > 0) consumableCool[ci] -= dt;
     }
     if (noiseT > 0) noiseT -= dt;
+    if (playerSpinT > 0) {
+      playerSpinT -= dt;
+      spinAngle += playerSpinVel * dt;
+      playerSpinVel *= 0.96;
+    }
     if (selectedWeapon === "gatling") {
       if (mouseDown && player.alive) {
         gatlingBloom = Math.min(1, gatlingBloom + dt / 2.2);
@@ -13418,7 +13435,7 @@
       0.12 * Math.sin(time * 4) + kick * 0.03,
       player.z - player.aimZ * kick * 0.22
     );
-    playerGroup.rotation.y = player.yaw;
+    playerGroup.rotation.y = player.yaw + spinAngle;
 
     if (gunMesh) {
       const r = Math.min(1.5, gunRecoil);
