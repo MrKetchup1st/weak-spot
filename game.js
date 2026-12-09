@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r291";
+  const BUILD = "20261203r292";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2563,12 +2563,38 @@
   }
 
   const firePatches = [];
+  const FIRE_RING_GEO = new THREE.RingGeometry(0.9, 1, 40);
+  const FIRE_RING_MAT = new THREE.MeshBasicMaterial({
+    color: 0xff8a3a,
+    transparent: true,
+    opacity: 0.35,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
 
   function addFirePatch(x, z, r) {
-    firePatches.push({ x: x, z: z, r: r, life: 5, tick: 0, fx: 0 });
+    // Flat ring on the ground so the burning area is obvious.
+    const ring = new THREE.Mesh(FIRE_RING_GEO, FIRE_RING_MAT.clone());
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.07, z);
+    ring.scale.set(r, r, 1);
+    scene.add(ring);
+    firePatches.push({
+      x: x,
+      z: z,
+      r: r,
+      life: 5,
+      maxLife: 5,
+      tick: 0,
+      fx: 0,
+      ring: ring,
+    });
   }
 
   function clearFirePatches() {
+    for (let i = 0; i < firePatches.length; i++) {
+      if (firePatches[i].ring) scene.remove(firePatches[i].ring);
+    }
     firePatches.length = 0;
   }
 
@@ -2579,8 +2605,15 @@
       f.tick -= dt;
       f.fx -= dt;
       if (f.life <= 0) {
+        if (f.ring) scene.remove(f.ring);
         firePatches.splice(i, 1);
         continue;
+      }
+      if (f.ring) {
+        const k = Math.max(0, f.life / (f.maxLife || 5));
+        f.ring.material.opacity = 0.12 + 0.3 * k;
+        const pulse = 1 + Math.sin(f.life * 9) * 0.02;
+        f.ring.scale.set(f.r * pulse, f.r * pulse, 1);
       }
       if (f.tick <= 0) {
         f.tick = 0.5;
