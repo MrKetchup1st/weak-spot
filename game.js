@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r293";
+  const BUILD = "20261203r294";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2562,6 +2562,69 @@
     }
   }
 
+  const MOLOTOV_THROW_SPEED = 26;
+  const MOLOTOV_THROW_GEO = new THREE.CylinderGeometry(0.14, 0.18, 0.5, 6);
+  const MOLOTOV_THROW_MAT = new THREE.MeshLambertMaterial({
+    color: 0x9ad88a,
+    emissive: 0x2a3a18,
+  });
+  const molotovThrows = [];
+
+  function throwMolotov(tx, tz) {
+    const m = new THREE.Mesh(MOLOTOV_THROW_GEO, MOLOTOV_THROW_MAT);
+    m.rotation.z = Math.PI / 3;
+    m.position.set(player.x, 1.0, player.z);
+    scene.add(m);
+    const dx = tx - player.x;
+    const dz = tz - player.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    molotovThrows.push({
+      mesh: m,
+      x0: player.x,
+      z0: player.z,
+      x1: tx,
+      z1: tz,
+      t: 0,
+      dur: Math.max(0.15, dist / MOLOTOV_THROW_SPEED),
+    });
+  }
+
+  function molotovLand(x, z) {
+    const R = 5;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const d = Math.hypot(e.x - x, e.z - z);
+      if (d <= R) damageEnemyBody(e, 3, "fire");
+    }
+    addFirePatch(x, z, R);
+    spawnShockwave(x, z, R, 0xff8a3a, 0.5);
+    burst(x, 0.6, z, "#ff8a3a", 8, 18, 20);
+    burst(x, 1.0, z, "#ffd95e", 5, 12, 12);
+    tone("explode");
+  }
+
+  function updateMolotovs(dt) {
+    for (let i = molotovThrows.length - 1; i >= 0; i--) {
+      const c = molotovThrows[i];
+      c.t += dt;
+      const k = Math.min(1, c.t / c.dur);
+      const x = c.x0 + (c.x1 - c.x0) * k;
+      const z = c.z0 + (c.z1 - c.z0) * k;
+      c.mesh.position.set(x, 1.0 + Math.sin(k * Math.PI) * 2.2, z);
+      c.mesh.rotation.x += dt * 8;
+      if (k < 1) continue;
+      scene.remove(c.mesh);
+      molotovThrows.splice(i, 1);
+      molotovLand(x, z);
+    }
+  }
+
+  function clearMolotovs() {
+    for (let i = 0; i < molotovThrows.length; i++) scene.remove(molotovThrows[i].mesh);
+    molotovThrows.length = 0;
+  }
+
   const firePatches = [];
   const FIRE_RING_GEO = new THREE.RingGeometry(0.9, 1, 40);
   const FIRE_RING_MAT = new THREE.MeshBasicMaterial({
@@ -2654,20 +2717,7 @@
     desc: "FIRE BLAST AT THE CURSOR  ·  3 DMG",
     cool: 15,
     use() {
-      const cx = aimPoint.x;
-      const cz = aimPoint.z;
-      const R = 5;
-      for (let i = 0; i < enemies.length; i++) {
-        const e = enemies[i];
-        if (e.dead) continue;
-        const d = Math.hypot(e.x - cx, e.z - cz);
-        if (d <= R) damageEnemyBody(e, 3, "fire");
-      }
-      addFirePatch(cx, cz, R);
-      spawnShockwave(cx, cz, R, 0xff8a3a, 0.5);
-      burst(cx, 0.6, cz, "#ff8a3a", 8, 18, 20);
-      burst(cx, 1.0, cz, "#ffd95e", 5, 12, 12);
-      tone("explode");
+      throwMolotov(aimPoint.x, aimPoint.z);
     },
   };
   let consumableSlots = [null, null];
@@ -5008,6 +5058,7 @@
     clearChests();
     clearEnergyCells();
     clearFirePatches();
+    clearMolotovs();
     consumableUses = [2, 2];
     consumableCool = [0, 0];
     bridgeState = 0;
@@ -12491,6 +12542,7 @@
     updateChests(dt);
     updateEnergyCells(dt);
     updateFirePatches(dt);
+    updateMolotovs(dt);
     for (let ci = 0; ci < 2; ci++) {
       if (consumableCool[ci] > 0) consumableCool[ci] -= dt;
     }
@@ -12574,7 +12626,30 @@
       const m = markers[i];
       m.timer -= dt;
       if (m.timer <= 0) {
-        const e = spawnEnemy(m.type, m.x, m.z);
+        let sx = m.x;
+        let sz = m.z;
+        if (!walkableAt(sx, sz) || circleWallHit(sx, sz, 0.6)) {
+          const rid =
+            m.homeRoom ||
+            (LEVEL_AREAS[m.area] && LEVEL_AREAS[m.area].room) ||
+            null;
+          const room = rid ? ROOM_BY_ID[rid] : null;
+          if (room) {
+            for (let t = 0; t < 60; t++) {
+              const px2 = rand(room.minX + 2, room.maxX - 2);
+              const pz2 = rand(room.minZ + 2, room.maxZ - 2);
+              if (!walkableAt(px2, pz2)) continue;
+              if (circleWallHit(px2, pz2, 0.6)) continue;
+              const ddx = px2 - player.x;
+              const ddz = pz2 - player.z;
+              if (ddx * ddx + ddz * ddz < 10 * 10) continue;
+              sx = px2;
+              sz = pz2;
+              break;
+            }
+          }
+        }
+        const e = spawnEnemy(m.type, sx, sz);
         if (e) {
           e.area = m.area != null ? m.area : areaIndex;
           e.dormant = m.dormant === true;
@@ -17446,7 +17521,30 @@
       const m = markers[i];
       m.timer -= dt;
       if (m.timer <= 0) {
-        const e = spawnEnemy(m.type, m.x, m.z);
+        let sx = m.x;
+        let sz = m.z;
+        if (!walkableAt(sx, sz) || circleWallHit(sx, sz, 0.6)) {
+          const rid =
+            m.homeRoom ||
+            (LEVEL_AREAS[m.area] && LEVEL_AREAS[m.area].room) ||
+            null;
+          const room = rid ? ROOM_BY_ID[rid] : null;
+          if (room) {
+            for (let t = 0; t < 60; t++) {
+              const px2 = rand(room.minX + 2, room.maxX - 2);
+              const pz2 = rand(room.minZ + 2, room.maxZ - 2);
+              if (!walkableAt(px2, pz2)) continue;
+              if (circleWallHit(px2, pz2, 0.6)) continue;
+              const ddx = px2 - player.x;
+              const ddz = pz2 - player.z;
+              if (ddx * ddx + ddz * ddz < 10 * 10) continue;
+              sx = px2;
+              sz = pz2;
+              break;
+            }
+          }
+        }
+        const e = spawnEnemy(m.type, sx, sz);
         if (e) {
           e.area = m.area != null ? m.area : areaIndex;
           e.dormant = m.dormant === true;
