@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r309";
+  const BUILD = "20261203r310";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -702,7 +702,7 @@
   const WEAPON_PRICE = 100;
   const ABILITY_PRICE = 100;
   const ATTACH_PRICE = 50;
-  const FREE_WEAPONS = { rifle: true, ballisticshield: true };
+  const FREE_WEAPONS = { rifle: true, ballisticshield: true, gatling: true };
   // One-handed weapons are cheaper and never need anything in the off hand.
   const ONE_HANDED = { usp: true, uzi: true, sword: true };
 
