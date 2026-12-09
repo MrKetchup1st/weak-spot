@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r302";
+  const BUILD = "20261203r303";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -10792,10 +10792,12 @@
   function populateLevel() {
     for (let i = 1; i < LEVEL_AREAS.length - 1; i++) {
       const area = LEVEL_AREAS[i];
-      const n =
+      const baseN =
         3 +
         Math.floor(i * 0.45) +
         (SPAWN_WAVES.indexOf(i) === -1 ? 2 : 0);
+      // Past the big dungeon (room 10 onward) the route is sparser.
+      const n = i >= 10 ? Math.max(1, Math.round(baseN * 0.5)) : baseN;
       for (let k = 0; k < n; k++) {
         const pt = randomRoomPoint(area.room, 3.2);
         const e = spawnEnemy(pickType(i), pt.x, pt.z);
