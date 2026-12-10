@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r315";
+  const BUILD = "20261203r316";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -13455,9 +13455,9 @@
       gunMat.emissive.setHex(0x5a2200);
       coreMesh.scale.setScalar(1 + 0.22 * Math.sin(time * 20));
     } else {
-      const heat = clamp(player.heat / heatCapacity(), 0, 1);
-      coreMat.color.setHSL(0.58 * (1 - heat), 0.95, 0.55);
-      gunMat.emissive.setHSL(0.58 * (1 - heat), 0.95, 0.05 + 0.2 * heat);
+      // Fixed colour: heat is only shown on the heat bar now, not on the body.
+      coreMat.color.setHex(0x9fd8ff);
+      gunMat.emissive.setHex(0x0a1a24);
       if (player.overheated) {
         coreMesh.scale.setScalar(1 + 0.25 * Math.sin(time * 22));
       } else {
