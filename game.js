@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r323";
+  const BUILD = "20261203r324";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1800,27 +1800,27 @@
       color: 0xd8e4ef,
       emissive: 0x44586c,
     });
-    for (let bi = 0; bi < 8; bi++) {
+    // Six-sided cage: six upright bars on a hexagon, plus three hex bands.
+    for (let bi = 0; bi < 6; bi++) {
+      const ang = (bi / 6) * Math.PI * 2;
       const strut = new THREE.Mesh(
-        new THREE.BoxGeometry(0.2, 0.2, 1.34),
+        new THREE.BoxGeometry(0.15, 1.32, 0.15),
         strutMat
       );
-      const ang = (bi / 8) * Math.PI * 2;
-      const tilt = bi % 2 === 0 ? 0.95 : -0.95;
-      strut.position.y = 0;
-      strut.rotation.set(tilt, ang, 0);
+      strut.position.set(Math.cos(ang) * 0.52, 0, Math.sin(ang) * 0.52);
       shipMesh.add(strut);
     }
-    const cageRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.64, 0.11, 6, 14),
-      strutMat
-    );
-    cageRing.position.y = 0;
-    cageRing.rotation.x = Math.PI / 2;
-    shipMesh.add(cageRing);
-    const cageRing2 = cageRing.clone();
-    cageRing2.rotation.set(0.9, 0, 0);
-    shipMesh.add(cageRing2);
+    for (let band = 0; band < 3; band++) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.62, 0.1, 4, 6),
+        strutMat
+      );
+      ring.position.y = -0.42 + band * 0.42;
+      ring.rotation.x = Math.PI / 2;
+      ring.rotation.z = Math.PI / 6;
+      shipMesh.add(ring);
+    }
+
     playerGroup.add(shipMesh);
 
     gunMesh = new THREE.Mesh(
