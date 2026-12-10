@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r325";
+  const BUILD = "20261203r326";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -170,15 +170,15 @@
     gatling: {
       name: "GATLING GUN",
       blurb: "Bullet · spinning barrels · needs spin-up",
-      stats: ["BULLET · DMG 0.3", "0.05s SPIN-UP 1.5s", "SLOWS YOU"],
+      stats: ["LASER DMG · DMG 0.5", "0.08s SPIN-UP 1.5s", "SLOWS YOU"],
       category: "two-hand",
       sfx: "shoot",
-      fireRate: 0.05,
-      heat: 0.075 * 0.3 * 1.1 * 0.5,
+      fireRate: 0.08,
+      heat: 0.075 * 0.3 * 1.1 * 0.5 * 1.1,
       pellets: 1,
       spread: 0.14,
       speed: 49,
-      damage: 0.3,
+      damage: 0.5,
       bulletR: 0.15,
       life: 1.4,
       gatling: true,
