@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r329";
+  const BUILD = "20261203r330";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -712,6 +712,13 @@
   }
   function attachmentOn(weapon, id) {
     return !!(equippedAttach[weapon] && equippedAttach[weapon][id]);
+  }
+
+  function hasAnyMod(weapon) {
+    const list = equippedAttach[weapon];
+    if (!list) return false;
+    for (const k in list) if (list[k]) return true;
+    return false;
   }
   const WEAPON_PRICE = 100;
   const ABILITY_PRICE = 100;
@@ -2532,8 +2539,13 @@
     playerSpinT = 0.45;
     playerSpinVel = 7 + dmg * 3.2;
   }
-  const GATLING_REV_UP = 1.5;
-  const GATLING_REV_DOWN = 1;
+  const GATLING_REV_UP = 1;
+  const GATLING_REV_DOWN = 0.6;
+
+  function gatlingRevUpTime() {
+    // A modified machine gun spins up instantly.
+    return hasAnyMod("gatling") ? 0 : GATLING_REV_UP;
+  }
   function gatlingSpeedMul() {
     if (selectedWeapon !== "gatling") return 1;
     return gatlingRev > 0.05 ? 0.7 : 0.9;
@@ -9536,7 +9548,9 @@
         activeWeapon.heatFrac != null
           ? activeWeapon.heatFrac * cap
           : activeWeapon.heat;
-      player.heat += heatGain * (ramp ? RAMPAGE_HEAT_GAIN : 1);
+      const modHeat =
+        activeWeapon.gatling && hasAnyMod("gatling") ? 1.5 : 1;
+      player.heat += heatGain * modHeat * (ramp ? RAMPAGE_HEAT_GAIN : 1);
       if (player.heat >= cap) {
         player.heat = cap;
         player.overheated = true;
@@ -12932,7 +12946,8 @@
         gatlingBloom = Math.max(0, gatlingBloom - dt / 1.1);
       }
       if ((mouseDown || gatlingRightHeld) && player.alive) {
-        gatlingRev = Math.min(1, gatlingRev + dt / GATLING_REV_UP);
+        const upTime = gatlingRevUpTime();
+        gatlingRev = upTime <= 0 ? 1 : Math.min(1, gatlingRev + dt / upTime);
         // Revving up spins the player too.
         playerSpinVel = 11;
         playerSpinT = Math.max(playerSpinT, 0.2);
