@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r330";
+  const BUILD = "20261203r331";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2542,9 +2542,13 @@
   const GATLING_REV_UP = 1;
   const GATLING_REV_DOWN = 0.6;
 
+  function modsAbilityActive() {
+    return selectedAbility === "mods";
+  }
+
   function gatlingRevUpTime() {
-    // A modified machine gun spins up instantly.
-    return hasAnyMod("gatling") ? 0 : GATLING_REV_UP;
+    // With the WEAPON MODS ability the gun spins up instantly.
+    return modsAbilityActive() ? 0 : GATLING_REV_UP;
   }
   function gatlingSpeedMul() {
     if (selectedWeapon !== "gatling") return 1;
@@ -9549,7 +9553,7 @@
           ? activeWeapon.heatFrac * cap
           : activeWeapon.heat;
       const modHeat =
-        activeWeapon.gatling && hasAnyMod("gatling") ? 1.5 : 1;
+        activeWeapon.gatling && modsAbilityActive() ? 1.5 : 1;
       player.heat += heatGain * modHeat * (ramp ? RAMPAGE_HEAT_GAIN : 1);
       if (player.heat >= cap) {
         player.heat = cap;
