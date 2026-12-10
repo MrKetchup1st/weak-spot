@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r324";
+  const BUILD = "20261203r325";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -12919,8 +12919,16 @@
       }
       if ((mouseDown || gatlingRightHeld) && player.alive) {
         gatlingRev = Math.min(1, gatlingRev + dt / GATLING_REV_UP);
+        // Revving up spins the player too.
+        playerSpinVel = 11;
+        playerSpinT = Math.max(playerSpinT, 0.2);
       } else {
         gatlingRev = Math.max(0, gatlingRev - dt / GATLING_REV_DOWN);
+        if (gatlingRev > 0.01) {
+          // Winding down keeps the body turning until it stops.
+          playerSpinVel = 11 * (0.4 + gatlingRev * 0.6);
+          playerSpinT = Math.max(playerSpinT, 0.2);
+        }
       }
     } else {
       gatlingRev = 0;
