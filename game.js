@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r322";
+  const BUILD = "20261203r323";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1774,17 +1774,20 @@
     // Flat pure blue, drawn on top so no cage strut shows across it.
     const bulbCore = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.38, 0),
-      new THREE.MeshBasicMaterial({ color: 0x1f6bff, depthTest: false })
+      new THREE.MeshBasicMaterial({ color: 0x2fe3ea, depthTest: false })
     );
     bulbCore.renderOrder = 20;
+    // Soft blue light so the bulb glows in the dark level.
+    const bulbLight = new THREE.PointLight(0x4fb4ff, 1.6, 22, 2);
+    shipMesh.add(bulbLight);
     bulbCore.position.y = 0;
     shipMesh.add(bulbCore);
     const bulbHalo = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.48, 0),
       new THREE.MeshBasicMaterial({
-        color: 0x2f7bff,
+        color: 0x49d8ff,
         transparent: true,
-        opacity: 0.16,
+        opacity: 0.2,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
@@ -1794,12 +1797,12 @@
     // Chunky struts forming the faceted cage.
     // Bright enough to read against the dark floor (it was invisible before).
     const strutMat = new THREE.MeshLambertMaterial({
-      color: 0xa8bccd,
-      emissive: 0x2e4052,
+      color: 0xd8e4ef,
+      emissive: 0x44586c,
     });
     for (let bi = 0; bi < 8; bi++) {
       const strut = new THREE.Mesh(
-        new THREE.BoxGeometry(0.14, 0.14, 1.34),
+        new THREE.BoxGeometry(0.2, 0.2, 1.34),
         strutMat
       );
       const ang = (bi / 8) * Math.PI * 2;
@@ -1809,7 +1812,7 @@
       shipMesh.add(strut);
     }
     const cageRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.64, 0.075, 6, 14),
+      new THREE.TorusGeometry(0.64, 0.11, 6, 14),
       strutMat
     );
     cageRing.position.y = 0;
