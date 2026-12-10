@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r332";
+  const BUILD = "20261203r333";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -729,12 +729,14 @@
   const WEAPON_PRICE = 100;
   const ABILITY_PRICE = 100;
   const ATTACH_PRICE = 0; // attachments are free
-  const FREE_WEAPONS = { rifle: true, ballisticshield: true, gatling: true };
+  const FREE_WEAPONS = { rifle: true, ballisticshield: true };
+  const GATLING_PRICE = 150;
   // One-handed weapons are cheaper and never need anything in the off hand.
   const ONE_HANDED = { usp: true, uzi: true, sword: true };
 
   function weaponPrice(key) {
     if (FREE_WEAPONS[key]) return 0;
+    if (key === "gatling") return GATLING_PRICE;
     return ONE_HANDED[key] ? 50 : WEAPON_PRICE;
   }
 
@@ -3908,7 +3910,8 @@
       const p = mouseScreen();
       const key = abilityRowAt(p.x, p.y);
       if (key) {
-        if (!buyOwned("ability", key, ABILITY_PRICE, "ABILITY")) return;
+        const abilPrice = key === "emergency" ? 0 : ABILITY_PRICE;
+        if (!buyOwned("ability", key, abilPrice, "ABILITY")) return;
         selectedAbility = key;
         tone("cool");
         return;
@@ -15578,7 +15581,16 @@
     octx.strokeStyle = sel ? "#bfe9ff" : "#5b6b80";
     octx.fillStyle = sel ? "#bfe9ff" : "#5b6b80";
     octx.lineWidth = 2;
-    if (key === "cooldown") {
+    if (key === "emergency") {
+      // Top-down APC: hull, four wheels, turret and barrel.
+      octx.fillRect(-11, -18, 22, 36);
+      octx.fillRect(-16, -13, 5, 9);
+      octx.fillRect(11, -13, 5, 9);
+      octx.fillRect(-16, 4, 5, 9);
+      octx.fillRect(11, 4, 5, 9);
+      octx.fillRect(-6, -6, 12, 12);
+      octx.fillRect(-2, -20, 4, 14);
+    } else if (key === "cooldown") {
       octx.beginPath();
       octx.arc(0, 0, 16, 0, TAU);
       octx.stroke();
