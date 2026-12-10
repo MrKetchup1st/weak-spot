@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r317";
+  const BUILD = "20261203r318";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1764,6 +1764,7 @@
   const gunMat = new THREE.MeshLambertMaterial({ color: 0x9fb6c9, emissive: 0x000000 });
   const coreMat = new THREE.MeshBasicMaterial({ color: 0x2b8cff });
   let coreMesh;
+  let shipMesh = null;
   let gunMesh = null;
   {
     const ship = new THREE.Mesh(
@@ -1772,7 +1773,7 @@
     );
     ship.rotation.x = Math.PI / 2;
     ship.position.y = 0.95;
-    ship.visible = false; // old player model: the pyramid replaced it
+    shipMesh = ship;
     playerGroup.add(ship);
 
     gunMesh = new THREE.Mesh(
@@ -1784,8 +1785,8 @@
 
     // Six-sided pyramid: the player's body.
   coreMesh = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.9, 6), coreMat);
-  coreMesh.position.y = 0.45;
     coreMesh.position.set(0, 1.5, 0.05);
+    coreMesh.visible = false; // was showing as a stray blue dot
     playerGroup.add(coreMesh);
   }
   // Ballistic shield held in front; the SWET lettering is graphics-2/3 only.
@@ -13437,7 +13438,7 @@
       player.z - player.aimZ * kick * 0.22
     );
     playerGroup.rotation.y = player.yaw;
-    coreMesh.rotation.y = -spinAngle;
+    if (shipMesh) shipMesh.rotation.z = spinAngle;
 
     if (gunMesh) {
       const r = Math.min(1.5, gunRecoil);
