@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r320";
+  const BUILD = "20261203r321";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1770,11 +1770,12 @@
     // The player is a floating bulb: a dark faceted cage around a glowing core.
     shipMesh = new THREE.Group();
     const bulbY = 1.15;
+    shipMesh.position.y = 0;
     const bulbCore = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.3, 0),
       new THREE.MeshBasicMaterial({ color: 0x25e6e6 })
     );
-    bulbCore.position.y = bulbY;
+    bulbCore.position.y = 0;
     shipMesh.add(bulbCore);
     const bulbHalo = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.48, 0),
@@ -1786,7 +1787,7 @@
         depthWrite: false,
       })
     );
-    bulbHalo.position.y = bulbY;
+    bulbHalo.position.y = 0;
     shipMesh.add(bulbHalo);
     // Chunky struts forming the faceted cage.
     // Bright enough to read against the dark floor (it was invisible before).
@@ -1801,7 +1802,7 @@
       );
       const ang = (bi / 8) * Math.PI * 2;
       const tilt = bi % 2 === 0 ? 0.95 : -0.95;
-      strut.position.y = bulbY;
+      strut.position.y = 0;
       strut.rotation.set(tilt, ang, 0);
       shipMesh.add(strut);
     }
@@ -1809,7 +1810,7 @@
       new THREE.TorusGeometry(0.64, 0.075, 6, 14),
       strutMat
     );
-    cageRing.position.y = bulbY;
+    cageRing.position.y = 0;
     cageRing.rotation.x = Math.PI / 2;
     shipMesh.add(cageRing);
     const cageRing2 = cageRing.clone();
@@ -13480,8 +13481,9 @@
     );
     playerGroup.rotation.y = player.yaw;
     if (shipMesh) {
-      shipMesh.rotation.y = spinAngle + time * 0.7;
-      shipMesh.position.y = Math.sin(time * 2.2) * 0.08;
+      // Spin about the barrel axis (forward), like a rolling barrel.
+      shipMesh.rotation.z = spinAngle;
+      shipMesh.position.y = 1.15 + Math.sin(time * 2.2) * 0.08;
     }
 
     if (gunMesh) {
