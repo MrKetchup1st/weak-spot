@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r327";
+  const BUILD = "20261203r328";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -168,7 +168,7 @@
       life: 1.4,
     },
     gatling: {
-      name: "GATLING GUN",
+      name: "MACHINE GUN",
       blurb: "Bullet · spinning barrels · needs spin-up",
       stats: ["LASER DMG · DMG 0.5", "0.08s SPIN-UP 1.5s", "SLOWS YOU"],
       category: "two-hand",
@@ -693,6 +693,13 @@
     "flashlight",
     "suppressor",
   ];
+  // The laser mod goes on every weapon: 50% tighter spread.
+  for (const ak in WEAPON_ATTACHMENTS) {
+    if (ak === "laser" || ak === "barrel" || ak === "flashlight") continue;
+    if (WEAPON_ATTACHMENTS[ak].indexOf("laser") < 0) {
+      WEAPON_ATTACHMENTS[ak].push("laser");
+    }
+  }
   const laserList = WEAPON_ATTACHMENTS.laser || [];
   WEAPON_ATTACHMENTS.laser = laserList.filter((a) => a !== "laser");
   const ATTACH_ROW_RECTS = [];
