@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r321";
+  const BUILD = "20261203r322";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1771,18 +1771,20 @@
     shipMesh = new THREE.Group();
     const bulbY = 1.15;
     shipMesh.position.y = 0;
+    // Flat pure blue, drawn on top so no cage strut shows across it.
     const bulbCore = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.3, 0),
-      new THREE.MeshBasicMaterial({ color: 0x25e6e6 })
+      new THREE.IcosahedronGeometry(0.38, 0),
+      new THREE.MeshBasicMaterial({ color: 0x1f6bff, depthTest: false })
     );
+    bulbCore.renderOrder = 20;
     bulbCore.position.y = 0;
     shipMesh.add(bulbCore);
     const bulbHalo = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.48, 0),
       new THREE.MeshBasicMaterial({
-        color: 0x1ad8d8,
+        color: 0x2f7bff,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.16,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
