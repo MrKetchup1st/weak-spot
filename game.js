@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r319";
+  const BUILD = "20261203r320";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1789,13 +1789,14 @@
     bulbHalo.position.y = bulbY;
     shipMesh.add(bulbHalo);
     // Chunky struts forming the faceted cage.
+    // Bright enough to read against the dark floor (it was invisible before).
     const strutMat = new THREE.MeshLambertMaterial({
-      color: 0x1b2530,
-      emissive: 0x05080c,
+      color: 0xa8bccd,
+      emissive: 0x2e4052,
     });
     for (let bi = 0; bi < 8; bi++) {
       const strut = new THREE.Mesh(
-        new THREE.BoxGeometry(0.1, 0.1, 1.28),
+        new THREE.BoxGeometry(0.14, 0.14, 1.34),
         strutMat
       );
       const ang = (bi / 8) * Math.PI * 2;
@@ -1805,7 +1806,7 @@
       shipMesh.add(strut);
     }
     const cageRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.62, 0.055, 6, 14),
+      new THREE.TorusGeometry(0.64, 0.075, 6, 14),
       strutMat
     );
     cageRing.position.y = bulbY;
