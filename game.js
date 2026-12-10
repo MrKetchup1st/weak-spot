@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r333";
+  const BUILD = "20261203r334";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6651,16 +6651,12 @@
     g.position.set(player.x, 26, player.z);
     g.visible = false;
     scene.add(g);
-    const shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(3.2, 16),
-      new THREE.MeshBasicMaterial({
-        color: 0x000000,
-        transparent: true,
-        opacity: 0.35,
-        depthWrite: false,
-      })
-    );
-    shadow.rotation.x = -Math.PI / 2;
+    // Same airplane shadow the airstrike flies in with.
+    const shadow = planeShadow.clone(true);
+    shadow.traverse((o) => {
+      if (o.isMesh) o.material = planeShadowMat;
+    });
+    shadow.scale.setScalar(2.6);
     shadow.position.set(player.x, 0.05, player.z);
     shadow.visible = false;
     scene.add(shadow);
@@ -6806,7 +6802,8 @@
     apc.x = clamp(apc.x, -HALF_W + 1.8, HALF_W - 1.8);
     apc.z = clamp(apc.z, -HALF_D + 1.8, HALF_D - 1.8);
     apc.group.position.set(apc.x, 0, apc.z);
-    apc.group.rotation.y = -apc.angle;
+    apc.group.rotation.y = -apc.angle + Math.PI / 2;
+    apc.shadow.rotation.y = -apc.angle;
     apc.shadow.position.set(apc.x, 0.05, apc.z);
     player.x = apc.x;
     player.z = apc.z;
