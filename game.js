@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r314";
+  const BUILD = "20261203r315";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -13435,7 +13435,8 @@
       0.12 * Math.sin(time * 4) + kick * 0.03,
       player.z - player.aimZ * kick * 0.22
     );
-    playerGroup.rotation.y = player.yaw + spinAngle;
+    playerGroup.rotation.y = player.yaw;
+    coreMesh.rotation.y = -spinAngle;
 
     if (gunMesh) {
       const r = Math.min(1.5, gunRecoil);
