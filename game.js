@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r331";
+  const BUILD = "20261203r332";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -427,6 +427,12 @@
       stats: ["HEAT LOSS +30%", "CD WEAPONS +30%", ""],
       coolBonus: 1.3,
     },
+    emergency: {
+      name: "EMERGENCY ORDER!",
+      blurb: "An APC parachutes in · drive it · 60s",
+      stats: ["ABILITY", "60s · ANY HIT KILLS", "EXPLOSIVE ROUNDS"],
+      coolBonus: 1,
+    },
     dash: {
       name: "DASH",
       blurb: "Dash · brief i-frames",
@@ -544,7 +550,7 @@
     }
     return out;
   }
-  const ABILITY_ORDER = ["none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "airstrike", "molotov", "napalm"];
+  const ABILITY_ORDER = ["emergency", "none", "turret", "grenadeturret", "cooldown", "dash", "rampage", "mods", "magazine", "shockwave", "secondwind", "airstrike", "molotov", "napalm"];
   const MINION_KINDS = [
     { kind: "normal", name: "SWORD SKELETON" },
     { kind: "basic", name: "SKELETON" },
@@ -6599,6 +6605,233 @@
     else if (selectedAbility === "airstrike") tryAirstrike();
     else if (selectedAbility === "molotov") tryMolotov();
     else if (selectedAbility === "napalm") tryNapalm();
+    else if (selectedAbility === "emergency") tryEmergency();
+  }
+
+  let apc = null;
+
+  function tryEmergency() {
+    if (selectedAbility !== "emergency" || !player.alive || player.stun > 0) return;
+    if (apc) return;
+    const bodyMat = new THREE.MeshLambertMaterial({
+      color: 0x4a5a3a,
+      emissive: 0x0a1208,
+    });
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.9, 3.0), bodyMat);
+    body.position.y = 0.72;
+    g.add(body);
+    const turret = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 0.9), bodyMat);
+    turret.position.set(0, 1.35, -0.2);
+    g.add(turret);
+    const barrel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.09, 1.6, 6),
+      new THREE.MeshLambertMaterial({ color: 0x2a3226 })
+    );
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 1.35, -1.0);
+    g.add(barrel);
+    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x14181c });
+    for (let i = 0; i < 4; i++) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 8), wheelMat);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(i % 2 === 0 ? -0.95 : 0.95, 0.42, i < 2 ? -1.0 : 1.0);
+      g.add(w);
+    }
+    const chute = new THREE.Mesh(
+      new THREE.ConeGeometry(1.9, 1.1, 8),
+      new THREE.MeshLambertMaterial({ color: 0xe8eef4, emissive: 0x2a3038 })
+    );
+    chute.rotation.x = Math.PI;
+    chute.position.y = 3.6;
+    g.add(chute);
+    g.position.set(player.x, 26, player.z);
+    g.visible = false;
+    scene.add(g);
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(3.2, 16),
+      new THREE.MeshBasicMaterial({
+        color: 0x000000,
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false,
+      })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.set(player.x, 0.05, player.z);
+    shadow.visible = false;
+    scene.add(shadow);
+    apc = {
+      group: g,
+      chute: chute,
+      shadow: shadow,
+      x: player.x,
+      z: player.z,
+      y: 26,
+      angle: 0,
+      speed: 0,
+      phase: 0,
+      drop: 0,
+      life: 60,
+      cooldown: 0,
+      landed: false,
+      startX: player.x,
+      startZ: player.z,
+      sx: player.x - 45,
+      sz: player.z - 45,
+    };
+    tone("cool");
+  }
+
+  function fireAPCRound() {
+    const m = gPool.take();
+    if (!m) return;
+    const dx = aimPoint.x - apc.x;
+    const dz = aimPoint.z - apc.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const speed = WEAPONS.grenade.grenadeSpeed || 16;
+    m.visible = true;
+    m.position.set(apc.x, BULLET_Y, apc.z);
+    grenades.push({
+      x: apc.x,
+      z: apc.z,
+      px: apc.x,
+      pz: apc.z,
+      vx: (dx / dist) * speed,
+      vz: (dz / dist) * speed,
+      r: 0.28,
+      radius: (WEAPONS.grenade.grenadeRadius || 3.3) * 0.5,
+      damage: 3,
+      fire: true,
+      fuse: Math.max(0.05, dist / speed),
+      landX: aimPoint.x,
+      landZ: aimPoint.z,
+      mesh: m,
+      dead: false,
+    });
+    tone("grenade");
+  }
+
+  function destroyAPC(boom) {
+    if (!apc) return;
+    const x = apc.x;
+    const z = apc.z;
+    scene.remove(apc.group);
+    scene.remove(apc.shadow);
+    apc = null;
+    if (!boom) return;
+    spawnShockwave(x, z, 6, 0xffb24a, 0.5);
+    burst(x, 1, z, "#ffd95e", 10, 20, 24);
+    burst(x, 1.2, z, "#ff8a3a", 8, 16, 20);
+    tone("explode");
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const dx = e.x - x;
+      const dz = e.z - z;
+      const d = Math.hypot(dx, dz);
+      if (d > 6 || d < 1e-3) continue;
+      damageEnemyBody(e, 10, "fire");
+      const push = 9 * (1 - d / 6) + 2;
+      let nx = clamp(e.x + (dx / d) * push, -HALF_W + e.r, HALF_W - e.r);
+      let nz = clamp(e.z + (dz / d) * push, -HALF_D + e.r, HALF_D - e.r);
+      if (circleWallHit(nx, nz, e.r)) {
+        nx = e.x;
+        nz = e.z;
+      }
+      e.x = nx;
+      e.z = nz;
+      e.mesh.position.set(nx, e.mesh.position.y, nz);
+    }
+  }
+
+  function updateAPC(dt) {
+    if (!apc) return;
+    if (apc.phase === 0) {
+      apc.drop += dt / 2.6;
+      const k = Math.min(1, apc.drop);
+      apc.shadow.visible = true;
+      apc.shadow.position.set(
+        apc.sx + (apc.startX - apc.sx) * k,
+        0.05,
+        apc.sz + (apc.startZ - apc.sz) * k
+      );
+      if (k >= 1) {
+        apc.phase = 1;
+        apc.drop = 0;
+      }
+      return;
+    }
+    if (apc.phase === 1) {
+      apc.drop += dt / 3.4;
+      const k = Math.min(1, apc.drop);
+      apc.y = 26 * (1 - k);
+      apc.group.visible = true;
+      apc.group.position.set(apc.x, apc.y, apc.z);
+      apc.shadow.position.set(apc.x, 0.05, apc.z);
+      apc.shadow.scale.setScalar(0.4 + 0.6 * k);
+      if (k >= 1) {
+        apc.phase = 2;
+        apc.landed = true;
+        apc.chute.visible = false;
+        apc.life = 60;
+        burst(apc.x, 0.6, apc.z, "#cfd8c8", 8, 14, 12);
+      }
+      return;
+    }
+    apc.life -= dt;
+    if (apc.life <= 0) {
+      destroyAPC(false);
+      return;
+    }
+    // Car physics: up is forwards, left/right steer.
+    const throttle = actionDown("up") ? 1 : actionDown("down") ? -1 : 0;
+    const steer = actionDown("left") ? -1 : actionDown("right") ? 1 : 0;
+    apc.speed += throttle * 26 * dt;
+    apc.speed *= 1 - Math.min(1, dt * 1.8);
+    apc.speed = clamp(apc.speed, -9, 15);
+    apc.angle +=
+      steer * 1.9 * dt * clamp(Math.abs(apc.speed) / 9, 0.15, 1);
+    const nx = apc.x + Math.cos(apc.angle) * apc.speed * dt;
+    const nz = apc.z + Math.sin(apc.angle) * apc.speed * dt;
+    if (!circleWallHit(nx, nz, 1.2)) {
+      apc.x = nx;
+      apc.z = nz;
+    } else {
+      apc.speed *= 0.3;
+    }
+    apc.x = clamp(apc.x, -HALF_W + 1.8, HALF_W - 1.8);
+    apc.z = clamp(apc.z, -HALF_D + 1.8, HALF_D - 1.8);
+    apc.group.position.set(apc.x, 0, apc.z);
+    apc.group.rotation.y = -apc.angle;
+    apc.shadow.position.set(apc.x, 0.05, apc.z);
+    player.x = apc.x;
+    player.z = apc.z;
+    apc.cooldown -= dt;
+    if (mouseDown && apc.cooldown <= 0) {
+      apc.cooldown = 0.15;
+      fireAPCRound();
+    }
+    for (let i = 0; i < ebullets.length; i++) {
+      const b = ebullets[i];
+      if (!b || b.dead) continue;
+      const dx = b.x - apc.x;
+      const dz = b.z - apc.z;
+      if (dx * dx + dz * dz < 2.4 * 2.4) {
+        destroyAPC(true);
+        return;
+      }
+    }
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const dx = e.x - apc.x;
+      const dz = e.z - apc.z;
+      if (dx * dx + dz * dz < 2.6 * 2.6) {
+        destroyAPC(true);
+        return;
+      }
+    }
   }
 
   function tryAirstrike() {
@@ -9581,6 +9814,7 @@
     if (state !== "playing" || paused || player.overheated || burstShots > 0) {
       return false;
     }
+    if (apc && apc.landed) return false;
     if (activeWeapon.gatling && gatlingRev < 0.999) {
       // Still spinning up: hold fire.
       return false;
@@ -12933,6 +13167,7 @@
     updateChests(dt);
     updateEnergyCells(dt);
     updateFirePatches(dt);
+    updateAPC(dt);
     updateMolotovs(dt);
     for (let ci = 0; ci < 2; ci++) {
       if (consumableCool[ci] > 0) consumableCool[ci] -= dt;
@@ -12989,6 +13224,8 @@
       const dashSpeed = 44 * PLAYER_SPEED_SCALE;
       moveCircle(player, player.dashDx * dashSpeed * dt, player.dashDz * dashSpeed * dt, player.r);
       chargeSweep();
+    } else if (apc && apc.landed) {
+      // The APC drives itself in updateAPC.
     } else {
       let mx = 0;
       let mz = 0;
@@ -13801,6 +14038,20 @@
     const hbY = H - 94;
     const hbW = 150;
     const hbH = 8;
+    if (apc && apc.landed) {
+      const apcY = hbY - 12;
+      octx.fillStyle = "rgba(20,30,20,0.85)";
+      octx.fillRect(hbX, apcY, hbW, 5);
+      octx.fillStyle = "#9fd86a";
+      octx.fillRect(hbX, apcY, hbW * clamp(apc.life / 60, 0, 1), 5);
+      octx.strokeStyle = "#4a5a3e";
+      octx.lineWidth = 1;
+      octx.strokeRect(hbX + 0.5, apcY + 0.5, hbW - 1, 4);
+      octx.textAlign = "left";
+      octx.fillStyle = "#cfe0b0";
+      octx.font = "9px " + FONT;
+      octx.fillText("APC " + Math.ceil(apc.life) + "s", hbX + hbW + 6, apcY + 5);
+    }
     // Consumable slots sit just above the heat bar, bottom-left.
     for (let ci = 0; ci < 2; ci++) {
       const cid = consumableSlots[ci];
