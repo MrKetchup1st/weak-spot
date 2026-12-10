@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r318";
+  const BUILD = "20261203r319";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1767,14 +1767,54 @@
   let shipMesh = null;
   let gunMesh = null;
   {
-    const ship = new THREE.Mesh(
-      new THREE.ConeGeometry(0.72, 1.7, 6),
-      new THREE.MeshLambertMaterial({ color: 0xdfefff, emissive: 0x0a2440 })
+    // The player is a floating bulb: a dark faceted cage around a glowing core.
+    shipMesh = new THREE.Group();
+    const bulbY = 1.15;
+    const bulbCore = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.3, 0),
+      new THREE.MeshBasicMaterial({ color: 0x25e6e6 })
     );
-    ship.rotation.x = Math.PI / 2;
-    ship.position.y = 0.95;
-    shipMesh = ship;
-    playerGroup.add(ship);
+    bulbCore.position.y = bulbY;
+    shipMesh.add(bulbCore);
+    const bulbHalo = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.48, 0),
+      new THREE.MeshBasicMaterial({
+        color: 0x1ad8d8,
+        transparent: true,
+        opacity: 0.22,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    bulbHalo.position.y = bulbY;
+    shipMesh.add(bulbHalo);
+    // Chunky struts forming the faceted cage.
+    const strutMat = new THREE.MeshLambertMaterial({
+      color: 0x1b2530,
+      emissive: 0x05080c,
+    });
+    for (let bi = 0; bi < 8; bi++) {
+      const strut = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.1, 1.28),
+        strutMat
+      );
+      const ang = (bi / 8) * Math.PI * 2;
+      const tilt = bi % 2 === 0 ? 0.95 : -0.95;
+      strut.position.y = bulbY;
+      strut.rotation.set(tilt, ang, 0);
+      shipMesh.add(strut);
+    }
+    const cageRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.62, 0.055, 6, 14),
+      strutMat
+    );
+    cageRing.position.y = bulbY;
+    cageRing.rotation.x = Math.PI / 2;
+    shipMesh.add(cageRing);
+    const cageRing2 = cageRing.clone();
+    cageRing2.rotation.set(0.9, 0, 0);
+    shipMesh.add(cageRing2);
+    playerGroup.add(shipMesh);
 
     gunMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.16, 0.16, 0.95),
@@ -13438,7 +13478,10 @@
       player.z - player.aimZ * kick * 0.22
     );
     playerGroup.rotation.y = player.yaw;
-    if (shipMesh) shipMesh.rotation.z = spinAngle;
+    if (shipMesh) {
+      shipMesh.rotation.y = spinAngle + time * 0.7;
+      shipMesh.position.y = Math.sin(time * 2.2) * 0.08;
+    }
 
     if (gunMesh) {
       const r = Math.min(1.5, gunRecoil);
