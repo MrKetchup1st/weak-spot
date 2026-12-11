@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r340";
+  const BUILD = "20261203r341";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6838,7 +6838,7 @@
       const maxTurn = 4.4 * dt;
       apc.turretAng += clamp(dAng, -maxTurn, maxTurn);
       apc.turret.rotation.y =
-        apc.turretAng - (apc.group.rotation.y + Math.PI / 2);
+        apc.turretAng - (apc.group.rotation.y + Math.PI / 2) + Math.PI / 2;
     }
     const nx = apc.x + Math.cos(apc.angle) * apc.speed * dt;
     const nz = apc.z + Math.sin(apc.angle) * apc.speed * dt;
