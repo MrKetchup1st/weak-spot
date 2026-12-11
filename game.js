@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r350";
+  const BUILD = "20261203r351";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2976,7 +2976,7 @@
   let grenadeTurretCd = 0;
   let airstrikeCd = 0;
   let emergencyCd = 0;
-  const EMERGENCY_CD = 90;
+  const EMERGENCY_CD = 60;
   let molotovCd = 0;
   let napalmCd = 0;
   let sandboxGod = false;
@@ -6952,8 +6952,8 @@
       apc.cooldown = 0.5;
       fireAPCRound();
     }
-    // Projectiles cannot touch the APC or the player inside it...
-    player.invuln = Math.max(player.invuln, 0.2);
+    // Projectiles cannot touch the APC, and only the rider is untouchable.
+    if (apc.mounted) player.invuln = Math.max(player.invuln, 0.2);
     // ...they are blocked by the hull with the shield-block animation.
     for (let i = ebullets.length - 1; i >= 0; i--) {
       const b = ebullets[i];
@@ -12716,13 +12716,14 @@
   }
 
   function sealAmbushGates(open) {
+    // Ambush gates stay open: the player can always back out of a fight.
     for (let i = 0; i < GATES.length; i++) {
       const g = GATES[i];
       if (!g.ambushGate) continue;
-      g.open = open;
+      g.open = true;
       g.opening = false;
       g.t = 0;
-      g.mesh.visible = !open;
+      g.mesh.visible = false;
       g.mesh.position.y = 1.6;
     }
     buildNav();
