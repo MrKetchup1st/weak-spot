@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r339";
+  const BUILD = "20261203r340";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6861,16 +6861,8 @@
       apc.cooldown = 0.15;
       fireAPCRound();
     }
-    for (let i = 0; i < ebullets.length; i++) {
-      const b = ebullets[i];
-      if (!b || b.dead) continue;
-      const dx = b.x - apc.x;
-      const dz = b.z - apc.z;
-      if (dx * dx + dz * dz < 2.4 * 2.4) {
-        destroyAPC(true);
-        return;
-      }
-    }
+    // Projectiles cannot touch the APC or the player inside it.
+    player.invuln = Math.max(player.invuln, 0.2);
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.dead) continue;
