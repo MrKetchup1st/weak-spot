@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r348";
+  const BUILD = "20261203r349";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6615,8 +6615,21 @@
 
   let apc = null;
 
+  function inDungeon() {
+    for (const id of ["d1", "d2", "d3", "d4", "d5", "b0", "b1", "b2", "b3"]) {
+      const r = ROOM_BY_ID[id];
+      if (r && roomContains(id, player.x, player.z)) return true;
+    }
+    return false;
+  }
+
   function emergencyAction() {
     if (!player.alive || player.stun > 0) return;
+    if (inDungeon() && !(apc && apc.landed)) {
+      banner = { text: "NO APC DROP HERE", timer: 1.5, color: "#ff8a8a" };
+      tone("hurt");
+      return;
+    }
     if (apc && apc.landed) {
       if (apc.mounted) {
         // Step out of the APC.
@@ -6855,10 +6868,12 @@
       }
       return;
     }
-    apc.life -= dt;
-    if (apc.life <= 0) {
-      destroyAPC(false);
-      return;
+    if (apc.mounted) {
+      apc.life -= dt;
+      if (apc.life <= 0) {
+        destroyAPC(false);
+        return;
+      }
     }
     // Car physics: up is forwards, left/right steer.
     const throttle = apc.mounted
@@ -6902,7 +6917,21 @@
     }
     const nx = apc.x + Math.cos(apc.angle) * apc.speed * dt;
     const nz = apc.z + Math.sin(apc.angle) * apc.speed * dt;
-    if (!circleWallHit(nx, nz, 1.2)) {
+    let gateBlocked = false;
+    for (let gi = 0; gi < GATES.length; gi++) {
+      const gate = GATES[gi];
+      if (!gate.open) continue; // closed gates already block via wall hit
+      if (
+        nx > gate.x - gate.w / 2 - 1.2 &&
+        nx < gate.x + gate.w / 2 + 1.2 &&
+        nz > gate.z - gate.d / 2 - 1.2 &&
+        nz < gate.z + gate.d / 2 + 1.2
+      ) {
+        gateBlocked = true;
+        break;
+      }
+    }
+    if (!gateBlocked && !circleWallHit(nx, nz, 1.2)) {
       apc.x = nx;
       apc.z = nz;
     } else {
@@ -6946,7 +6975,12 @@
       const dz = e.z - apc.z;
       const d = Math.hypot(dx, dz);
       if (d > 2.8 || d < 1e-3) continue;
-      const push = 9;
+      // Front impacts hurt far more than glancing contact.
+      const fx = Math.cos(apc.angle);
+      const fz = Math.sin(apc.angle);
+      const frontal = (dx * fx + dz * fz) / d > 0.5;
+      damageEnemyBody(e, frontal ? 5 : 1, "shockwave");
+      const push = 3;
       let nx = clamp(e.x + (dx / d) * push, -HALF_W + e.r, HALF_W - e.r);
       let nz = clamp(e.z + (dz / d) * push, -HALF_D + e.r, HALF_D - e.r);
       if (circleWallHit(nx, nz, e.r)) {
