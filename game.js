@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r353";
+  const BUILD = "20261203r354";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3262,17 +3262,17 @@
       const t = bossMusic.next;
       const st = bossMusic.step;
       if (st % 2 === 0) {
-        playNote(root, t, 0.24, "sawtooth", sentinel ? 0.05 : 0.06);
-        playNote(root * 1.5, t, 0.2, "triangle", 0.025);
+        playNote(root, t, 0.24, "sawtooth", sentinel ? 0.13 : 0.15);
+        playNote(root * 1.5, t, 0.2, "triangle", 0.065);
       }
       playNote(
         root * 2 * scale[st % 4],
         t,
         0.16,
         sentinel ? "square" : "triangle",
-        sentinel ? 0.03 : 0.028
+        sentinel ? 0.08 : 0.075
       );
-      if (st % 8 === 6) playNote(root * 3, t, 0.3, "sawtooth", 0.02);
+      if (st % 8 === 6) playNote(root * 3, t, 0.3, "sawtooth", 0.055);
       bossMusic.step++;
       bossMusic.next += sentinel ? 0.16 : 0.24;
     }
