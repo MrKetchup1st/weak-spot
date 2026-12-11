@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r356";
+  const BUILD = "20261203r357";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -8497,6 +8497,7 @@
   const bossBeamGeo = new THREE.CylinderGeometry(0.4, 0.4, 1, 10, 1, true);
   let bossLaser = null;
   let bossRed = 0;
+  let direRed = 0;
   let bossBlurShown = -1;
 
   function liveBoss() {
@@ -8838,6 +8839,71 @@
     }
     if (e.stunStarT == null) e.stunStarT = 0;
     e.stunStarT += dt;
+
+    // Final Shout: once, at 20% HP it heals to 40% and unlocks Dire Breath.
+    if (!e.finalShout && e.hp > 0 && e.hp <= e.maxHp * 0.2) {
+      e.finalShout = true;
+      e.hp = e.maxHp * 0.4;
+      e.direUnlocked = true;
+      e.direCd = 5;
+      banner = { text: "FINAL SHOUT", timer: 2, color: "#ff8a3a" };
+      burst(e.x, 2, e.z, "#ff8a3a", 10, 22, 24);
+      tone("explode");
+    }
+
+    // Dire Breath: 45 degree cone of fire, 125% of the flamethrower's reach.
+    if (e.direT > 0) {
+      e.direT -= dt;
+      const bx = player.x - e.x;
+      const bz = player.z - e.z;
+      const dist = Math.hypot(bx, bz) || 1;
+      const angTo = Math.atan2(bz, bx);
+      e.direAng = angTo;
+      e.direFx = (e.direFx || 0) - dt;
+      if (e.direFx <= 0) {
+        e.direFx = 0.08;
+        const rr = Math.random() * WEAPONS.flame.range * 1.25;
+        const fa = e.direAim != null ? e.direAim : angTo;
+        burst(
+          e.x + Math.cos(fa) * rr,
+          1,
+          e.z + Math.sin(fa) * rr,
+          Math.random() < 0.5 ? "#ff8a3a" : "#ffd95e",
+          2,
+          9,
+          6
+        );
+      }
+      const aim = e.direAim != null ? e.direAim : angTo;
+      let dAng = angTo - aim;
+      while (dAng > Math.PI) dAng -= Math.PI * 2;
+      while (dAng < -Math.PI) dAng += Math.PI * 2;
+      const inCone =
+        dist <= WEAPONS.flame.range * 1.25 && Math.abs(dAng) <= Math.PI / 8;
+      if (inCone) {
+        direRed = Math.min(1, direRed + dt / 2);
+        if (direRed >= 1 && player.invuln <= 0) killPlayer();
+      } else {
+        direRed = Math.max(0, direRed - dt * 1.2);
+      }
+      if (e.direT <= 0) {
+        e.direCd = 8;
+        direRed = 0;
+      }
+      return;
+    }
+    if (e.direUnlocked) {
+      if (e.direCd == null) e.direCd = 6;
+      e.direCd -= dt;
+      if (e.direCd <= 0) {
+        e.direT = 3;
+        e.direAim = Math.atan2(player.z - e.z, player.x - e.x);
+        e.direCd = 99;
+        tone("flame");
+      }
+    } else {
+      direRed = Math.max(0, direRed - dt * 1.2);
+    }
 
     // Doom windup: 50 damage in 5 seconds or the player takes 1 (lethal).
     if (e.doomT > 0) {
@@ -19439,6 +19505,10 @@
     drawOverlay();
 
     {
+      if (direRed > 0.01) {
+        octx.fillStyle = "rgba(255,40,30," + (direRed * 0.45).toFixed(3) + ")";
+        octx.fillRect(0, 0, W, H);
+      }
       // Banner last of all, so menu blackouts can never hide a message.
       if (banner) {
         const ba = Math.min(1, banner.timer / 0.5);
