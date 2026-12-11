@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r345";
+  const BUILD = "20261203r346";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6708,7 +6708,7 @@
       speed: 0,
       phase: 0,
       drop: 0,
-      life: 60,
+      life: 30,
       cooldown: 0,
       landed: false,
       startX: player.x,
@@ -6817,7 +6817,7 @@
         apc.phase = 2;
         apc.landed = true;
         apc.chute.visible = false;
-        apc.life = 60;
+        apc.life = 30;
         apc.turretT = 2;
         burst(apc.x, 0.6, apc.z, "#cfd8c8", 8, 14, 12);
       }
@@ -6892,15 +6892,26 @@
       burst(b.x, 1, b.z, "#8fe6ff", 2, 6, 6);
       tone("shield");
     }
+    // Everything the APC touches gets shoved clear.
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.dead) continue;
       const dx = e.x - apc.x;
       const dz = e.z - apc.z;
-      if (dx * dx + dz * dz < 2.6 * 2.6) {
-        destroyAPC(true);
-        return;
+      const d = Math.hypot(dx, dz);
+      if (d > 2.8 || d < 1e-3) continue;
+      const push = 9;
+      let nx = clamp(e.x + (dx / d) * push, -HALF_W + e.r, HALF_W - e.r);
+      let nz = clamp(e.z + (dz / d) * push, -HALF_D + e.r, HALF_D - e.r);
+      if (circleWallHit(nx, nz, e.r)) {
+        nx = e.x;
+        nz = e.z;
       }
+      e.x = nx;
+      e.z = nz;
+      e.mesh.position.set(nx, e.mesh.position.y, nz);
+      e.stunT = Math.max(e.stunT || 0, 0.6);
+      burst(e.x, 1, e.z, "#cfe0b0", 2, 8, 6);
     }
   }
 
