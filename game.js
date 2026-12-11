@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r355";
+  const BUILD = "20261203r356";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6554,8 +6554,7 @@
       e.wlHurt = (e.wlHurt || 0) + dmg;
       if (e.wlHurt >= WL_DOOM_DMG && !(e.stunT > 0)) {
         e.wlHurt = 0;
-        e.stunT = WL_STUN;
-        banner = { text: "WARLORD STUNNED", timer: 2, color: C.gold };
+        e.stunT = 2;
         tone("wave");
       }
     }
@@ -8828,7 +8827,7 @@
   const WL_JUMP_WIND = 1;
   const WL_JUMP_AIR = 0.5;
   const WL_DOOM_WIND = 5;
-  const WL_DOOM_DMG = 50;
+  const WL_DOOM_DMG = 20;
   const WL_STUN = 5;
 
   function updateWarlord(e, dt) {
