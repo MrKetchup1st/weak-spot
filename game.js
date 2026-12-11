@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r335";
+  const BUILD = "20261203r336";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6790,6 +6790,7 @@
         apc.landed = true;
         apc.chute.visible = false;
         apc.life = 60;
+        apc.turretT = 2;
         burst(apc.x, 0.6, apc.z, "#cfd8c8", 8, 14, 12);
       }
       return;
@@ -6812,17 +6813,21 @@
       apc.angle +=
         steer * 1.9 * dt * clamp(Math.abs(apc.speed) / 9, 0.2, 1);
     }
-    // Turret swings toward the cursor at twice a shield enemy's turn rate.
-    const wantAng = Math.atan2(
-      aimPoint.x - apc.x,
-      aimPoint.z - apc.z
-    );
-    let dAng = wantAng - apc.turretAng;
-    while (dAng > Math.PI) dAng -= TAU;
-    while (dAng < -Math.PI) dAng += TAU;
-    const maxTurn = 4.4 * dt;
-    apc.turretAng += clamp(dAng, -maxTurn, maxTurn);
-    apc.turret.rotation.y = apc.turretAng - (apc.group.rotation.y - Math.PI / 2);
+    // The turret only tracks the cursor for the first 2s after landing.
+    if (apc.turretT > 0) {
+      apc.turretT -= dt;
+      const wantAng = Math.atan2(
+        aimPoint.x - apc.x,
+        aimPoint.z - apc.z
+      );
+      let dAng = wantAng - apc.turretAng;
+      while (dAng > Math.PI) dAng -= TAU;
+      while (dAng < -Math.PI) dAng += TAU;
+      const maxTurn = 4.4 * dt;
+      apc.turretAng += clamp(dAng, -maxTurn, maxTurn);
+      apc.turret.rotation.y =
+        apc.turretAng - (apc.group.rotation.y - Math.PI / 2);
+    }
     const nx = apc.x + Math.cos(apc.angle) * apc.speed * dt;
     const nz = apc.z + Math.sin(apc.angle) * apc.speed * dt;
     if (!circleWallHit(nx, nz, 1.2)) {
