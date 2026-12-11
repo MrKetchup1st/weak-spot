@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r336";
+  const BUILD = "20261203r337";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6813,9 +6813,9 @@
       apc.angle +=
         steer * 1.9 * dt * clamp(Math.abs(apc.speed) / 9, 0.2, 1);
     }
-    // The turret only tracks the cursor for the first 2s after landing.
-    if (apc.turretT > 0) {
-      apc.turretT -= dt;
+    // The turret keeps tracking the cursor for the whole life of the APC.
+    if (apc.turretT > 0) apc.turretT -= dt;
+    {
       const wantAng = Math.atan2(
         aimPoint.x - apc.x,
         aimPoint.z - apc.z
