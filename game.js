@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r338";
+  const BUILD = "20261203r339";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6666,12 +6666,24 @@
     g.position.set(player.x, 26, player.z);
     g.visible = false;
     scene.add(g);
-    // Same airplane shadow the airstrike flies in with.
-    const shadow = planeShadow.clone(true);
-    shadow.traverse((o) => {
-      if (o.isMesh) o.material = planeShadowMat;
+    // Airplane-shaped shadow, built here so nothing outside this scope is used.
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
     });
-    shadow.scale.setScalar(2.6);
+    const shadow = new THREE.Group();
+    const fuselageS = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 6.4), shadowMat);
+    fuselageS.rotation.x = -Math.PI / 2;
+    shadow.add(fuselageS);
+    const wingsS = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 1.6), shadowMat);
+    wingsS.rotation.x = -Math.PI / 2;
+    shadow.add(wingsS);
+    const tailS = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.2), shadowMat);
+    tailS.rotation.x = -Math.PI / 2;
+    tailS.position.z = 2.5;
+    shadow.add(tailS);
     shadow.position.set(player.x, 0.05, player.z);
     shadow.visible = false;
     scene.add(shadow);
@@ -13204,7 +13216,12 @@
     updateChests(dt);
     updateEnergyCells(dt);
     updateFirePatches(dt);
-    updateAPC(dt);
+    try {
+      updateAPC(dt);
+    } catch (err) {
+      console.error("APC update failed", err);
+      apc = null;
+    }
     updateMolotovs(dt);
     for (let ci = 0; ci < 2; ci++) {
       if (consumableCool[ci] > 0) consumableCool[ci] -= dt;
