@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r344";
+  const BUILD = "20261203r345";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6877,8 +6877,21 @@
       apc.cooldown = 0.15;
       fireAPCRound();
     }
-    // Projectiles cannot touch the APC or the player inside it.
+    // Projectiles cannot touch the APC or the player inside it...
     player.invuln = Math.max(player.invuln, 0.2);
+    // ...they are blocked by the hull with the shield-block animation.
+    for (let i = ebullets.length - 1; i >= 0; i--) {
+      const b = ebullets[i];
+      if (!b || b.dead) continue;
+      const dx = b.x - apc.x;
+      const dz = b.z - apc.z;
+      if (dx * dx + dz * dz > 2.7 * 2.7) continue;
+      b.dead = true;
+      if (b.mesh) b.mesh.visible = false;
+      burst(b.x, 1, b.z, "#bfe9ff", 3, 9, 10);
+      burst(b.x, 1, b.z, "#8fe6ff", 2, 6, 6);
+      tone("shield");
+    }
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.dead) continue;
