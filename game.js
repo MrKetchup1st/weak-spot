@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r352";
+  const BUILD = "20261203r353";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3215,6 +3215,68 @@
     summon: [260, 0.5, "triangle", 0.05, 420],
     airstrike: [180, 0.5, "sawtooth", 0.05, 300],
   };
+
+  let bossMusic = null;
+
+  function bossMusicKind() {
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead || e.type !== BOSS_TYPE) continue;
+      return e.warlord ? "warlord" : "sentinel";
+    }
+    return null;
+  }
+
+  function playNote(freq, at, dur, type, vol) {
+    const osc = actx.createOscillator();
+    const g = actx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, at);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(g);
+    g.connect(actx.destination);
+    osc.start(at);
+    osc.stop(at + dur + 0.03);
+  }
+
+  function tickBossMusic() {
+    if (!soundOn || !actx) {
+      bossMusic = null;
+      return;
+    }
+    const kind = bossMusicKind();
+    if (!kind) {
+      bossMusic = null;
+      return;
+    }
+    if (!bossMusic || bossMusic.kind !== kind) {
+      bossMusic = { kind: kind, next: actx.currentTime + 0.06, step: 0 };
+    }
+    const now = actx.currentTime;
+    const sentinel = kind === "sentinel";
+    const root = sentinel ? 110 : 82.41;
+    const scale = sentinel ? [1, 1.19, 1.41, 1.33] : [1, 1.12, 1.33, 1.5];
+    while (bossMusic.next < now + 0.4) {
+      const t = bossMusic.next;
+      const st = bossMusic.step;
+      if (st % 2 === 0) {
+        playNote(root, t, 0.24, "sawtooth", sentinel ? 0.05 : 0.06);
+        playNote(root * 1.5, t, 0.2, "triangle", 0.025);
+      }
+      playNote(
+        root * 2 * scale[st % 4],
+        t,
+        0.16,
+        sentinel ? "square" : "triangle",
+        sentinel ? 0.03 : 0.028
+      );
+      if (st % 8 === 6) playNote(root * 3, t, 0.3, "sawtooth", 0.02);
+      bossMusic.step++;
+      bossMusic.next += sentinel ? 0.16 : 0.24;
+    }
+  }
 
   function tone(name) {
     if (!soundOn || !actx) return;
@@ -13350,6 +13412,7 @@
     updateChests(dt);
     updateEnergyCells(dt);
     updateFirePatches(dt);
+    tickBossMusic();
     try {
       updateAPC(dt);
     } catch (err) {
