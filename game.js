@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r342";
+  const BUILD = "20261203r343";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6653,10 +6653,15 @@
       g.add(tail);
     }
     const wheelMat = new THREE.MeshLambertMaterial({ color: 0x14181c });
-    for (let i = 0; i < 4; i++) {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 8), wheelMat);
+    for (let i = 0; i < 8; i++) {
+      const side = i < 4 ? -0.95 : 0.95;
+      const row = i % 4;
+      const w = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.4, 0.4, 0.28, 8),
+        wheelMat
+      );
       w.rotation.z = Math.PI / 2;
-      w.position.set(i % 2 === 0 ? -0.95 : 0.95, 0.42, i < 2 ? -1.0 : 1.0);
+      w.position.set(side, 0.4, -1.25 + row * 0.83);
       g.add(w);
     }
     const chute = new THREE.Mesh(
@@ -6843,7 +6848,7 @@
       const maxTurn = 4.4 * dt;
       apc.turretAng += clamp(dAng, -maxTurn, maxTurn);
       apc.turret.rotation.y =
-        apc.turretAng - (apc.group.rotation.y + Math.PI / 2) + Math.PI / 2;
+        apc.turretAng - (apc.group.rotation.y + Math.PI / 2) + Math.PI * 1.5;
     }
     const nx = apc.x + Math.cos(apc.angle) * apc.speed * dt;
     const nz = apc.z + Math.sin(apc.angle) * apc.speed * dt;
