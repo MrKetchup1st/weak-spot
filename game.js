@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r351";
+  const BUILD = "20261203r352";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6871,9 +6871,30 @@
     if (apc.mounted) {
       apc.life -= dt;
       if (apc.life <= 0) {
-        destroyAPC(false);
+        // Out of fuel: it stops dead, can't shoot, and is just cover now.
+        apc.mounted = false;
+        apc.dead = true;
+        apc.speed = 0;
+        let px = apc.x - Math.cos(apc.angle) * 2.8;
+        let pz = apc.z - Math.sin(apc.angle) * 2.8;
+        if (circleWallHit(px, pz, player.r)) {
+          px = apc.x;
+          pz = apc.z;
+        }
+        player.x = px;
+        player.z = pz;
+        player.invuln = Math.max(player.invuln, 0.4);
+        banner = { text: "APC OUT OF FUEL", timer: 1.6, color: "#ff8a8a" };
+        tone("hurt");
         return;
       }
+    }
+    if (apc.dead) {
+      // Stays as a wall until it drops out of view.
+      const vx = apc.x - player.x;
+      const vz = apc.z - player.z;
+      if (vx * vx + vz * vz > 52 * 52) destroyAPC(false);
+      return;
     }
     // Car physics: up is forwards, left/right steer.
     const throttle = apc.mounted
