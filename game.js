@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r347";
+  const BUILD = "20261203r348";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6610,10 +6610,41 @@
     else if (selectedAbility === "airstrike") tryAirstrike();
     else if (selectedAbility === "molotov") tryMolotov();
     else if (selectedAbility === "napalm") tryNapalm();
-    else if (selectedAbility === "emergency") tryEmergency();
+    else if (selectedAbility === "emergency") emergencyAction();
   }
 
   let apc = null;
+
+  function emergencyAction() {
+    if (!player.alive || player.stun > 0) return;
+    if (apc && apc.landed) {
+      if (apc.mounted) {
+        // Step out of the APC.
+        apc.mounted = false;
+        const off = 2.8;
+        let px = apc.x - Math.cos(apc.angle) * off;
+        let pz = apc.z - Math.sin(apc.angle) * off;
+        if (circleWallHit(px, pz, player.r)) {
+          px = apc.x;
+          pz = apc.z;
+        }
+        player.x = px;
+        player.z = pz;
+        player.invuln = Math.max(player.invuln, 0.4);
+        tone("cool");
+        return;
+      }
+      const mx = player.x - apc.x;
+      const mz = player.z - apc.z;
+      if (mx * mx + mz * mz <= 4.5 * 4.5) {
+        apc.mounted = true;
+        player.invuln = Math.max(player.invuln, 0.3);
+        tone("cool");
+      }
+      return;
+    }
+    tryEmergency();
+  }
 
   function tryEmergency() {
     if (selectedAbility !== "emergency" || !player.alive || player.stun > 0) return;
@@ -6709,6 +6740,7 @@
       phase: 0,
       drop: 0,
       life: 30,
+      mounted: false,
       cooldown: 0,
       landed: false,
       startX: player.x,
@@ -6829,8 +6861,20 @@
       return;
     }
     // Car physics: up is forwards, left/right steer.
-    const throttle = actionDown("up") ? 1 : actionDown("down") ? -1 : 0;
-    const steer = actionDown("left") ? -1 : actionDown("right") ? 1 : 0;
+    const throttle = apc.mounted
+      ? actionDown("up")
+        ? 1
+        : actionDown("down")
+        ? -1
+        : 0
+      : 0;
+    const steer = apc.mounted
+      ? actionDown("left")
+        ? -1
+        : actionDown("right")
+        ? 1
+        : 0
+      : 0;
     apc.speed += throttle * 26 * dt;
     apc.speed *= 1 - Math.min(1, dt * 1.8);
     apc.speed = clamp(apc.speed, -9, 15);
@@ -6843,7 +6887,7 @@
     }
     // The turret keeps tracking the cursor for the whole life of the APC.
     if (apc.turretT > 0) apc.turretT -= dt;
-    {
+    if (apc.mounted) {
       const wantAng = Math.atan2(
         aimPoint.x - apc.x,
         aimPoint.z - apc.z
@@ -6870,10 +6914,12 @@
     apc.group.rotation.y = -apc.angle + Math.PI * 1.5; // body faces 180 further
     apc.shadow.rotation.y = -apc.angle;
     apc.shadow.position.set(apc.x, 0.05, apc.z);
-    player.x = apc.x;
-    player.z = apc.z;
+    if (apc.mounted) {
+      player.x = apc.x;
+      player.z = apc.z;
+    }
     apc.cooldown -= dt;
-    if (mouseDown && apc.cooldown <= 0) {
+    if (apc.mounted && mouseDown && apc.cooldown <= 0) {
       apc.cooldown = 0.15;
       fireAPCRound();
     }
@@ -9895,7 +9941,7 @@
     if (state !== "playing" || paused || player.overheated || burstShots > 0) {
       return false;
     }
-    if (apc && apc.landed) return false;
+    if (apc && apc.landed && apc.mounted) return false;
     if (activeWeapon.gatling && gatlingRev < 0.999) {
       // Still spinning up: hold fire.
       return false;
@@ -13310,7 +13356,7 @@
       const dashSpeed = 44 * PLAYER_SPEED_SCALE;
       moveCircle(player, player.dashDx * dashSpeed * dt, player.dashDz * dashSpeed * dt, player.r);
       chargeSweep();
-    } else if (apc && apc.landed) {
+    } else if (apc && apc.landed && apc.mounted) {
       // The APC drives itself in updateAPC.
     } else {
       let mx = 0;
