@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r354";
+  const BUILD = "20261203r355";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -8867,6 +8867,11 @@
     // Jump attack: wind up, mark the ground, leap, shockwave.
     if (e.wjPhase === 1) {
       e.wjT -= dt;
+      if (e.wjMark) {
+        const k = 1 + Math.sin(e.wjT * 14) * 0.04;
+        e.wjMark.material.opacity = 0.35 + 0.25 * k;
+        e.wjMark.scale.set(e.wjR * 2 * k, e.wjR * 2 * k, 1);
+      }
       if (e.wjT <= 0) {
         e.wjPhase = 2;
         e.wjT = WL_JUMP_AIR;
@@ -8879,6 +8884,10 @@
         const R = e.wjR;
         spawnShockwave(e.wjX, e.wjZ, R * 2, 0xff6b6b, 0.55);
         burst(e.wjX, 0.6, e.wjZ, "#ff8a8a", 8, 20, 18);
+        if (e.wjMark) {
+          scene.remove(e.wjMark);
+          e.wjMark = null;
+        }
         e.x = e.wjX;
         e.z = e.wjZ;
         e.mesh.position.set(e.x, 0, e.z);
@@ -8901,6 +8910,23 @@
       e.wjR = 9;
       e.wjX = player.x;
       e.wjZ = player.z;
+      // Red ring showing exactly where the leap will land.
+      if (e.wjMark) scene.remove(e.wjMark);
+      const mark = new THREE.Mesh(
+        new THREE.RingGeometry(0.9, 1, 40),
+        new THREE.MeshBasicMaterial({
+          color: 0xff2a2a,
+          transparent: true,
+          opacity: 0.55,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      mark.rotation.x = -Math.PI / 2;
+      mark.position.set(e.wjX, 0.08, e.wjZ);
+      mark.scale.set(e.wjR * 2, e.wjR * 2, 1);
+      scene.add(mark);
+      e.wjMark = mark;
       tone("cool");
     }
   }
