@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r341";
+  const BUILD = "20261203r342";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2975,6 +2975,8 @@
   let turretCd = 0;
   let grenadeTurretCd = 0;
   let airstrikeCd = 0;
+  let emergencyCd = 0;
+  const EMERGENCY_CD = 90;
   let molotovCd = 0;
   let napalmCd = 0;
   let sandboxGod = false;
@@ -6615,7 +6617,8 @@
 
   function tryEmergency() {
     if (selectedAbility !== "emergency" || !player.alive || player.stun > 0) return;
-    if (apc) return;
+    if (apc || emergencyCd > 0) return;
+    emergencyCd = EMERGENCY_CD;
     const bodyMat = new THREE.MeshLambertMaterial({
       color: 0x4a5a3a,
       emissive: 0x0a1208,
@@ -6747,6 +6750,8 @@
     scene.remove(apc.shadow);
     apc = null;
     if (!boom) return;
+    // One second of mercy frames after the blast.
+    player.invuln = Math.max(player.invuln, 1);
     spawnShockwave(x, z, 6, 0xffb24a, 0.5);
     burst(x, 1, z, "#ffd95e", 10, 20, 24);
     burst(x, 1.2, z, "#ff8a3a", 8, 16, 20);
@@ -13756,6 +13761,7 @@
     if (grenadeTurretCd > 0) {
       grenadeTurretCd = Math.max(0, grenadeTurretCd - dt);
     }
+    if (emergencyCd > 0) emergencyCd = Math.max(0, emergencyCd - dt);
     if (airstrikeCd > 0) {
       airstrikeCd = Math.max(0, airstrikeCd - dt);
     }
@@ -14366,7 +14372,11 @@
       octx.fillStyle = "#46566c";
       octx.font = "12px " + FONT;
       octx.fillText(
-        selectedAbility === "none" ? "NO ABILITY EQUIPPED" : "DASH: NOT EQUIPPED",
+        selectedAbility === "none"
+          ? "NO ABILITY EQUIPPED"
+          : selectedAbility === "emergency" && emergencyCd > 0
+          ? "EMERGENCY ORDER: " + Math.ceil(emergencyCd) + "s"
+          : "DASH: NOT EQUIPPED",
         statusX,
         H - 52
       );
