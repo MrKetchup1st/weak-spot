@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r334";
+  const BUILD = "20261203r335";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6624,16 +6624,31 @@
     const body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.9, 3.0), bodyMat);
     body.position.y = 0.72;
     g.add(body);
+    const turretGroup = new THREE.Group();
+    turretGroup.position.set(0, 0, 0);
+    g.add(turretGroup);
     const turret = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 0.9), bodyMat);
     turret.position.set(0, 1.35, -0.2);
-    g.add(turret);
+    turretGroup.add(turret);
     const barrel = new THREE.Mesh(
       new THREE.CylinderGeometry(0.09, 0.09, 1.6, 6),
       new THREE.MeshLambertMaterial({ color: 0x2a3226 })
     );
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 1.35, -1.0);
-    g.add(barrel);
+    turretGroup.add(barrel);
+    // Headlights (white, front) and tail lights (red, back).
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xfff4d0 });
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
+    for (let li = 0; li < 2; li++) {
+      const hx = li === 0 ? -0.62 : 0.62;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.1), headMat);
+      head.position.set(hx, 0.72, -1.52);
+      g.add(head);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.1), tailMat);
+      tail.position.set(hx, 0.72, 1.52);
+      g.add(tail);
+    }
     const wheelMat = new THREE.MeshLambertMaterial({ color: 0x14181c });
     for (let i = 0; i < 4; i++) {
       const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 8), wheelMat);
@@ -6662,6 +6677,8 @@
     scene.add(shadow);
     apc = {
       group: g,
+      turret: turretGroup,
+      turretAng: 0,
       chute: chute,
       shadow: shadow,
       x: player.x,
@@ -6688,9 +6705,10 @@
     const dx = aimPoint.x - apc.x;
     const dz = aimPoint.z - apc.z;
     const dist = Math.hypot(dx, dz) || 1;
-    const speed = WEAPONS.grenade.grenadeSpeed || 16;
+    const speed = WEAPONS.rifle.speed;
     m.visible = true;
     m.position.set(apc.x, BULLET_Y, apc.z);
+    // No cursor landing point: the round flies until it hits something.
     grenades.push({
       x: apc.x,
       z: apc.z,
@@ -6698,13 +6716,11 @@
       pz: apc.z,
       vx: (dx / dist) * speed,
       vz: (dz / dist) * speed,
-      r: 0.28,
+      r: 0.24,
       radius: (WEAPONS.grenade.grenadeRadius || 3.3) * 0.5,
       damage: 3,
       fire: true,
-      fuse: Math.max(0.05, dist / speed),
-      landX: aimPoint.x,
-      landZ: aimPoint.z,
+      fuse: 6,
       mesh: m,
       dead: false,
     });
@@ -6789,8 +6805,24 @@
     apc.speed += throttle * 26 * dt;
     apc.speed *= 1 - Math.min(1, dt * 1.8);
     apc.speed = clamp(apc.speed, -9, 15);
-    apc.angle +=
-      steer * 1.9 * dt * clamp(Math.abs(apc.speed) / 9, 0.15, 1);
+    if (steer !== 0 && Math.abs(apc.speed) < 1.2) {
+      // Spin on the spot when stationary.
+      apc.angle += steer * 2.2 * dt;
+    } else {
+      apc.angle +=
+        steer * 1.9 * dt * clamp(Math.abs(apc.speed) / 9, 0.2, 1);
+    }
+    // Turret swings toward the cursor at twice a shield enemy's turn rate.
+    const wantAng = Math.atan2(
+      aimPoint.x - apc.x,
+      aimPoint.z - apc.z
+    );
+    let dAng = wantAng - apc.turretAng;
+    while (dAng > Math.PI) dAng -= TAU;
+    while (dAng < -Math.PI) dAng += TAU;
+    const maxTurn = 4.4 * dt;
+    apc.turretAng += clamp(dAng, -maxTurn, maxTurn);
+    apc.turret.rotation.y = apc.turretAng - (apc.group.rotation.y - Math.PI / 2);
     const nx = apc.x + Math.cos(apc.angle) * apc.speed * dt;
     const nz = apc.z + Math.sin(apc.angle) * apc.speed * dt;
     if (!circleWallHit(nx, nz, 1.2)) {
