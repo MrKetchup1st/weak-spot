@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r365";
+  const BUILD = "20261203r366";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -431,6 +431,12 @@
       name: "EMERGENCY ORDER!",
       blurb: "An APC parachutes in · drive it · 60s",
       stats: ["ABILITY", "60s · ANY HIT KILLS", "EXPLOSIVE ROUNDS"],
+      coolBonus: 1,
+    },
+    turretgun: {
+      name: "GATLING GUN",
+      blurb: "Deploy a gatling turret · man it to fire",
+      stats: ["ABILITY", "MANNED · NO HEAT", "BLOCKS A 150° CONE"],
       coolBonus: 1,
     },
     dash: {
@@ -6723,9 +6729,171 @@
     else if (selectedAbility === "molotov") tryMolotov();
     else if (selectedAbility === "napalm") tryNapalm();
     else if (selectedAbility === "emergency") emergencyAction();
+    else if (selectedAbility === "turretgun") gunAction();
   }
 
   let apc = null;
+  let gunTurret = null;
+
+  function gunAction() {
+    if (!player.alive || player.stun > 0) return;
+    if (gunTurret) {
+      const dx = player.x - gunTurret.x;
+      const dz = player.z - gunTurret.z;
+      if (gunTurret.mounted) {
+        gunTurret.mounted = false;
+        player.x = gunTurret.x - Math.cos(gunTurret.angle) * 2.4;
+        player.z = gunTurret.z - Math.sin(gunTurret.angle) * 2.4;
+        if (circleWallHit(player.x, player.z, player.r)) {
+          player.x = gunTurret.x;
+          player.z = gunTurret.z;
+        }
+        player.invuln = Math.max(player.invuln, 0.3);
+        tone("cool");
+        return;
+      }
+      if (dx * dx + dz * dz <= 5 * 5) {
+        gunTurret.mounted = true;
+        player.invuln = Math.max(player.invuln, 0.3);
+        tone("cool");
+      }
+      return;
+    }
+    // Deploy next to the player.
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshLambertMaterial({
+      color: 0x3d5c33,
+      emissive: 0x0a1408,
+    });
+    const darkMat = new THREE.MeshLambertMaterial({
+      color: 0x1a2228,
+      emissive: 0x05080a,
+    });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 1.1), bodyMat);
+    body.position.y = 0.95;
+    g.add(body);
+    const shieldPlate = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.2, 0.16), bodyMat);
+    shieldPlate.position.set(0, 1.0, 0.75);
+    g.add(shieldPlate);
+    const barrels = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.16, 2.2, 8),
+      darkMat
+    );
+    barrels.rotation.x = Math.PI / 2;
+    barrels.position.set(0, 1.05, -1.2);
+    g.add(barrels);
+    for (let i = 0; i < 3; i++) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.2, 0.14), darkMat);
+      const a = (i / 3) * Math.PI * 2;
+      leg.position.set(Math.cos(a) * 0.55, 0.55, Math.sin(a) * 0.55);
+      leg.rotation.z = Math.cos(a) * 0.35;
+      leg.rotation.x = Math.sin(a) * 0.35;
+      g.add(leg);
+    }
+    g.position.set(player.x, 0, player.z);
+    scene.add(g);
+    gunTurret = {
+      x: player.x,
+      z: player.z,
+      angle: 0,
+      mounted: false,
+      cool: 0,
+      mesh: g,
+    };
+    tone("summon");
+  }
+
+  function gunBullet() {
+    const m = pPool.take();
+    if (!m) return;
+    const a = gunTurret.angle;
+    m.visible = true;
+    m.position.set(
+      gunTurret.x + Math.cos(a) * 1.4,
+      BULLET_Y,
+      gunTurret.z + Math.sin(a) * 1.4
+    );
+    pbullets.push({
+      x: gunTurret.x + Math.cos(a) * 1.4,
+      z: gunTurret.z + Math.sin(a) * 1.4,
+      px: gunTurret.x,
+      pz: gunTurret.z,
+      vx: Math.cos(a) * WEAPONS.rifle.speed,
+      vz: Math.sin(a) * WEAPONS.rifle.speed,
+      r: 0.16,
+      damage: 0.7,
+      life: 1.4,
+      sniper: false,
+      rail: false,
+      railHits: 0,
+      hitEnemies: null,
+      blast: null,
+      volley: 0,
+      blastTotal: 0,
+      staff: false,
+    });
+    tone("shoot");
+  }
+
+  function updateGunTurret(dt) {
+    if (!gunTurret) return;
+    const gt = gunTurret;
+    if (gt.mounted) {
+      // Firing mode: turn with the cursor, no walking.
+      gt.angle = Math.atan2(aimPoint.z - gt.z, aimPoint.x - gt.x);
+      gt.mesh.rotation.y = -gt.angle;
+      player.x = gt.x;
+      player.z = gt.z;
+      player.invuln = Math.max(player.invuln, 0.15);
+      gt.cool -= dt;
+      if (mouseDown && gt.cool <= 0) {
+        gt.cool = 0.075; // 2x rifle rate
+        gunBullet();
+      }
+    } else {
+      gt.mesh.rotation.y = 0;
+    }
+    // 150 degree shield cone in front of the barrel: eats enemy shots.
+    for (let i = ebullets.length - 1; i >= 0; i--) {
+      const b = ebullets[i];
+      if (!b || b.dead) continue;
+      const dx = b.x - gt.x;
+      const dz = b.z - gt.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 9) continue;
+      let blocked = false;
+      if (!gt.mounted) {
+        blocked = d < 1.8; // unmanned: solid wall
+      } else {
+        let da = Math.atan2(dz, dx) - gt.angle;
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        blocked = Math.abs(da) <= Math.PI * (75 / 180);
+      }
+      if (!blocked) continue;
+      b.dead = true;
+      if (b.mesh) b.mesh.visible = false;
+      burst(b.x, 1, b.z, "#bfe9ff", 2, 8, 8);
+      tone("shield");
+    }
+    // Unmanned turret is a wall for the player and enemies.
+    if (!gt.mounted) {
+      const pushOut = (o, rad) => {
+        const dx = o.x - gt.x;
+        const dz = o.z - gt.z;
+        const d = Math.hypot(dx, dz);
+        const rr = 1.5 + rad;
+        if (d >= rr || d < 1e-3) return;
+        o.x = gt.x + (dx / d) * rr;
+        o.z = gt.z + (dz / d) * rr;
+        if (o.mesh) o.mesh.position.set(o.x, o.mesh.position.y, o.z);
+      };
+      pushOut(player, player.r);
+      for (let i = 0; i < enemies.length; i++) {
+        if (!enemies[i].dead) pushOut(enemies[i], enemies[i].r || 0.6);
+      }
+    }
+  }
 
   function inDungeon() {
     for (const id of ["d1", "d2", "d3", "d4", "d5", "b0", "b1", "b2", "b3"]) {
@@ -10220,6 +10388,7 @@
       return false;
     }
     if (apc && apc.landed && apc.mounted) return false;
+    if (gunTurret && gunTurret.mounted) return false;
     if (activeWeapon.gatling && gatlingRev < 0.999) {
       // Still spinning up: hold fire.
       return false;
@@ -13588,6 +13757,7 @@
     updateEnergyCells(dt);
     updateFirePatches(dt);
     tickBossMusic();
+    updateGunTurret(dt);
     try {
       updateAPC(dt);
     } catch (err) {
@@ -13650,6 +13820,8 @@
       const dashSpeed = 44 * PLAYER_SPEED_SCALE;
       moveCircle(player, player.dashDx * dashSpeed * dt, player.dashDz * dashSpeed * dt, player.r);
       chargeSweep();
+    } else if (gunTurret && gunTurret.mounted) {
+      // Manning the gun: turn only, no walking.
     } else if (apc && apc.landed && apc.mounted) {
       // The APC drives itself in updateAPC.
     } else {
