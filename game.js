@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r366";
+  const BUILD = "20261203r367";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -5350,6 +5350,11 @@
     clearEnergyCells();
     clearFirePatches();
     clearMolotovs();
+    if (gunTurret) {
+      scene.remove(gunTurret.mesh);
+      gunTurret = null;
+    }
+    gunSpawnPending = selectedAbility === "turretgun";
     consumableUses = [2, 2];
     consumableCool = [0, 0];
     bridgeState = 0;
@@ -6734,6 +6739,7 @@
 
   let apc = null;
   let gunTurret = null;
+  let gunSpawnPending = false;
 
   function gunAction() {
     if (!player.alive || player.stun > 0) return;
@@ -6836,6 +6842,18 @@
   }
 
   function updateGunTurret(dt) {
+    if (!gunTurret && gunSpawnPending && state === "playing" && player.alive) {
+      gunSpawnPending = false;
+      const ax = player.aimX || 0;
+      const az = player.aimZ || 1;
+      gunAction(); // deploys on the player...
+      if (gunTurret) {
+        // ...then steps it in front of them.
+        gunTurret.x = player.x + ax * 3.2;
+        gunTurret.z = player.z + az * 3.2;
+        gunTurret.mesh.position.set(gunTurret.x, 0, gunTurret.z);
+      }
+    }
     if (!gunTurret) return;
     const gt = gunTurret;
     if (gt.mounted) {
