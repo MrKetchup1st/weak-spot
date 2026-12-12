@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r374";
+  const BUILD = "20261203r375";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6769,16 +6769,24 @@
       if (gunTurret.carried) {
         // Put it down beside you.
         gunTurret.carried = false;
+        gunTurret.mounted = false;
         gunTurret.x = player.x + (player.aimX || 0) * 2.2;
         gunTurret.z = player.z + (player.aimZ || 1) * 2.2;
         gunTurret.mesh.position.set(gunTurret.x, 0, gunTurret.z);
         tone("cool");
         return;
       }
-      if (dx * dx + dz * dz <= 5 * 5) {
-        // Strapped on the back: no damage, protects the rear.
-        gunTurret.carried = true;
+      if (gunTurret.mounted) {
+        // Step off the gun and sling it on your back.
         gunTurret.mounted = false;
+        gunTurret.carried = true;
+        player.invuln = Math.max(player.invuln, 0.3);
+        tone("cool");
+        return;
+      }
+      if (dx * dx + dz * dz <= 5.5 * 5.5) {
+        // Man the gun: fire mode, no walking.
+        gunTurret.mounted = true;
         player.invuln = Math.max(player.invuln, 0.3);
         tone("cool");
       }
@@ -6828,30 +6836,35 @@
     const shieldSideR = shieldSideL.clone();
     shieldSideR.position.x = 0.78;
     g.add(shieldSideR);
-    // Six-barrel rotating cluster around a central shaft.
+    // Single heavy barrel with a perforated cooling jacket (M2 style).
     const cluster = new THREE.Group();
     cluster.position.set(0, 1.08, -1.5);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const barrel = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.075, 0.075, 2.5, 8),
-        steelMat
-      );
-      barrel.rotation.x = Math.PI / 2;
-      barrel.position.set(Math.cos(a) * 0.19, Math.sin(a) * 0.19, 0);
-      cluster.add(barrel);
-    }
-    const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.1, 0.1, 0.4, 8),
+    const barrel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.1, 0.1, 2.9, 10),
+      steelMat
+    );
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.z = -0.15;
+    cluster.add(barrel);
+    // Jacket: a wider sleeve with ring ribs.
+    const jacket = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.22, 1.5, 10),
       darkMat
     );
-    shaft.rotation.x = Math.PI / 2;
-    shaft.position.z = 0.9;
-    cluster.add(shaft);
-    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.05, 6, 14), darkMat);
-    muzzle.position.z = -1.2;
+    jacket.rotation.x = Math.PI / 2;
+    jacket.position.z = 0.15;
+    cluster.add(jacket);
+    for (let i = 0; i < 4; i++) {
+      const rib = new THREE.Mesh(
+        new THREE.TorusGeometry(0.23, 0.035, 6, 12),
+        steelMat
+      );
+      rib.position.z = -0.45 + i * 0.4;
+      cluster.add(rib);
+    }
+    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.045, 6, 12), darkMat);
+    muzzle.position.z = -1.55;
     cluster.add(muzzle);
-    g.add(cluster);
     // Braced tripod: three splayed legs plus feet and a central post.
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.75, 8), darkMat);
     post.position.y = 0.4;
@@ -6939,7 +6952,8 @@
       gt.cool -= dt;
       const spinning = mouseDown && gt.cool <= 0.02;
       if (gt.cluster) {
-        gt.cluster.rotation.z += (spinning ? 26 : 3) * dt;
+        gt.cluster.rotation.z = 0;
+        gt.cluster.position.z = -1.5 + (spinning ? 0.06 : 0);
       }
       if (mouseDown && gt.cool <= 0) {
         gt.cool = 0.075; // 2x rifle rate
