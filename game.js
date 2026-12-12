@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r376";
+  const BUILD = "20261203r377";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6742,7 +6742,13 @@
     else if (selectedAbility === "molotov") tryMolotov();
     else if (selectedAbility === "napalm") tryNapalm();
     else if (selectedAbility === "emergency") emergencyAction();
-    else if (selectedAbility === "turretgun") gunAction();
+    else if (selectedAbility === "turretgun") {
+      try {
+        gunAction();
+      } catch (err) {
+        console.error("turret action failed", err);
+      }
+    }
   }
 
   let apc = null;
@@ -6985,16 +6991,16 @@
       if (d > 9) continue;
       let blocked = false;
       if (gt.carried) {
-        let da = Math.atan2(dz, dx) - gt.angle;
-        while (da > Math.PI) da -= Math.PI * 2;
-        while (da < -Math.PI) da += Math.PI * 2;
+        // Wrap without a loop: a stray Infinity/NaN cannot hang the frame.
+        const rawDa = Math.atan2(dz, dx) - gt.angle;
+        const da = Math.atan2(Math.sin(rawDa), Math.cos(rawDa));
         blocked = Math.abs(da) <= Math.PI * (75 / 180);
       } else if (!gt.mounted) {
         blocked = d < 1.8; // unmanned: solid wall
       } else {
-        let da = Math.atan2(dz, dx) - gt.angle;
-        while (da > Math.PI) da -= Math.PI * 2;
-        while (da < -Math.PI) da += Math.PI * 2;
+        // Wrap without a loop: a stray Infinity/NaN cannot hang the frame.
+        const rawDa = Math.atan2(dz, dx) - gt.angle;
+        const da = Math.atan2(Math.sin(rawDa), Math.cos(rawDa));
         blocked = Math.abs(da) <= Math.PI * (75 / 180);
       }
       if (!blocked) continue;
@@ -13897,7 +13903,13 @@
     updateEnergyCells(dt);
     updateFirePatches(dt);
     tickBossMusic();
-    updateGunTurret(dt);
+    try {
+      updateGunTurret(dt);
+    } catch (err) {
+      console.error("turret update failed", err);
+      if (gunTurret && gunTurret.mesh) scene.remove(gunTurret.mesh);
+      gunTurret = null;
+    }
     try {
       updateAPC(dt);
     } catch (err) {
