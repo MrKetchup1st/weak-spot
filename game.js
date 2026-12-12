@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r362";
+  const BUILD = "20261203r363";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -601,6 +601,7 @@
     ["ability", "ABILITY"],
     ["pause", "PAUSE"],
     ["menu", "MENU"],
+    ["interact", "INTERACT"],
   ];
   const DEFAULT_BINDINGS = {
     up: "KeyW",
@@ -610,6 +611,7 @@
     ability: "KeyF",
     pause: "KeyP",
     menu: "KeyM",
+    interact: "KeyE",
   };
   let bindings = Object.assign({}, DEFAULT_BINDINGS);
   let bindingEdit = null;
@@ -3728,6 +3730,14 @@
     }
 
     if (e.code === bindings.ability && state === "playing") tryAbility();
+
+    if (
+      (e.code === bindings.interact || e.code === "KeyE") &&
+      state === "playing" &&
+      !paused
+    ) {
+      tryInteract();
+    }
 
     if (e.code === "Space" || e.code === "Enter") {
       if (state === "title") {
@@ -10165,11 +10175,6 @@
       // Still spinning up: hold fire.
       return false;
     }
-    const portal = portalNear();
-    if (portal) {
-      usePortal(portal);
-      return false;
-    }
     const chest = chestNear();
     if (chest) {
       openChest(chest);
@@ -12995,6 +13000,15 @@
         tone("cool");
       }
     }
+  }
+
+  function tryInteract() {
+    const portal = portalNear();
+    if (portal) {
+      usePortal(portal);
+      return true;
+    }
+    return false;
   }
 
   function portalNear() {
