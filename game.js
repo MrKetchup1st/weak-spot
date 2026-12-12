@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r358";
+  const BUILD = "20261203r359";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6779,33 +6779,38 @@
     g.position.set(player.x, 26, player.z);
     g.visible = false;
     scene.add(g);
-    // Airplane-shaped shadow, built here so nothing outside this scope is used.
-    const shadowMat = new THREE.MeshBasicMaterial({
-      color: 0x000000,
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false,
-    });
-    const shadow = new THREE.Group();
-    const fuselageS = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 6.4), shadowMat);
-    fuselageS.rotation.x = -Math.PI / 2;
-    shadow.add(fuselageS);
-    const wingsS = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 1.6), shadowMat);
-    wingsS.rotation.x = -Math.PI / 2;
-    shadow.add(wingsS);
-    const tailS = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.2), shadowMat);
-    tailS.rotation.x = -Math.PI / 2;
-    tailS.position.z = 2.5;
-    shadow.add(tailS);
+    // Ground shadow for the APC itself (a soft blob, not an airplane).
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(2.7, 20),
+      new THREE.MeshBasicMaterial({
+        color: 0x000000,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      })
+    );
+    shadow.rotation.x = -Math.PI / 2;
     shadow.position.set(player.x, 0.05, player.z);
     shadow.visible = false;
     scene.add(shadow);
+    // The transport flyover uses the same airplane shadow as the airstrike.
+    const planeShadowApc = planeShadow.clone(true);
+    const planeShadowApcMat = planeShadowMat.clone();
+    planeShadowApcMat.opacity = 0.42;
+    planeShadowApc.traverse((o) => {
+      if (o.isMesh) o.material = planeShadowApcMat;
+    });
+    planeShadowApc.scale.setScalar(1.2);
+    planeShadowApc.position.set(player.x, 0.04, player.z);
+    planeShadowApc.visible = false;
+    scene.add(planeShadowApc);
     apc = {
       group: g,
       turret: turretGroup,
       turretAng: 0,
       chute: chute,
       shadow: shadow,
+      planeShadow: planeShadowApc,
       x: player.x,
       z: player.z,
       y: 26,
@@ -6859,6 +6864,10 @@
     const z = apc.z;
     scene.remove(apc.group);
     scene.remove(apc.shadow);
+    scene.remove(apc.planeShadow);
+    apc.planeShadow.traverse((o) => {
+      if (o.isMesh && o.material) o.material.dispose();
+    });
     apc = null;
     if (!boom) return;
     // One second of mercy frames after the blast, and the blast stuns you.
@@ -6899,13 +6908,19 @@
     if (apc.phase === 0) {
       apc.drop += dt / 2.6;
       const k = Math.min(1, apc.drop);
-      apc.shadow.visible = true;
-      apc.shadow.position.set(
+      apc.shadow.visible = false;
+      apc.planeShadow.visible = true;
+      apc.planeShadow.position.set(
         apc.sx + (apc.startX - apc.sx) * k,
-        0.05,
+        0.04,
         apc.sz + (apc.startZ - apc.sz) * k
       );
+      apc.planeShadow.rotation.y = Math.atan2(
+        apc.startX - apc.sx,
+        apc.startZ - apc.sz
+      );
       if (k >= 1) {
+        apc.planeShadow.visible = false;
         apc.phase = 1;
         apc.drop = 0;
       }
@@ -6917,8 +6932,9 @@
       apc.y = 26 * (1 - k);
       apc.group.visible = true;
       apc.group.position.set(apc.x, apc.y, apc.z);
+      apc.shadow.visible = true;
       apc.shadow.position.set(apc.x, 0.05, apc.z);
-      apc.shadow.scale.setScalar(0.4 + 0.6 * k);
+      apc.shadow.scale.setScalar(0.7 + 0.3 * k);
       if (k >= 1) {
         apc.phase = 2;
         apc.landed = true;
