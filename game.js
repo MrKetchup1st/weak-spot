@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r373";
+  const BUILD = "20261203r374";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6794,26 +6794,78 @@
       color: 0x1a2228,
       emissive: 0x05080a,
     });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 1.1), bodyMat);
-    body.position.y = 0.95;
+    const steelMat = new THREE.MeshLambertMaterial({
+      color: 0x8b97a3,
+      emissive: 0x1a2028,
+    });
+    const trimMat = new THREE.MeshLambertMaterial({
+      color: 0xd8a33a,
+      emissive: 0x2a1c04,
+    });
+    // Housing with a tapered front block.
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.78, 1.15), bodyMat);
+    body.position.y = 0.98;
     g.add(body);
-    const shieldPlate = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.2, 0.16), bodyMat);
-    shieldPlate.position.set(0, 1.0, 0.75);
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.5), bodyMat);
+    nose.position.set(0, 1.02, -0.75);
+    g.add(nose);
+    const ammo = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.5), steelMat);
+    ammo.position.set(0.82, 1.0, 0.1);
+    g.add(ammo);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.5), darkMat);
+    handle.position.set(-0.55, 1.35, 0.35);
+    g.add(handle);
+    // Shield: two angled plates with a trim edge.
+    const shieldPlate = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.25, 0.14), bodyMat);
+    shieldPlate.position.set(0, 1.05, 0.8);
     g.add(shieldPlate);
-    const barrels = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.16, 2.2, 8),
+    const shieldTrim = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.12, 0.16), trimMat);
+    shieldTrim.position.set(0, 1.62, 0.8);
+    g.add(shieldTrim);
+    const shieldSideL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.1, 0.5), bodyMat);
+    shieldSideL.position.set(-0.78, 1.05, 0.6);
+    g.add(shieldSideL);
+    const shieldSideR = shieldSideL.clone();
+    shieldSideR.position.x = 0.78;
+    g.add(shieldSideR);
+    // Six-barrel rotating cluster around a central shaft.
+    const cluster = new THREE.Group();
+    cluster.position.set(0, 1.08, -1.5);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.075, 0.075, 2.5, 8),
+        steelMat
+      );
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(Math.cos(a) * 0.19, Math.sin(a) * 0.19, 0);
+      cluster.add(barrel);
+    }
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.1, 0.1, 0.4, 8),
       darkMat
     );
-    barrels.rotation.x = Math.PI / 2;
-    barrels.position.set(0, 1.05, -1.2);
-    g.add(barrels);
+    shaft.rotation.x = Math.PI / 2;
+    shaft.position.z = 0.9;
+    cluster.add(shaft);
+    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.05, 6, 14), darkMat);
+    muzzle.position.z = -1.2;
+    cluster.add(muzzle);
+    g.add(cluster);
+    // Braced tripod: three splayed legs plus feet and a central post.
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.75, 8), darkMat);
+    post.position.y = 0.4;
+    g.add(post);
     for (let i = 0; i < 3; i++) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.2, 0.14), darkMat);
-      const a = (i / 3) * Math.PI * 2;
-      leg.position.set(Math.cos(a) * 0.55, 0.55, Math.sin(a) * 0.55);
-      leg.rotation.z = Math.cos(a) * 0.35;
-      leg.rotation.x = Math.sin(a) * 0.35;
+      const a = (i / 3) * Math.PI * 2 + 0.4;
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.15, 0.13), darkMat);
+      leg.position.set(Math.cos(a) * 0.5, 0.5, Math.sin(a) * 0.5);
+      leg.rotation.z = Math.cos(a) * 0.32;
+      leg.rotation.x = Math.sin(a) * 0.32;
       g.add(leg);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.34), darkMat);
+      foot.position.set(Math.cos(a) * 0.72, 0.06, Math.sin(a) * 0.72);
+      g.add(foot);
     }
     g.position.set(player.x, 0, player.z);
     scene.add(g);
@@ -6825,6 +6877,7 @@
       carried: false,
       cool: 0,
       mesh: g,
+      cluster: cluster,
     };
     tone("summon");
   }
@@ -6884,6 +6937,10 @@
       player.z = gt.z;
       player.invuln = Math.max(player.invuln, 0.15);
       gt.cool -= dt;
+      const spinning = mouseDown && gt.cool <= 0.02;
+      if (gt.cluster) {
+        gt.cluster.rotation.z += (spinning ? 26 : 3) * dt;
+      }
       if (mouseDown && gt.cool <= 0) {
         gt.cool = 0.075; // 2x rifle rate
         gunBullet();
