@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r360";
+  const BUILD = "20261203r361";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -7022,21 +7022,8 @@
     }
     const nx = apc.x + Math.cos(apc.angle) * apc.speed * dt;
     const nz = apc.z + Math.sin(apc.angle) * apc.speed * dt;
-    let gateBlocked = false;
-    for (let gi = 0; gi < GATES.length; gi++) {
-      const gate = GATES[gi];
-      if (!gate.open) continue; // closed gates already block via wall hit
-      if (
-        nx > gate.x - gate.w / 2 - 1.2 &&
-        nx < gate.x + gate.w / 2 + 1.2 &&
-        nz > gate.z - gate.d / 2 - 1.2 &&
-        nz < gate.z + gate.d / 2 + 1.2
-      ) {
-        gateBlocked = true;
-        break;
-      }
-    }
-    if (!gateBlocked && !circleWallHit(nx, nz, 1.2)) {
+    // Open gates are driveable; only real geometry stops the APC.
+    if (!circleWallHit(nx, nz, 1.2)) {
       apc.x = nx;
       apc.z = nz;
     } else {
