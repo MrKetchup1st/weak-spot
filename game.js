@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r368";
+  const BUILD = "20261203r369";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2608,8 +2608,11 @@
     return modsAbilityActive() ? 0 : GATLING_REV_UP;
   }
   function gatlingSpeedMul() {
-    if (selectedWeapon !== "gatling") return 1;
-    return gatlingRev > 0.05 ? 0.7 : 0.9;
+    let m = 1;
+    if (selectedWeapon === "gatling") m = gatlingRev > 0.05 ? 0.7 : 0.9;
+    // Carrying the turret on your back costs 5% speed.
+    if (gunTurret && gunTurret.carried) m *= 0.95;
+    return m;
   }
   // Consumables: at most two kinds may be carried into a run.
   const CONSUMABLES = {
