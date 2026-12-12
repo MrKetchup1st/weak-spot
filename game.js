@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r363";
+  const BUILD = "20261203r364";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -1556,52 +1556,93 @@
   }
 
   const WALL_H = 1.8;
-  wallInst = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    innerWallMat,
-    INNER_WALLS.length
-  );
+
+  // The dungeon rooms sit apart from the main route: they get their own meshes
+  // so they can be hidden while the player is outside.
+  const DBOX = { minX: 1e9, maxX: -1e9, minZ: 1e9, maxZ: -1e9 };
+  for (let i = 0; i < LEVEL_ROOMS.length; i++) {
+    const r = LEVEL_ROOMS[i];
+    if (r.id.charAt(0) !== "d" && r.id.charAt(0) !== "b") continue;
+    DBOX.minX = Math.min(DBOX.minX, r.minX);
+    DBOX.maxX = Math.max(DBOX.maxX, r.maxX);
+    DBOX.minZ = Math.min(DBOX.minZ, r.minZ);
+    DBOX.maxZ = Math.max(DBOX.maxZ, r.maxZ);
+  }
+  const inDungeonBox = (x, z, pad) =>
+    x > DBOX.minX - pad &&
+    x < DBOX.maxX + pad &&
+    z > DBOX.minZ - pad &&
+    z < DBOX.maxZ + pad;
+  let dungeonWallInst = null;
+  let dungeonFloor = null;
+
   {
-    const dummy = new THREE.Object3D();
+    const mainWalls = [];
+    const dungeonWalls = [];
     for (let i = 0; i < INNER_WALLS.length; i++) {
       const wl = INNER_WALLS[i];
-      dummy.position.set(wl.x, WALL_H / 2, wl.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(wl.w, WALL_H, wl.d);
-      dummy.updateMatrix();
-      wallInst.setMatrixAt(i, dummy.matrix);
+      (inDungeonBox(wl.x, wl.z, 3) ? dungeonWalls : mainWalls).push(wl);
     }
-    wallInst.instanceMatrix.needsUpdate = true;
-    wallInst.frustumCulled = false;
+    const buildInst = (list, mat) => {
+      const inst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        mat,
+        Math.max(1, list.length)
+      );
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < list.length; i++) {
+        const wl = list[i];
+        dummy.position.set(wl.x, WALL_H / 2, wl.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(wl.w, WALL_H, wl.d);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      inst.frustumCulled = false;
+      inst.count = list.length;
+      scene.add(inst);
+      return inst;
+    };
+    wallInst = buildInst(mainWalls, innerWallMat);
+    dungeonWallInst = buildInst(dungeonWalls, innerWallMat);
+    dungeonWallInst.visible = false;
   }
-  scene.add(wallInst);
 
   // Path floor: one merged mesh built from the walkable cells, so the route is
   // the only ground and everything outside it reads as void.
   {
-    const pos = [];
-    const uvs = [];
-    const idx = [];
-    for (let j = 0; j < GRID_ROWS; j++) {
-      for (let i = 0; i < GRID_COLS; i++) {
-        if (!WALK[cellIndex(i, j)]) continue;
-        const x0 = -HALF_W + i * CELL;
-        const x1 = x0 + CELL;
-        const z0 = -HALF_D + j * CELL;
-        const z1 = z0 + CELL;
-        const v = pos.length / 3;
-        pos.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1);
-        uvs.push(x0, z0, x1, z0, x1, z1, x0, z1);
-        idx.push(v, v + 2, v + 1, v, v + 3, v + 2);
+    const buildFloor = (dungeonPass) => {
+      const pos = [];
+      const uvs = [];
+      const idx = [];
+      for (let j = 0; j < GRID_ROWS; j++) {
+        for (let i = 0; i < GRID_COLS; i++) {
+          if (!WALK[cellIndex(i, j)]) continue;
+          const x0 = -HALF_W + i * CELL;
+          const x1 = x0 + CELL;
+          const z0 = -HALF_D + j * CELL;
+          const z1 = z0 + CELL;
+          const inBox = inDungeonBox(x0 + 0.5, z0 + 0.5, 1);
+          if (inBox !== dungeonPass) continue;
+          const v = pos.length / 3;
+          pos.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1);
+          uvs.push(x0, z0, x1, z0, x1, z1, x0, z1);
+          idx.push(v, v + 2, v + 1, v, v + 3, v + 2);
+        }
       }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    floor = new THREE.Mesh(geo, floorMatGrid);
-    scene.add(floor);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, floorMatGrid);
+      scene.add(mesh);
+      return mesh;
+    };
+    floor = buildFloor(false);
+    dungeonFloor = buildFloor(true);
+    dungeonFloor.visible = false;
   }
 
   // Stone floor for the detached sub-dungeons.
@@ -6728,6 +6769,14 @@
       return;
     }
     tryEmergency();
+  }
+
+  function updateDungeonCull() {
+    if (!dungeonFloor) return;
+    const inside = inDungeonBox(player.x, player.z, 16);
+    if (dungeonFloor.visible === inside) return;
+    dungeonFloor.visible = inside;
+    if (dungeonWallInst) dungeonWallInst.visible = inside;
   }
 
   function tryEmergency() {
@@ -13535,6 +13584,7 @@
     updatePots(dt);
     updateShards(dt);
     updateChests(dt);
+    updateDungeonCull();
     updateEnergyCells(dt);
     updateFirePatches(dt);
     tickBossMusic();
