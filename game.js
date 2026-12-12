@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r371";
+  const BUILD = "20261203r372";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -4034,7 +4034,8 @@
       const p = mouseScreen();
       const key = abilityRowAt(p.x, p.y);
       if (key) {
-        const abilPrice = key === "emergency" ? 0 : ABILITY_PRICE;
+        const abilPrice =
+          key === "emergency" || key === "turretgun" ? 0 : ABILITY_PRICE;
         if (!buyOwned("ability", key, abilPrice, "ABILITY")) return;
         selectedAbility = key;
         tone("cool");
@@ -16232,7 +16233,30 @@
     octx.strokeStyle = sel ? "#bfe9ff" : "#5b6b80";
     octx.fillStyle = sel ? "#bfe9ff" : "#5b6b80";
     octx.lineWidth = 2;
-    if (key === "emergency") {
+    if (key === "turretgun") {
+      // Three diagonal bullets with dashed trails, like the reference art.
+      octx.save();
+      octx.rotate(-Math.PI / 4);
+      for (let i = 0; i < 3; i++) {
+        const bx = -11 + i * 11;
+        const by = -11 + i * 11;
+        // pointed nose
+        octx.beginPath();
+        octx.moveTo(bx + 12, by);
+        octx.quadraticCurveTo(bx + 7, by - 5, bx + 2, by - 4);
+        octx.lineTo(bx + 2, by + 4);
+        octx.quadraticCurveTo(bx + 7, by + 5, bx + 12, by);
+        octx.closePath();
+        octx.fill();
+        // banded tail
+        octx.fillRect(bx - 6, by - 3, 6, 6);
+        // dashed trail
+        for (let d2 = 0; d2 < 3; d2++) {
+          octx.fillRect(bx - 13 - d2 * 5, by - 1, 3, 2);
+        }
+      }
+      octx.restore();
+    } else if (key === "emergency") {
       // Top-down APC: hull, four wheels, turret and barrel.
       octx.fillRect(-11, -18, 22, 36);
       octx.fillRect(-16, -13, 5, 9);
