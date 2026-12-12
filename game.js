@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r370";
+  const BUILD = "20261203r371";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2593,8 +2593,8 @@
 
   function startPlayerSpin(w) {
     const dmg = (w && w.damage ? w.damage : 1) * ((w && w.pellets) || 1);
-    playerSpinT = 0.45;
-    playerSpinVel = 7 + dmg * 3.2;
+    playerSpinT = 0.55;
+    playerSpinVel = 8 + dmg * 3.6;
   }
   const GATLING_REV_UP = 1;
   const GATLING_REV_DOWN = 0.6;
@@ -14413,8 +14413,9 @@
     );
     playerGroup.rotation.y = player.yaw;
     if (shipMesh) {
-      // Spin about the barrel axis (forward), like a rolling barrel.
-      shipMesh.rotation.z = spinAngle;
+      // Spin about the vertical axis: the pyramid's tip-to-base axle, which is
+      // also the only axis a reader can see on the caged bulb.
+      shipMesh.rotation.y = spinAngle;
       shipMesh.position.y = 1.15 + Math.sin(time * 2.2) * 0.08;
     }
 
