@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r375";
+  const BUILD = "20261203r376";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6785,8 +6785,9 @@
         return;
       }
       if (dx * dx + dz * dz <= 5.5 * 5.5) {
-        // Man the gun: fire mode, no walking.
-        gunTurret.mounted = true;
+        // Slung on the back: no damage, protects the rear.
+        gunTurret.carried = true;
+        gunTurret.mounted = false;
         player.invuln = Math.max(player.invuln, 0.3);
         tone("cool");
       }
@@ -13346,7 +13347,20 @@
     }
   }
 
+  function gunInRange() {
+    if (!gunTurret || gunTurret.mounted || gunTurret.carried) return false;
+    const dx = player.x - gunTurret.x;
+    const dz = player.z - gunTurret.z;
+    return dx * dx + dz * dz <= 5.5 * 5.5;
+  }
+
   function tryInteract() {
+    if (gunInRange()) {
+      gunTurret.mounted = true;
+      player.invuln = Math.max(player.invuln, 0.3);
+      tone("cool");
+      return true;
+    }
     const portal = portalNear();
     if (portal) {
       usePortal(portal);
@@ -17137,6 +17151,25 @@
           "INTERACT  ·  " + portal.label + "  [" + keyLabel(bindings.interact || "KeyE") + "]",
           pp.x,
           pp.y
+        );
+        octx.textAlign = "left";
+      }
+
+      if (gunInRange()) {
+        const gp = projectTo(gunTurret.x, 2.8, gunTurret.z);
+        octx.font = "bold 13px " + FONT;
+        octx.textAlign = "center";
+        octx.fillStyle = "#ffe08a";
+        octx.fillText(
+          "ABILITY [" + keyLabel(bindings.ability) + "]  ·  CARRY",
+          gp.x,
+          gp.y
+        );
+        octx.fillStyle = "#bfe9ff";
+        octx.fillText(
+          "INTERACT [" + keyLabel(bindings.interact || "KeyE") + "]  ·  MOUNT",
+          gp.x,
+          gp.y + 16
         );
         octx.textAlign = "left";
       }
