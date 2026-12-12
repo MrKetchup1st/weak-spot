@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r378";
+  const BUILD = "20261203r379";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6959,8 +6959,10 @@
       // Firing mode: turn with the cursor, no walking.
       gt.angle = Math.atan2(aimPoint.z - gt.z, aimPoint.x - gt.x);
       gt.mesh.rotation.y = -gt.angle;
-      player.x = gt.x;
-      player.z = gt.z;
+      // The gunner swings around the tripod with the barrel.
+      const GUNA_R = 1.05;
+      player.x = gt.x - Math.cos(gt.angle) * GUNA_R;
+      player.z = gt.z - Math.sin(gt.angle) * GUNA_R;
       player.invuln = Math.max(player.invuln, 0.15);
       gt.cool -= dt;
       const spinning = mouseDown && gt.cool <= 0.02;
