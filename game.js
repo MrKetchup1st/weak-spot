@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r357";
+  const BUILD = "20261203r358";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -7049,8 +7049,9 @@
       burst(b.x, 1, b.z, "#8fe6ff", 2, 6, 6);
       tone("shield");
     }
-    // Everything the APC touches gets shoved clear.
+    // Everything the APC touches gets shoved clear -- only while it moves.
     for (let i = 0; i < enemies.length; i++) {
+      if (Math.abs(apc.speed) < 1.2) break;
       const e = enemies[i];
       if (e.dead) continue;
       const dx = e.x - apc.x;
