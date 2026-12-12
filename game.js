@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r367";
+  const BUILD = "20261203r368";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6758,8 +6758,19 @@
         tone("cool");
         return;
       }
+      if (gunTurret.carried) {
+        // Put it down beside you.
+        gunTurret.carried = false;
+        gunTurret.x = player.x + (player.aimX || 0) * 2.2;
+        gunTurret.z = player.z + (player.aimZ || 1) * 2.2;
+        gunTurret.mesh.position.set(gunTurret.x, 0, gunTurret.z);
+        tone("cool");
+        return;
+      }
       if (dx * dx + dz * dz <= 5 * 5) {
-        gunTurret.mounted = true;
+        // Strapped on the back: no damage, protects the rear.
+        gunTurret.carried = true;
+        gunTurret.mounted = false;
         player.invuln = Math.max(player.invuln, 0.3);
         tone("cool");
       }
@@ -6803,6 +6814,7 @@
       z: player.z,
       angle: 0,
       mounted: false,
+      carried: false,
       cool: 0,
       mesh: g,
     };
@@ -6868,6 +6880,18 @@
         gt.cool = 0.075; // 2x rifle rate
         gunBullet();
       }
+    } else if (gt.carried) {
+      // Slung across the back: follows the player, guards the rear.
+      const back = Math.atan2(player.aimZ || 1, player.aimX || 0) + Math.PI;
+      gt.x = player.x;
+      gt.z = player.z;
+      gt.mesh.position.set(
+        player.x + Math.cos(back) * 0.9,
+        0.35,
+        player.z + Math.sin(back) * 0.9
+      );
+      gt.mesh.rotation.y = -back;
+      gt.angle = back;
     } else {
       gt.mesh.rotation.y = 0;
     }
@@ -6880,7 +6904,12 @@
       const d = Math.hypot(dx, dz);
       if (d > 9) continue;
       let blocked = false;
-      if (!gt.mounted) {
+      if (gt.carried) {
+        let da = Math.atan2(dz, dx) - gt.angle;
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        blocked = Math.abs(da) <= Math.PI * (75 / 180);
+      } else if (!gt.mounted) {
         blocked = d < 1.8; // unmanned: solid wall
       } else {
         let da = Math.atan2(dz, dx) - gt.angle;
@@ -6895,7 +6924,7 @@
       tone("shield");
     }
     // Unmanned turret is a wall for the player and enemies.
-    if (!gt.mounted) {
+    if (!gt.mounted && !gt.carried) {
       const pushOut = (o, rad) => {
         const dx = o.x - gt.x;
         const dz = o.z - gt.z;
