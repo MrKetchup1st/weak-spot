@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r361";
+  const BUILD = "20261203r362";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -11597,22 +11597,27 @@
           e.homeRoom = br.hall;
         }
       }
-      if (Math.random() < 0.01) {
+      // Per dungeon: at most 10 pots and at most one chest.
+      let potsHere = 0;
+      const POT_CAP = 10;
+      if (Math.random() < 0.2) {
         const cpt = randomRoomPoint(br.hall, 2.6);
         spawnChest(cpt.x, cpt.z);
       }
       if (Math.random() < 0.98) {
         const potCount = 5 + ((Math.random() * 5) | 0);
-        for (let k = 0; k < potCount; k++) {
+        for (let k = 0; k < potCount && potsHere < POT_CAP; k++) {
           const pt = randomRoomPoint(br.hall, 2.6);
           spawnPot(pt.x, pt.z);
+          potsHere++;
         }
       }
       if (Math.random() < 0.85) {
         const entryPots = 1 + ((Math.random() * 3) | 0);
-        for (let k = 0; k < entryPots; k++) {
+        for (let k = 0; k < entryPots && potsHere < POT_CAP; k++) {
           const pt = randomRoomPoint(br.room, 2.4);
           spawnPot(pt.x, pt.z);
+          potsHere++;
         }
       }
     }
@@ -11637,6 +11642,8 @@
     }
     // The big dungeon: two guards per room, none of them count for waves.
     const DUNGEON_IDS = ["d1", "d2", "d3", "d4", "d5"];
+    let bigPotsHere = 0;
+    let bigChestDone = false;
     for (let i = 0; i < DUNGEON_IDS.length; i++) {
       for (let k = 0; k < 2; k++) {
         const pt = randomRoomPoint(DUNGEON_IDS[i], 3);
@@ -11647,14 +11654,16 @@
           e.homeRoom = DUNGEON_IDS[i];
         }
       }
-      if (Math.random() < 0.01) {
+      if (!bigChestDone && Math.random() < 0.15) {
+        bigChestDone = true;
         const cpt = randomRoomPoint(DUNGEON_IDS[i], 2.6);
         spawnChest(cpt.x, cpt.z);
       }
       const bigPots = 2 + ((Math.random() * 4) | 0);
-      for (let k = 0; k < bigPots; k++) {
+      for (let k = 0; k < bigPots && bigPotsHere < 10; k++) {
         const pt = randomRoomPoint(DUNGEON_IDS[i], 2.4);
         spawnPot(pt.x, pt.z);
+        bigPotsHere++;
       }
     }
     // Both fork passages hold the same two guards.
