@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r381";
+  const BUILD = "20261203r382";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6918,6 +6918,7 @@
       cluster: cluster,
       task: null,
       timer: 0,
+      placed: false,
     };
     tone("summon");
   }
@@ -6988,24 +6989,21 @@
       const inRing = gt.carried || far <= GUN_RANGE * GUN_RANGE;
       if (inRing) {
         gt.timer += dt;
-        banner = {
-          text:
-            (gt.task === "putdown" ? "PLACING " : "PICKING UP ") +
-            Math.max(0, Math.ceil(GUN_TASK_TIME - gt.timer)) +
-            "s",
-          timer: 0.2,
-          color: "#ffd95e",
-        };
         if (gt.timer >= GUN_TASK_TIME) {
           gt.task = null;
           gt.timer = 0;
           if (!gt.carried) {
-            gt.carried = true; // pickup done
+            gt.carried = true; // pickup done: back on the shoulder
+            gt.placed = false;
+            gt.mesh.rotation.set(0, 0, 0);
+            gt.mesh.position.set(player.x, 0, player.z);
           } else {
-            gt.carried = false; // putdown done
+            gt.carried = false; // putdown done: lies on the ground, inert
+            gt.placed = true;
             gt.x = player.x;
             gt.z = player.z;
             gt.mesh.position.set(gt.x, 0, gt.z);
+            gt.mesh.rotation.set(0.1, 0, 1.35);
           }
           player.invuln = Math.max(player.invuln, 0.3);
           tone("cool");
@@ -13420,12 +13418,26 @@
 
   function gunInRange() {
     if (!gunTurret || gunTurret.mounted || gunTurret.carried) return false;
+    if (gunTurret.placed) return false;
     const dx = player.x - gunTurret.x;
     const dz = player.z - gunTurret.z;
     return dx * dx + dz * dz <= 5.5 * 5.5;
   }
 
   function tryInteract() {
+    if (gunTurret && gunTurret.carried && !gunTurret.task) {
+      // Set the gun up where you stand and man it.
+      gunTurret.carried = false;
+      gunTurret.placed = false;
+      gunTurret.mounted = true;
+      gunTurret.x = player.x;
+      gunTurret.z = player.z;
+      gunTurret.mesh.rotation.set(0, 0, 0);
+      gunTurret.mesh.position.set(gunTurret.x, 0, gunTurret.z);
+      player.invuln = Math.max(player.invuln, 0.3);
+      tone("cool");
+      return true;
+    }
     if (gunInRange()) {
       gunTurret.mounted = true;
       player.invuln = Math.max(player.invuln, 0.3);
@@ -17249,6 +17261,26 @@
           gp.y + 16
         );
         octx.textAlign = "left";
+      }
+
+      if (gunTurret && gunTurret.task) {
+        const bp = projectTo(gunTurret.x, 3.1, gunTurret.z);
+        const bw = 66;
+        const bh = 6;
+        const bx = bp.x - bw / 2;
+        const by = bp.y;
+        octx.fillStyle = "rgba(8,12,18,0.85)";
+        octx.fillRect(bx, by, bw, bh);
+        octx.fillStyle = "#ffd95e";
+        octx.fillRect(
+          bx,
+          by,
+          bw * Math.min(1, gunTurret.timer / 5),
+          bh
+        );
+        octx.strokeStyle = "#a08b4a";
+        octx.lineWidth = 1;
+        octx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
       }
 
       if (activeWeapon.pellets > 1) {
