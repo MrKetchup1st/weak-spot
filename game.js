@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r379";
+  const BUILD = "20261203r380";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6996,7 +6996,7 @@
       const dx = b.x - gt.x;
       const dz = b.z - gt.z;
       const d = Math.hypot(dx, dz);
-      if (d > 9) continue;
+      if (d > 7.5) continue;
       let blocked = false;
       if (gt.carried) {
         // Wrap without a loop: a stray Infinity/NaN cannot hang the frame.
