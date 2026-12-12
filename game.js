@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r372";
+  const BUILD = "20261203r373";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -3165,6 +3165,10 @@
         ? innerWallMatGrass
         : innerWallMat;
     }
+    // The dungeon geometry is a separate mesh set: theme it the same way, or the
+    // two halves of the map end up with different materials.
+    if (dungeonFloor) dungeonFloor.material = floor.material;
+    if (dungeonWallInst) dungeonWallInst.material = wallInst.material;
     tufts.visible = grass;
     const bg = grass ? 0x0e1a12 : 0x0b0f16;
     scene.background.set(bg);
