@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r364";
+  const BUILD = "20261203r365";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -16811,7 +16811,11 @@
         octx.font = "bold 14px " + FONT;
         octx.textAlign = "center";
         octx.fillStyle = "#ffe08a";
-        octx.fillText("ATTACK  ·  " + portal.label, pp.x, pp.y);
+        octx.fillText(
+          "INTERACT  ·  " + portal.label + "  [" + keyLabel(bindings.interact || "KeyE") + "]",
+          pp.x,
+          pp.y
+        );
         octx.textAlign = "left";
       }
 
