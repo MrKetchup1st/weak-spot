@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r380";
+  const BUILD = "20261203r381";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6754,6 +6754,9 @@
   let apc = null;
   let gunTurret = null;
   let gunSpawnPending = false;
+  let gunRing = null;
+  const GUN_RANGE = 5.5;
+  const GUN_TASK_TIME = 5;
 
   function gunAction() {
     if (!player.alive || player.stun > 0) return;
@@ -6772,13 +6775,16 @@
         tone("cool");
         return;
       }
+      // Pressing again cancels a task in progress.
+      if (gunTurret.task) {
+        gunTurret.task = null;
+        gunTurret.timer = 0;
+        tone("cool");
+        return;
+      }
       if (gunTurret.carried) {
-        // Put it down beside you.
-        gunTurret.carried = false;
-        gunTurret.mounted = false;
-        gunTurret.x = player.x + (player.aimX || 0) * 2.2;
-        gunTurret.z = player.z + (player.aimZ || 1) * 2.2;
-        gunTurret.mesh.position.set(gunTurret.x, 0, gunTurret.z);
+        gunTurret.task = "putdown";
+        gunTurret.timer = 0;
         tone("cool");
         return;
       }
@@ -6790,11 +6796,9 @@
         tone("cool");
         return;
       }
-      if (dx * dx + dz * dz <= 5.5 * 5.5) {
-        // Slung on the back: no damage, protects the rear.
-        gunTurret.carried = true;
-        gunTurret.mounted = false;
-        player.invuln = Math.max(player.invuln, 0.3);
+      if (dx * dx + dz * dz <= GUN_RANGE * GUN_RANGE) {
+        gunTurret.task = "pickup";
+        gunTurret.timer = 0;
         tone("cool");
       }
       return;
@@ -6889,6 +6893,20 @@
     }
     g.position.set(player.x, 0, player.z);
     scene.add(g);
+    if (gunRing) scene.remove(gunRing);
+    gunRing = new THREE.Mesh(
+      new THREE.RingGeometry(GUN_RANGE - 0.16, GUN_RANGE, 56),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd95e,
+        transparent: true,
+        opacity: 0.32,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    gunRing.rotation.x = -Math.PI / 2;
+    gunRing.position.set(player.x, 0.06, player.z);
+    scene.add(gunRing);
     gunTurret = {
       x: player.x,
       z: player.z,
@@ -6898,6 +6916,8 @@
       cool: 0,
       mesh: g,
       cluster: cluster,
+      task: null,
+      timer: 0,
     };
     tone("summon");
   }
@@ -6955,6 +6975,43 @@
     }
     if (!gunTurret) return;
     const gt = gunTurret;
+    // Interaction ring follows the gun (and the player while it is carried).
+    if (gunRing) {
+      gunRing.position.set(gt.x, 0.06, gt.z);
+      gunRing.visible = !gt.mounted;
+      gunRing.material.opacity = 0.24 + 0.1 * Math.sin(time * 3);
+    }
+    if (gt.task) {
+      const far =
+        (player.x - gt.x) * (player.x - gt.x) +
+        (player.z - gt.z) * (player.z - gt.z);
+      const inRing = gt.carried || far <= GUN_RANGE * GUN_RANGE;
+      if (inRing) {
+        gt.timer += dt;
+        banner = {
+          text:
+            (gt.task === "putdown" ? "PLACING " : "PICKING UP ") +
+            Math.max(0, Math.ceil(GUN_TASK_TIME - gt.timer)) +
+            "s",
+          timer: 0.2,
+          color: "#ffd95e",
+        };
+        if (gt.timer >= GUN_TASK_TIME) {
+          gt.task = null;
+          gt.timer = 0;
+          if (!gt.carried) {
+            gt.carried = true; // pickup done
+          } else {
+            gt.carried = false; // putdown done
+            gt.x = player.x;
+            gt.z = player.z;
+            gt.mesh.position.set(gt.x, 0, gt.z);
+          }
+          player.invuln = Math.max(player.invuln, 0.3);
+          tone("cool");
+        }
+      }
+    }
     if (gt.mounted) {
       // Firing mode: turn with the cursor, no walking.
       gt.angle = Math.atan2(aimPoint.z - gt.z, aimPoint.x - gt.x);
@@ -13327,7 +13384,7 @@
     if (dungeonAmbush === 0) {
       if (!roomContains("d5", player.x, player.z)) return;
       dungeonAmbush = 1;
-      dungeonTimer = 5;
+      dungeonTimer = 20;
       sealAmbushGates(false);
       for (let k = 0; k < 5; k++) {
         const pt = ambushPoint();
