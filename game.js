@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r384";
+  const BUILD = "20261203r385";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -671,6 +671,11 @@
     { id: "laser", name: "LASER", desc: "RED AIM LINE" },
     { id: "barrel", name: "EXTENDED BARREL", desc: "+15% DAMAGE" },
     {
+      id: "heavybarrel",
+      name: "HEAVY BARREL",
+      desc: "0.15s COOLDOWN  ·  2x DAMAGE",
+    },
+    {
       id: "suppressor",
       name: "SUPPRESSOR",
       desc: "SHOTS NO LONGER ALERT ENEMIES FURTHER AWAY",
@@ -704,6 +709,7 @@
   WEAPON_ATTACHMENTS.gatling = [
     "laser",
     "barrel",
+    "heavybarrel",
     "flashlight",
     "suppressor",
   ];
@@ -726,6 +732,11 @@
   }
   function attachmentOn(weapon, id) {
     return !!(equippedAttach[weapon] && equippedAttach[weapon][id]);
+  }
+
+  function weaponFireRate(w) {
+    if (w && w.gatling && attachmentOn("gatling", "heavybarrel")) return 0.15;
+    return w ? w.fireRate : 0;
   }
 
   function hasAnyMod(weapon) {
@@ -8799,7 +8810,10 @@
         vx: dx * w.speed,
         vz: dz * w.speed,
         r: w.bulletR,
-        damage: w.damage,
+        damage:
+          w.gatling && attachmentOn("gatling", "heavybarrel")
+            ? w.damage * 2
+            : w.damage,
         life: w.life,
         sniper: w === WEAPONS.sniper,
         rail: rail,
@@ -10597,7 +10611,7 @@
     const ramp = rampageTime > 0;
     if (activeWeapon.burst) {
       if (player.cool > 0) return false;
-      player.cool = activeWeapon.fireRate * (ramp ? 0.5 : 1);
+      player.cool = weaponFireRate(activeWeapon) * (ramp ? 0.5 : 1);
       burstShots = activeWeapon.burst - 1;
       burstTimer = activeWeapon.burstDelay * (ramp ? 0.5 : 1);
       fireWeaponShot();
@@ -10618,7 +10632,7 @@
     }
     if (player.cool > 0) return false;
     if (!fireWeaponShot()) return false;
-    player.cool = activeWeapon.fireRate * (ramp ? 0.5 : 1);
+    player.cool = weaponFireRate(activeWeapon) * (ramp ? 0.5 : 1);
     return true;
   }
 
