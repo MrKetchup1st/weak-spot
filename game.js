@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r387";
+  const BUILD = "20261203r388";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6859,11 +6859,11 @@
     const cluster = new THREE.Group();
     cluster.position.set(0, 1.08, -1.5);
     const barrel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.13, 0.16, 3.4, 12),
+      new THREE.CylinderGeometry(0.1, 0.1, 4.6, 10),
       steelMat
     );
     barrel.rotation.x = Math.PI / 2;
-    barrel.position.z = -0.55;
+    barrel.position.z = -0.7;
     cluster.add(barrel);
     // Jacket: a wider sleeve with ring ribs.
     const jacket = new THREE.Mesh(
@@ -6881,16 +6881,9 @@
       rib.position.z = -0.45 + i * 0.4;
       cluster.add(rib);
     }
-    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.055, 6, 12), darkMat);
-    muzzle.position.z = -2.2;
+    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.045, 6, 12), darkMat);
+    muzzle.position.z = -2.75;
     cluster.add(muzzle);
-    const brake = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.2, 0.2, 0.28, 10),
-      darkMat
-    );
-    brake.rotation.x = Math.PI / 2;
-    brake.position.z = -2.3;
-    cluster.add(brake);
     // Braced tripod: three splayed legs plus feet and a central post.
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.75, 8), darkMat);
     post.position.y = 0.4;
