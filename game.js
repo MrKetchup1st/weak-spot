@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r395";
+  const BUILD = "20261203r396";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2602,10 +2602,14 @@
     } catch (err) {}
   }
   const SCRAMBLE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&@";
+  // The garbled text re-rolls a few times per second instead of every frame.
+  let scrambleTick = 0;
   function scramble(n) {
     let out = "";
+    let st = (scrambleTick * 2654435761 + 1013904223) >>> 0;
     for (let i = 0; i < n; i++) {
-      out += SCRAMBLE_CHARS[(Math.random() * SCRAMBLE_CHARS.length) | 0];
+      st = (Math.imul(st, 1664525) + 1013904223) >>> 0;
+      out += SCRAMBLE_CHARS[st % SCRAMBLE_CHARS.length];
     }
     return out;
   }
@@ -17006,9 +17010,11 @@
       drawEnemyGlyph(item.type, x + 52, y + ABILITY_ROW_H / 2);
 
       const known = hasLogbook(item.type);
-      // Without the logbook every label is static that shakes and reshuffles.
-      const jx = known ? 0 : (Math.random() - 0.5) * 6;
-      const jy = known ? 0 : (Math.random() - 0.5) * 6;
+      // Without the logbook every label is static that shakes and reshuffles,
+      // a few times a second rather than on every frame.
+      scrambleTick = Math.floor(time * 3);
+      const jx = known ? 0 : Math.sin(scrambleTick * 2.1) * 3;
+      const jy = known ? 0 : Math.cos(scrambleTick * 2.7) * 2.4;
       octx.textAlign = "left";
       octx.fillStyle = known ? C.text : "#8a7a84";
       octx.font = "bold 20px " + FONT;
