@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r402";
+  const BUILD = "20261203r403";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -7436,14 +7436,22 @@
     });
     apc = null;
     if (!boom) return;
-    // One second of mercy frames after the blast, and the blast stuns you.
+    // One second of mercy frames after the blast (no stun).
     player.invuln = Math.max(player.invuln, 1);
-    player.stun = Math.max(player.stun || 0, 1);
     spawnShockwave(x, z, R, 0xffb24a, 0.5);
     burst(x, 1, z, "#ffd95e", 10, 20, 24);
     burst(x, 1.2, z, "#ff8a3a", 8, 16, 20);
     tone("explode");
     spawnBurningWreck(x, z);
+    // Summoned minions caught in the blast are wiped out too.
+    for (let mi = minions.length - 1; mi >= 0; mi--) {
+      const m = minions[mi];
+      if (m.dead) continue;
+      const mdx = m.x - x;
+      const mdz = m.z - z;
+      if (mdx * mdx + mdz * mdz > R * R) continue;
+      damageMinion(m, 1e9);
+    }
     // One blast radius only: no extended knockback ring.
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
