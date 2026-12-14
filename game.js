@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r392";
+  const BUILD = "20261203r393";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -7014,6 +7014,22 @@
     }
     if (!gunTurret) return;
     const gt = gunTurret;
+    // Safety net: a lost turret is pulled back next to the player.
+    if (
+      Math.abs(gt.x) > HALF_W - 1 ||
+      Math.abs(gt.z) > HALF_D - 1 ||
+      !walkableAt(gt.x, gt.z)
+    ) {
+      for (let a = 0; a < 8; a++) {
+        const tx2 = player.x + Math.cos((a / 8) * TAU) * 2.2;
+        const tz2 = player.z + Math.sin((a / 8) * TAU) * 2.2;
+        if (!walkableAt(tx2, tz2) || circleWallHit(tx2, tz2, 1.2)) continue;
+        gt.x = tx2;
+        gt.z = tz2;
+        gt.mesh.position.set(gt.x, 0, gt.z);
+        break;
+      }
+    }
     // Interaction ring follows the gun (and the player while it is carried).
     if (gunRing) {
       gunRing.position.set(gt.x, 0.06, gt.z);
@@ -14021,6 +14037,24 @@
     updateEnergyCells(dt);
     updateFirePatches(dt);
     tickBossMusic();
+    // Safety net: a player who leaves the map is returned to the first room.
+    if (state === "playing" && player.alive) {
+      if (
+        Math.abs(player.x) > HALF_W - 0.5 ||
+        Math.abs(player.z) > HALF_D - 0.5 ||
+        !walkableAt(player.x, player.z)
+      ) {
+        const startRoom = ROOM_BY_ID["entry"] || ROOM_BY_ID["r1"];
+        if (startRoom) {
+          player.x = startRoom.x;
+          player.z = startRoom.z;
+          player.invuln = Math.max(player.invuln, 1);
+          burst(player.x, 1, player.z, "#bfe9ff", 6, 14, 10);
+          banner = { text: "BACK TO THE START", timer: 1.6, color: C.gold };
+          snapCamera();
+        }
+      }
+    }
     try {
       updateGunTurret(dt);
     } catch (err) {
