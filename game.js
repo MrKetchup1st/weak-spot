@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r399";
+  const BUILD = "20261203r400";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -7013,7 +7013,7 @@
       vx: Math.cos(a) * WEAPONS.rifle.speed,
       vz: Math.sin(a) * WEAPONS.rifle.speed,
       r: 0.16,
-      damage: 0.7,
+      damage: 1.5,
       life: 1.4,
       sniper: false,
       rail: false,
@@ -7106,7 +7106,7 @@
       const GUNA_R = 1.7;
       player.x = gt.x - Math.cos(gt.angle) * GUNA_R;
       player.z = gt.z - Math.sin(gt.angle) * GUNA_R;
-      player.invuln = Math.max(player.invuln, 0.15);
+      // Manning the gun gives no protection: you can be hit normally.
       gt.cool -= dt;
       const spinning = mouseDown && gt.cool <= 0.02;
       if (gt.cluster) {
@@ -7114,7 +7114,7 @@
         gt.cluster.position.z = -1.5 + (spinning ? 0.06 : 0);
       }
       if (mouseDown && gt.cool <= 0) {
-        gt.cool = 0.075; // 2x rifle rate
+        gt.cool = 0.12;
         gunBullet();
       }
     } else if (gt.carried) {
