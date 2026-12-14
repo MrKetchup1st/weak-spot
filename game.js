@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r400";
+  const BUILD = "20261203r401";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -5389,6 +5389,7 @@
     clearShardPickups();
     clearChests();
     clearLogbooks();
+    clearBurningWrecks();
     clearEnergyCells();
     clearFirePatches();
     clearMolotovs();
@@ -7372,6 +7373,56 @@
     tone("grenade");
   }
 
+  // Burning wreck left behind after an APC explodes.
+  const burningWrecks = [];
+
+  function spawnBurningWreck(x, z) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1.5, 2.5, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xff7a2a,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.07, z);
+    scene.add(ring);
+    burningWrecks.push({ x: x, z: z, t: 0, mesh: ring });
+  }
+
+  function clearBurningWrecks() {
+    for (let i = 0; i < burningWrecks.length; i++) scene.remove(burningWrecks[i].mesh);
+    burningWrecks.length = 0;
+  }
+
+  function updateBurningWrecks(dt) {
+    for (let i = burningWrecks.length - 1; i >= 0; i--) {
+      const w = burningWrecks[i];
+      w.t += dt;
+      if (w.t > 8) {
+        scene.remove(w.mesh);
+        burningWrecks.splice(i, 1);
+        continue;
+      }
+      w.mesh.material.opacity = 0.2 + 0.3 * Math.abs(Math.sin(w.t * 6));
+      w.mesh.scale.setScalar(1 + 0.06 * Math.sin(w.t * 9));
+      const a = Math.random() * TAU;
+      const rr = Math.random() * 2.3;
+      burst(
+        w.x + Math.cos(a) * rr,
+        0.4,
+        w.z + Math.sin(a) * rr,
+        Math.random() < 0.5 ? "#ff8a3a" : "#ffd95e",
+        1.6,
+        6,
+        4
+      );
+    }
+  }
+
   function destroyAPC(boom, blastR) {
     if (!apc) return;
     const R = blastR || 6;
@@ -7392,20 +7443,30 @@
     burst(x, 1, z, "#ffd95e", 10, 20, 24);
     burst(x, 1.2, z, "#ff8a3a", 8, 16, 20);
     tone("explode");
-    // Knockback reaches twice as far as the blast itself.
-    const KNOCK_R = R * 2;
+    spawnBurningWreck(x, z);
+    // One blast radius only: no extended knockback ring.
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.dead) continue;
       const dx = e.x - x;
       const dz = e.z - z;
       const d = Math.hypot(dx, dz);
-      if (d > KNOCK_R || d < 1e-3) continue;
-      if (d <= R) damageEnemyBody(e, 10, "fire");
-      // The shove stuns for a second and leaves them sluggish.
+      if (d > R || d < 1e-3) continue;
+      const boss = e.type === BOSS_TYPE || e.warlord;
+      if (boss) {
+        // Bosses take a flat 50; the blast never touches weak spots.
+        e.hp = Math.max(0, e.hp - 50);
+        if (e.hp <= 0) killEnemy(e);
+        else burst(e.x, 1.5, e.z, "#ffd95e", 5, 12, 10);
+      } else {
+        // Anything else caught in the blast is simply erased.
+        damageEnemyBody(e, 1e9, "shockwave");
+      }
+      if (e.dead) continue;
       e.stunT = Math.max(e.stunT || 0, 1);
       applySlow(e, 5, 0.5);
-      const push = (9 * (1 - d / KNOCK_R) + 2) * (d <= R ? 1 : 2);
+      // A small shove, only for things still standing inside the blast.
+      const push = 6 * (1 - d / R) + 1.5;
       let nx = clamp(e.x + (dx / d) * push, -HALF_W + e.r, HALF_W - e.r);
       let nz = clamp(e.z + (dz / d) * push, -HALF_D + e.r, HALF_D - e.r);
       if (circleWallHit(nx, nz, e.r)) {
@@ -14137,6 +14198,7 @@
       }
     }
     updateLogbooks(dt);
+    updateBurningWrecks(dt);
     try {
       updateGunTurret(dt);
     } catch (err) {
