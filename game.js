@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r389";
+  const BUILD = "20261203r390";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6840,9 +6840,20 @@
     const rearCap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.18), darkMat);
     rearCap.position.set(0, 1.15, 1.95);
     g.add(rearCap);
-    const feed = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.5), steelMat);
-    feed.position.set(-0.42, 1.22, 0.8);
+    // Ammo box on the right side, with a belt running up to the feed.
+    const feed = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.78), bodyMat);
+    feed.position.set(0.62, 1.02, 0.85);
     g.add(feed);
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.42), trimMat);
+    belt.position.set(0.42, 1.3, 0.85);
+    g.add(belt);
+    // Small shield on the left.
+    const sideShield = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 0.8), bodyMat);
+    sideShield.position.set(-0.62, 1.15, 0.8);
+    g.add(sideShield);
+    const shieldLip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.84), trimMat);
+    shieldLip.position.set(-0.62, 1.68, 0.8);
+    g.add(shieldLip);
     // Spade grips at the back.
     for (let gi = 0; gi < 2; gi++) {
       const grip = new THREE.Mesh(
@@ -6892,22 +6903,32 @@
     pintle.position.set(0, 0.82, 1.0);
     g.add(pintle);
     const legDirs = [
-      [0.68, -1.05],
-      [-0.68, -1.05],
-      [0, 1.35],
+      [0.7, -0.95],
+      [-0.7, -0.95],
+      [0, 1.3],
     ];
+    const legTop = new THREE.Vector3(0, 1.02, 1.0);
     for (let i = 0; i < legDirs.length; i++) {
       const lx = legDirs[i][0];
       const lz = legDirs[i][1];
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.0, 0.11), darkMat);
-      leg.position.set(lx * 0.5, 0.5, 1.0 + lz * 0.5);
-      leg.rotation.x = Math.atan2(lz, 0.95) * 0.55;
-      leg.rotation.z = -Math.atan2(lx, 0.95) * 0.55;
+      const legFoot = new THREE.Vector3(lx, 0.06, 1.0 + lz);
+      const dir = legFoot.clone().sub(legTop);
+      const len = dir.length();
+      const leg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, len, 0.1),
+        darkMat
+      );
+      leg.position.copy(legTop).add(legFoot).multiplyScalar(0.5);
+      leg.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        dir.clone().normalize()
+      );
       g.add(leg);
       const foot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.3), darkMat);
       foot.position.set(lx, 0.05, 1.0 + lz);
       g.add(foot);
     }
+    g.scale.setScalar(0.72);
     g.position.set(player.x, 0, player.z);
     scene.add(g);
     if (gunRing) scene.remove(gunRing);
@@ -7032,7 +7053,7 @@
       gt.angle = Math.atan2(aimPoint.z - gt.z, aimPoint.x - gt.x);
       gt.mesh.rotation.y = -gt.angle + Math.PI * 1.5;
       // The gunner swings around the tripod with the barrel.
-      const GUNA_R = 1.05;
+      const GUNA_R = 1.7;
       player.x = gt.x - Math.cos(gt.angle) * GUNA_R;
       player.z = gt.z - Math.sin(gt.angle) * GUNA_R;
       player.invuln = Math.max(player.invuln, 0.15);
