@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r388";
+  const BUILD = "20261203r389";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6829,74 +6829,83 @@
       color: 0xd8a33a,
       emissive: 0x2a1c04,
     });
-    // Housing with a tapered front block.
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.78, 1.15), bodyMat);
-    body.position.y = 0.98;
-    g.add(body);
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.5), bodyMat);
-    nose.position.set(0, 1.02, -0.75);
-    g.add(nose);
-    const ammo = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.5), steelMat);
-    ammo.position.set(0.82, 1.0, 0.1);
-    g.add(ammo);
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.5), darkMat);
-    handle.position.set(-0.55, 1.35, 0.35);
-    g.add(handle);
-    // Shield: two angled plates with a trim edge.
-    const shieldPlate = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.25, 0.14), bodyMat);
-    shieldPlate.position.set(0, 1.05, 0.8);
-    g.add(shieldPlate);
-    const shieldTrim = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.12, 0.16), trimMat);
-    shieldTrim.position.set(0, 1.62, 0.8);
-    g.add(shieldTrim);
-    const shieldSideL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.1, 0.5), bodyMat);
-    shieldSideL.position.set(-0.78, 1.05, 0.6);
-    g.add(shieldSideL);
-    const shieldSideR = shieldSideL.clone();
-    shieldSideR.position.x = 0.78;
-    g.add(shieldSideR);
-    // Single heavy barrel with a perforated cooling jacket (M2 style).
+    // M2-style heavy machine gun: boxy receiver, long slim barrel with a
+    // perforated jacket, spade grips, and a braced tripod.
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.56, 1.85), bodyMat);
+    receiver.position.set(0, 1.18, 0.95);
+    g.add(receiver);
+    const topCover = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, 1.25), steelMat);
+    topCover.position.set(0, 1.52, 0.85);
+    g.add(topCover);
+    const rearCap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.18), darkMat);
+    rearCap.position.set(0, 1.15, 1.95);
+    g.add(rearCap);
+    const feed = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.5), steelMat);
+    feed.position.set(-0.42, 1.22, 0.8);
+    g.add(feed);
+    // Spade grips at the back.
+    for (let gi = 0; gi < 2; gi++) {
+      const grip = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 0.42, 8),
+        darkMat
+      );
+      grip.position.set(gi === 0 ? -0.26 : 0.26, 1.02, 2.15);
+      grip.rotation.x = 0.5;
+      g.add(grip);
+    }
+    const gripBar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.07), darkMat);
+    gripBar.position.set(0, 1.2, 2.05);
+    g.add(gripBar);
+    const charge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.5), steelMat);
+    charge.position.set(0.4, 1.32, 1.3);
+    g.add(charge);
+
+    // Barrel assembly: long slim barrel, jacket with ring ribs, muzzle ring.
     const cluster = new THREE.Group();
-    cluster.position.set(0, 1.08, -1.5);
+    cluster.position.set(0, 1.18, -1.5);
     const barrel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.1, 0.1, 4.6, 10),
+      new THREE.CylinderGeometry(0.085, 0.085, 4.2, 10),
       steelMat
     );
     barrel.rotation.x = Math.PI / 2;
-    barrel.position.z = -0.7;
+    barrel.position.z = -0.85;
     cluster.add(barrel);
-    // Jacket: a wider sleeve with ring ribs.
     const jacket = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.22, 1.5, 10),
+      new THREE.CylinderGeometry(0.17, 0.17, 1.6, 10),
       darkMat
     );
     jacket.rotation.x = Math.PI / 2;
-    jacket.position.z = 0.15;
+    jacket.position.z = 0.45;
     cluster.add(jacket);
-    for (let i = 0; i < 4; i++) {
-      const rib = new THREE.Mesh(
-        new THREE.TorusGeometry(0.23, 0.035, 6, 12),
-        steelMat
-      );
-      rib.position.z = -0.45 + i * 0.4;
+    for (let i = 0; i < 5; i++) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.03, 6, 12), steelMat);
+      rib.position.z = -0.15 + i * 0.3;
       cluster.add(rib);
     }
-    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.045, 6, 12), darkMat);
-    muzzle.position.z = -2.75;
+    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.04, 6, 12), darkMat);
+    muzzle.position.z = -2.95;
     cluster.add(muzzle);
-    // Braced tripod: three splayed legs plus feet and a central post.
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.75, 8), darkMat);
-    post.position.y = 0.4;
-    g.add(post);
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + 0.4;
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.15, 0.13), darkMat);
-      leg.position.set(Math.cos(a) * 0.5, 0.5, Math.sin(a) * 0.5);
-      leg.rotation.z = Math.cos(a) * 0.32;
-      leg.rotation.x = Math.sin(a) * 0.32;
+    g.add(cluster);
+
+    // Tripod: pintle, two forward legs and one rear leg with feet.
+    const pintle = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.55, 8), darkMat);
+    pintle.position.set(0, 0.82, 1.0);
+    g.add(pintle);
+    const legDirs = [
+      [0.68, -1.05],
+      [-0.68, -1.05],
+      [0, 1.35],
+    ];
+    for (let i = 0; i < legDirs.length; i++) {
+      const lx = legDirs[i][0];
+      const lz = legDirs[i][1];
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.0, 0.11), darkMat);
+      leg.position.set(lx * 0.5, 0.5, 1.0 + lz * 0.5);
+      leg.rotation.x = Math.atan2(lz, 0.95) * 0.55;
+      leg.rotation.z = -Math.atan2(lx, 0.95) * 0.55;
       g.add(leg);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.34), darkMat);
-      foot.position.set(Math.cos(a) * 0.72, 0.06, Math.sin(a) * 0.72);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.3), darkMat);
+      foot.position.set(lx, 0.05, 1.0 + lz);
       g.add(foot);
     }
     g.position.set(player.x, 0, player.z);
