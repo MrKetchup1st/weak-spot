@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r396";
+  const BUILD = "20261203r397";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -762,6 +762,8 @@
   }
   function owns(kind, key) {
     if (kind === "weapon" && FREE_WEAPONS[key]) return true;
+    // NONE is the default ability: always unlocked.
+    if (kind === "ability" && key === "none") return true;
     const o = loadOwned();
     return !!(o[kind] && o[kind][key]);
   }
@@ -4068,7 +4070,9 @@
       const key = abilityRowAt(p.x, p.y);
       if (key) {
         const abilPrice =
-          key === "emergency" || key === "turretgun" ? 0 : ABILITY_PRICE;
+          key === "none" || key === "emergency" || key === "turretgun"
+            ? 0
+            : ABILITY_PRICE;
         if (!buyOwned("ability", key, abilPrice, "ABILITY")) return;
         selectedAbility = key;
         tone("cool");
