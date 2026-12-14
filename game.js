@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r393";
+  const BUILD = "20261203r394";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -13478,19 +13478,7 @@
   }
 
   function tryInteract() {
-    if (gunTurret && gunTurret.carried && !gunTurret.task) {
-      // Set the gun up where you stand and man it.
-      gunTurret.carried = false;
-      gunTurret.placed = false;
-      gunTurret.mounted = true;
-      gunTurret.x = player.x;
-      gunTurret.z = player.z;
-      gunTurret.mesh.rotation.set(0, 0, 0);
-      gunTurret.mesh.position.set(gunTurret.x, 0, gunTurret.z);
-      player.invuln = Math.max(player.invuln, 0.3);
-      tone("cool");
-      return true;
-    }
+    // While carrying the gun on your back you cannot man it (interact does nothing).
     if (gunInRange()) {
       // Man it: a placed gun stands back up where it lies.
       gunTurret.mounted = true;
