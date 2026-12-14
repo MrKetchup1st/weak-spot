@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r386";
+  const BUILD = "20261203r387";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6783,8 +6783,16 @@
         return;
       }
       if (gunTurret.carried) {
-        gunTurret.task = "putdown";
+        // Setting it down is instant: it just drops to the floor, inert.
+        gunTurret.carried = false;
+        gunTurret.placed = true;
+        gunTurret.task = null;
         gunTurret.timer = 0;
+        gunTurret.x = player.x;
+        gunTurret.z = player.z;
+        gunTurret.mesh.position.set(gunTurret.x, 0, gunTurret.z);
+        gunTurret.mesh.rotation.set(0.1, 0, 1.35);
+        player.invuln = Math.max(player.invuln, 0.3);
         tone("cool");
         return;
       }
