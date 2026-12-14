@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r401";
+  const BUILD = "20261203r402";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -15710,11 +15710,6 @@
     octx.fillStyle = C.gold;
     octx.font = "bold 18px " + FONT;
     octx.fillText("START", W / 2, sb.y + 26);
-    if (level2Unlocked) {
-      octx.fillStyle = "#ff9ae6";
-      octx.font = "bold 15px " + FONT;
-      octx.fillText("LEVEL 2  ·  THE DARK", W / 2, sb.y + sb.h + 30);
-    }
 
     // Build version, bottom right of the menu.
     octx.textAlign = "right";
