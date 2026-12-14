@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r397";
+  const BUILD = "20261203r398";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -17016,9 +17016,14 @@
       const known = hasLogbook(item.type);
       // Without the logbook every label is static that shakes and reshuffles,
       // a few times a second rather than on every frame.
-      scrambleTick = Math.floor(time * 3);
-      const jx = known ? 0 : Math.sin(scrambleTick * 2.1) * 3;
-      const jy = known ? 0 : Math.cos(scrambleTick * 2.7) * 2.4;
+      // A real clock keeps the scramble alive in menus too (game time pauses).
+      scrambleTick = Math.floor(performance.now() / 320);
+      const jrand = (n) => {
+        const v = Math.sin(scrambleTick * 12.9898 + n * 78.233) * 43758.5453;
+        return v - Math.floor(v);
+      };
+      const jx = known ? 0 : (jrand(1) - 0.5) * 9;
+      const jy = known ? 0 : (jrand(2) - 0.5) * 9;
       octx.textAlign = "left";
       octx.fillStyle = known ? C.text : "#8a7a84";
       octx.font = "bold 20px " + FONT;
