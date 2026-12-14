@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r394";
+  const BUILD = "20261203r395";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -2584,6 +2584,31 @@
   let shieldStunT = 0;
   let offhandShot = false;
   let selectedAbility = "none";
+
+  // Enemy logbooks: collected once, then the index entry is readable.
+  let logbooks = {};
+  try {
+    logbooks =
+      JSON.parse(localStorage.getItem("weakspot3d_logbooks") || "{}") || {};
+  } catch (err) {
+    logbooks = {};
+  }
+  function hasLogbook(type) {
+    return !!logbooks[type];
+  }
+  function saveLogbooks() {
+    try {
+      localStorage.setItem("weakspot3d_logbooks", JSON.stringify(logbooks));
+    } catch (err) {}
+  }
+  const SCRAMBLE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&@";
+  function scramble(n) {
+    let out = "";
+    for (let i = 0; i < n; i++) {
+      out += SCRAMBLE_CHARS[(Math.random() * SCRAMBLE_CHARS.length) | 0];
+    }
+    return out;
+  }
   let gatlingRev = 0;
   let gatlingRightHeld = false;
   let gatlingBloom = 0;
@@ -5355,6 +5380,7 @@
     arenaGateSummoned = false;
     clearShardPickups();
     clearChests();
+    clearLogbooks();
     clearEnergyCells();
     clearFirePatches();
     clearMolotovs();
@@ -10719,6 +10745,15 @@
   function killEnemy(e) {
     if (e.dead) return;
     e.dead = true;
+    // 0.01% logbook drop; bosses never drop one.
+    if (
+      e.type !== BOSS_TYPE &&
+      !e.warlord &&
+      !hasLogbook(e.type) &&
+      Math.random() < 0.0001
+    ) {
+      spawnLogbook(e.type, e.x, e.z);
+    }
     if (!cardsActive) {
       addScore(1);
       kills++;
@@ -13730,6 +13765,49 @@
   });
   const shardPickups = [];
 
+  const LOGBOOK_GEO = new THREE.BoxGeometry(0.5, 0.62, 0.16);
+  const LOGBOOK_MAT = new THREE.MeshLambertMaterial({
+    color: 0xffd95e,
+    emissive: 0x6a4a00,
+  });
+  const logbookDrops = [];
+
+  function spawnLogbook(type, x, z) {
+    const m = new THREE.Mesh(LOGBOOK_GEO, LOGBOOK_MAT);
+    m.position.set(x, 0.6, z);
+    m.rotation.y = Math.random() * TAU;
+    scene.add(m);
+    logbookDrops.push({ x: x, z: z, type: type, mesh: m, t: Math.random() * TAU });
+  }
+
+  function clearLogbooks() {
+    for (let i = 0; i < logbookDrops.length; i++) scene.remove(logbookDrops[i].mesh);
+    logbookDrops.length = 0;
+  }
+
+  function updateLogbooks(dt) {
+    for (let i = logbookDrops.length - 1; i >= 0; i--) {
+      const lb = logbookDrops[i];
+      lb.t += dt;
+      lb.mesh.position.y = 0.6 + Math.sin(lb.t * 2.6) * 0.1;
+      lb.mesh.rotation.y += dt * 2;
+      const dx = player.x - lb.x;
+      const dz = player.z - lb.z;
+      if (dx * dx + dz * dz > 1.4 * 1.4) continue;
+      logbooks[lb.type] = true;
+      saveLogbooks();
+      scene.remove(lb.mesh);
+      logbookDrops.splice(i, 1);
+      burst(lb.x, 0.8, lb.z, "#ffd95e", 6, 12, 10);
+      tone("cool");
+      banner = {
+        text: "LOGBOOK  ·  " + lb.type.toUpperCase(),
+        timer: 1.8,
+        color: C.gold,
+      };
+    }
+  }
+
   function spawnShardPickup(x, z) {
     const m = new THREE.Mesh(SHARD_GEM_GEO, SHARD_GEM_MAT);
     m.position.set(x, 0.55, z);
@@ -14043,6 +14121,7 @@
         }
       }
     }
+    updateLogbooks(dt);
     try {
       updateGunTurret(dt);
     } catch (err) {
@@ -16926,37 +17005,64 @@
 
       drawEnemyGlyph(item.type, x + 52, y + ABILITY_ROW_H / 2);
 
+      const known = hasLogbook(item.type);
+      // Without the logbook every label is static that shakes and reshuffles.
+      const jx = known ? 0 : (Math.random() - 0.5) * 6;
+      const jy = known ? 0 : (Math.random() - 0.5) * 6;
       octx.textAlign = "left";
-      octx.fillStyle = C.text;
+      octx.fillStyle = known ? C.text : "#8a7a84";
       octx.font = "bold 20px " + FONT;
-      octx.fillText(item.type.toUpperCase(), x + 96, y + 32);
+      octx.fillText(
+        known ? item.type.toUpperCase() : scramble(item.type.length + 2),
+        x + 96 + jx,
+        y + 32 + jy
+      );
 
-      octx.fillStyle = "#6fd0ff";
+      octx.fillStyle = known ? "#6fd0ff" : "#5a6a80";
       octx.font = "11px " + FONT;
-      octx.fillText(item.role, x + 96, y + 54);
+      octx.fillText(
+        known ? item.role : scramble(6),
+        x + 96 + jx,
+        y + 54 + jy
+      );
 
       octx.fillStyle = C.dim;
-      // A long description can be given as an array of lines to keep it inside
-      // the row instead of running past the box.
-      const descLines = Array.isArray(item.desc) ? item.desc : [item.desc];
-      if (descLines.length > 1) {
-        octx.font = "11px " + FONT;
-        for (let d = 0; d < descLines.length; d++) {
-          octx.fillText(descLines[d], x + 96, y + 68 + d * 14);
+      if (known) {
+        // A long description can be given as an array of lines to keep it inside
+        // the row instead of running past the box.
+        const descLines = Array.isArray(item.desc) ? item.desc : [item.desc];
+        if (descLines.length > 1) {
+          octx.font = "11px " + FONT;
+          for (let d = 0; d < descLines.length; d++) {
+            octx.fillText(descLines[d], x + 96, y + 68 + d * 14);
+          }
+        } else {
+          octx.font = "12px " + FONT;
+          octx.fillText(descLines[0], x + 96, y + 76);
         }
       } else {
         octx.font = "12px " + FONT;
-        octx.fillText(descLines[0], x + 96, y + 76);
+        octx.fillStyle = "#6a5a66";
+        octx.fillText(scramble(32), x + 96 + jx, y + 72 + jy);
+        octx.fillText(scramble(26), x + 96 + jx, y + 86 + jy);
       }
 
       octx.textAlign = "right";
-      octx.fillStyle = "#9fb0c6";
+      octx.fillStyle = known ? "#9fb0c6" : "#4a5a6e";
       octx.font = "12px " + FONT;
-      octx.fillText("HP " + t.hp, x + ABILITY_ROW_W - 28, y + 32);
+      octx.fillText(
+        known ? "HP " + t.hp : "HP " + scramble(3),
+        x + ABILITY_ROW_W - 28 + jx * 0.5,
+        y + 32 + jy
+      );
 
       octx.fillStyle = C.dim;
       octx.font = "11px " + FONT;
-      octx.fillText("SPEED " + t.speed.toFixed(1), x + ABILITY_ROW_W - 28, y + 54);
+      octx.fillText(
+        known ? "SPEED " + t.speed.toFixed(1) : scramble(11),
+        x + ABILITY_ROW_W - 28 + jx * 0.5,
+        y + 54 + jy
+      );
 
       let resist = "";
       if (item.type === "shield") {
@@ -16973,6 +17079,7 @@
         }
         resist = parts.join("  ");
       }
+      if (!known) resist = scramble(13);
       if (resist) octx.fillText(resist, x + ABILITY_ROW_W - 28, y + 76);
       octx.textAlign = "left";
     }
