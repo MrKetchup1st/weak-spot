@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r398";
+  const BUILD = "20261203r399";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -7372,8 +7372,9 @@
     tone("grenade");
   }
 
-  function destroyAPC(boom) {
+  function destroyAPC(boom, blastR) {
     if (!apc) return;
+    const R = blastR || 6;
     const x = apc.x;
     const z = apc.z;
     scene.remove(apc.group);
@@ -7387,12 +7388,12 @@
     // One second of mercy frames after the blast, and the blast stuns you.
     player.invuln = Math.max(player.invuln, 1);
     player.stun = Math.max(player.stun || 0, 1);
-    spawnShockwave(x, z, 6, 0xffb24a, 0.5);
+    spawnShockwave(x, z, R, 0xffb24a, 0.5);
     burst(x, 1, z, "#ffd95e", 10, 20, 24);
     burst(x, 1.2, z, "#ff8a3a", 8, 16, 20);
     tone("explode");
     // Knockback reaches twice as far as the blast itself.
-    const KNOCK_R = 12;
+    const KNOCK_R = R * 2;
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.dead) continue;
@@ -7400,11 +7401,11 @@
       const dz = e.z - z;
       const d = Math.hypot(dx, dz);
       if (d > KNOCK_R || d < 1e-3) continue;
-      if (d <= 6) damageEnemyBody(e, 10, "fire");
+      if (d <= R) damageEnemyBody(e, 10, "fire");
       // The shove stuns for a second and leaves them sluggish.
       e.stunT = Math.max(e.stunT || 0, 1);
       applySlow(e, 5, 0.5);
-      const push = (9 * (1 - d / KNOCK_R) + 2) * (d <= 6 ? 1 : 2);
+      const push = (9 * (1 - d / KNOCK_R) + 2) * (d <= R ? 1 : 2);
       let nx = clamp(e.x + (dx / d) * push, -HALF_W + e.r, HALF_W - e.r);
       let nz = clamp(e.z + (dz / d) * push, -HALF_D + e.r, HALF_D - e.r);
       if (circleWallHit(nx, nz, e.r)) {
@@ -7466,21 +7467,27 @@
     if (apc.mounted) {
       apc.life -= dt;
       if (apc.life <= 0) {
-        // Out of fuel: it stops dead, can't shoot, and is just cover now.
+        // Out of fuel: the player is thrown clear and the APC detonates with a
+        // blast five times the grenade launcher's radius.
         apc.mounted = false;
-        apc.dead = true;
         apc.speed = 0;
-        let px = apc.x - Math.cos(apc.angle) * 2.8;
-        let pz = apc.z - Math.sin(apc.angle) * 2.8;
-        if (circleWallHit(px, pz, player.r)) {
-          px = apc.x;
-          pz = apc.z;
+        let px = apc.x - Math.cos(apc.angle) * 7.5;
+        let pz = apc.z - Math.sin(apc.angle) * 7.5;
+        if (circleWallHit(px, pz, player.r) || !walkableAt(px, pz)) {
+          for (let a = 0; a < 8; a++) {
+            const tx2 = apc.x + Math.cos((a / 8) * TAU) * 7.5;
+            const tz2 = apc.z + Math.sin((a / 8) * TAU) * 7.5;
+            if (walkableAt(tx2, tz2) && !circleWallHit(tx2, tz2, player.r)) {
+              px = tx2;
+              pz = tz2;
+              break;
+            }
+          }
         }
         player.x = px;
         player.z = pz;
-        player.invuln = Math.max(player.invuln, 0.4);
         banner = { text: "APC OUT OF FUEL", timer: 1.6, color: "#ff8a8a" };
-        tone("hurt");
+        destroyAPC(true, WEAPONS.grenade.grenadeRadius * 5);
         return;
       }
     }
