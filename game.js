@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r385";
+  const BUILD = "20261203r386";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -671,11 +671,6 @@
     { id: "laser", name: "LASER", desc: "RED AIM LINE" },
     { id: "barrel", name: "EXTENDED BARREL", desc: "+15% DAMAGE" },
     {
-      id: "heavybarrel",
-      name: "HEAVY BARREL",
-      desc: "0.15s COOLDOWN  ·  2x DAMAGE",
-    },
-    {
       id: "suppressor",
       name: "SUPPRESSOR",
       desc: "SHOTS NO LONGER ALERT ENEMIES FURTHER AWAY",
@@ -709,7 +704,6 @@
   WEAPON_ATTACHMENTS.gatling = [
     "laser",
     "barrel",
-    "heavybarrel",
     "flashlight",
     "suppressor",
   ];
@@ -732,11 +726,6 @@
   }
   function attachmentOn(weapon, id) {
     return !!(equippedAttach[weapon] && equippedAttach[weapon][id]);
-  }
-
-  function weaponFireRate(w) {
-    if (w && w.gatling && attachmentOn("gatling", "heavybarrel")) return 0.15;
-    return w ? w.fireRate : 0;
   }
 
   function hasAnyMod(weapon) {
@@ -6862,11 +6851,11 @@
     const cluster = new THREE.Group();
     cluster.position.set(0, 1.08, -1.5);
     const barrel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.1, 0.1, 2.9, 10),
+      new THREE.CylinderGeometry(0.13, 0.16, 3.4, 12),
       steelMat
     );
     barrel.rotation.x = Math.PI / 2;
-    barrel.position.z = -0.15;
+    barrel.position.z = -0.55;
     cluster.add(barrel);
     // Jacket: a wider sleeve with ring ribs.
     const jacket = new THREE.Mesh(
@@ -6884,9 +6873,16 @@
       rib.position.z = -0.45 + i * 0.4;
       cluster.add(rib);
     }
-    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.045, 6, 12), darkMat);
-    muzzle.position.z = -1.55;
+    const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.055, 6, 12), darkMat);
+    muzzle.position.z = -2.2;
     cluster.add(muzzle);
+    const brake = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.2, 0.28, 10),
+      darkMat
+    );
+    brake.rotation.x = Math.PI / 2;
+    brake.position.z = -2.3;
+    cluster.add(brake);
     // Braced tripod: three splayed legs plus feet and a central post.
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.75, 8), darkMat);
     post.position.y = 0.4;
@@ -8810,10 +8806,7 @@
         vx: dx * w.speed,
         vz: dz * w.speed,
         r: w.bulletR,
-        damage:
-          w.gatling && attachmentOn("gatling", "heavybarrel")
-            ? w.damage * 2
-            : w.damage,
+        damage: w.damage,
         life: w.life,
         sniper: w === WEAPONS.sniper,
         rail: rail,
@@ -10611,7 +10604,7 @@
     const ramp = rampageTime > 0;
     if (activeWeapon.burst) {
       if (player.cool > 0) return false;
-      player.cool = weaponFireRate(activeWeapon) * (ramp ? 0.5 : 1);
+      player.cool = activeWeapon.fireRate * (ramp ? 0.5 : 1);
       burstShots = activeWeapon.burst - 1;
       burstTimer = activeWeapon.burstDelay * (ramp ? 0.5 : 1);
       fireWeaponShot();
@@ -10632,7 +10625,7 @@
     }
     if (player.cool > 0) return false;
     if (!fireWeaponShot()) return false;
-    player.cool = weaponFireRate(activeWeapon) * (ramp ? 0.5 : 1);
+    player.cool = activeWeapon.fireRate * (ramp ? 0.5 : 1);
     return true;
   }
 
