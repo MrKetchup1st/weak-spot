@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r404";
+  const BUILD = "20261203r405";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -6993,6 +6993,7 @@
       task: null,
       timer: 0,
       placed: false,
+      recoil: 0,
     };
     tone("summon");
   }
@@ -7111,12 +7112,16 @@
       // Manning the gun gives no protection: you can be hit normally.
       gt.cool -= dt;
       const spinning = mouseDown && gt.cool <= 0.02;
+      // Recoil: the barrel slides back on each shot, then springs forward.
+      gt.recoil = Math.max(0, (gt.recoil || 0) - dt * 7);
       if (gt.cluster) {
         gt.cluster.rotation.z = 0;
-        gt.cluster.position.z = -1.5 + (spinning ? 0.06 : 0);
+        const kick = gt.recoil * 0.34;
+        gt.cluster.position.z = -1.5 + kick + (spinning ? 0.02 : 0);
       }
       if (mouseDown && gt.cool <= 0) {
         gt.cool = 0.12;
+        gt.recoil = 1;
         gunBullet();
       }
     } else if (gt.carried) {
