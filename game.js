@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r407";
+  const BUILD = "20261203r408";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -17876,7 +17876,7 @@
       const lit =
         attachmentOn(selectedWeapon, "flashlight") ||
         attachmentOn(selectedWeapon, "laser");
-      const radius = lit ? 50 : 20;
+      const radius = lit ? 100 : 50;
       const g = octx.createRadialGradient(c.x, c.y, radius * 0.55, c.x, c.y, radius);
       g.addColorStop(0, "rgba(0,0,0,0)");
       g.addColorStop(1, "rgba(0,0,0,0.96)");
