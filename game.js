@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r403";
+  const BUILD = "20261203r404";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -5390,6 +5390,7 @@
     clearChests();
     clearLogbooks();
     clearBurningWrecks();
+    clearAPCWrecks();
     clearEnergyCells();
     clearFirePatches();
     clearMolotovs();
@@ -7423,12 +7424,35 @@
     }
   }
 
+  const apcWrecks = [];
+
+  function blackenAPC(group) {
+    group.traverse((o) => {
+      if (o.isMesh && o.material) {
+        if (o.material.color) o.material.color.setHex(0x151515);
+        if (o.material.emissive) o.material.emissive.setHex(0x000000);
+        if (o.material.map) {
+          o.material.map = null;
+          o.material.needsUpdate = true;
+        }
+      }
+    });
+  }
+
+  function clearAPCWrecks() {
+    for (let i = 0; i < apcWrecks.length; i++) scene.remove(apcWrecks[i]);
+    apcWrecks.length = 0;
+  }
+
   function destroyAPC(boom, blastR) {
     if (!apc) return;
     const R = blastR || 6;
     const x = apc.x;
     const z = apc.z;
-    scene.remove(apc.group);
+    if (apc.chute) apc.chute.visible = false;
+    // Keep the hull in the world as a burnt-out wreck.
+    blackenAPC(apc.group);
+    apcWrecks.push(apc.group);
     scene.remove(apc.shadow);
     scene.remove(apc.planeShadow);
     apc.planeShadow.traverse((o) => {
