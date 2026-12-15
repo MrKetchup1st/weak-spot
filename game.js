@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r408";
+  const BUILD = "20261203r409";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -828,6 +828,11 @@
   overlay.width = W;
   overlay.height = H;
   const octx = overlay.getContext("2d");
+  // Level-2 darkness is composed offscreen so the lights can cut soft holes.
+  const darkCv = document.createElement("canvas");
+  darkCv.width = W;
+  darkCv.height = H;
+  const darkCtx = darkCv.getContext("2d");
 
   function showFatal(msg) {
     octx.fillStyle = "#0b0f16";
@@ -17873,15 +17878,62 @@
 
     if (level2 && (state === "playing" || state === "dead") && !paused) {
       const c = projectTo(player.x, 0.6, player.z);
-      const lit =
-        attachmentOn(selectedWeapon, "flashlight") ||
-        attachmentOn(selectedWeapon, "laser");
-      const radius = lit ? 100 : 50;
-      const g = octx.createRadialGradient(c.x, c.y, radius * 0.55, c.x, c.y, radius);
-      g.addColorStop(0, "rgba(0,0,0,0)");
-      g.addColorStop(1, "rgba(0,0,0,0.96)");
-      octx.fillStyle = g;
-      octx.fillRect(0, 0, W, H);
+      const hasFlash = attachmentOn(selectedWeapon, "flashlight");
+      darkCtx.globalCompositeOperation = "source-over";
+      darkCtx.clearRect(0, 0, W, H);
+      darkCtx.fillStyle = "rgba(0,0,0,0.96)";
+      darkCtx.fillRect(0, 0, W, H);
+      darkCtx.globalCompositeOperation = "destination-out";
+      // Base sight: a 50px pocket around the player in every direction.
+      const baseR = 50;
+      const g = darkCtx.createRadialGradient(c.x, c.y, baseR * 0.45, c.x, c.y, baseR);
+      g.addColorStop(0, "rgba(0,0,0,1)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      darkCtx.fillStyle = g;
+      darkCtx.beginPath();
+      darkCtx.arc(c.x, c.y, baseR, 0, TAU);
+      darkCtx.fill();
+      if (hasFlash) {
+        // Flashlight: only a 60 degree cone reaches 150, not the sides.
+        const md = mouseScreen();
+        const ang = Math.atan2(md.y - c.y, md.x - c.x);
+        const half = Math.PI / 6;
+        const R = 150;
+        const cg = darkCtx.createRadialGradient(c.x, c.y, 10, c.x, c.y, R);
+        cg.addColorStop(0, "rgba(0,0,0,0.95)");
+        cg.addColorStop(0.72, "rgba(0,0,0,0.5)");
+        cg.addColorStop(1, "rgba(0,0,0,0)");
+        darkCtx.fillStyle = cg;
+        darkCtx.beginPath();
+        darkCtx.moveTo(c.x, c.y);
+        darkCtx.arc(c.x, c.y, R, ang - half, ang + half);
+        darkCtx.closePath();
+        darkCtx.fill();
+      }
+      darkCtx.globalCompositeOperation = "source-over";
+      octx.drawImage(darkCv, 0, 0);
+    }
+
+    // Laser attachment: a red sight line from the player to the cursor.
+    if (
+      state === "playing" &&
+      !paused &&
+      player.alive &&
+      attachmentOn(selectedWeapon, "laser")
+    ) {
+      const c = projectTo(player.x, 0.6, player.z);
+      const md = mouseScreen();
+      octx.save();
+      octx.lineCap = "round";
+      octx.shadowColor = "rgba(255,40,30,0.8)";
+      octx.shadowBlur = 6;
+      octx.strokeStyle = "rgba(255,70,55,0.85)";
+      octx.lineWidth = 2;
+      octx.beginPath();
+      octx.moveTo(c.x, c.y);
+      octx.lineTo(md.x, md.y);
+      octx.stroke();
+      octx.restore();
     }
 
     if (screenFlash > 0) {
