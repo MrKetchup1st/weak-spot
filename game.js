@@ -19,7 +19,7 @@
   const ENEMY_SCALE = 0.8;
   const ENEMY_SPEED_SCALE = 0.85;
   const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-  const BUILD = "20261203r409";
+  const BUILD = "20261203r410";
 
   // Wave-15 boss ("boss1"). Deliberately absent from ENEMY_INDEX; it is
   // summoned by startWave(15) or by typing its id into the sandbox console.
@@ -7302,20 +7302,6 @@
     g.position.set(player.x, 26, player.z);
     g.visible = false;
     scene.add(g);
-    // Ground shadow for the APC itself (a soft blob, not an airplane).
-    const shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(2.7, 20),
-      new THREE.MeshBasicMaterial({
-        color: 0x000000,
-        transparent: true,
-        opacity: 0.34,
-        depthWrite: false,
-      })
-    );
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.set(player.x, 0.05, player.z);
-    shadow.visible = false;
-    scene.add(shadow);
     // The transport flyover uses the same airplane shadow as the airstrike.
     const planeShadowApc = planeShadow.clone(true);
     const planeShadowApcMat = planeShadowMat.clone();
@@ -7332,7 +7318,6 @@
       turret: turretGroup,
       turretAng: 0,
       chute: chute,
-      shadow: shadow,
       planeShadow: planeShadowApc,
       x: player.x,
       z: player.z,
@@ -7463,7 +7448,6 @@
     // Keep the hull in the world as a burnt-out wreck.
     blackenAPC(apc.group);
     apcWrecks.push(apc.group);
-    scene.remove(apc.shadow);
     scene.remove(apc.planeShadow);
     apc.planeShadow.traverse((o) => {
       if (o.isMesh && o.material) o.material.dispose();
@@ -7526,7 +7510,6 @@
     if (apc.phase === 0) {
       apc.drop += dt / 2.6;
       const k = Math.min(1, apc.drop);
-      apc.shadow.visible = false;
       apc.planeShadow.visible = true;
       apc.planeShadow.position.set(
         apc.sx + (apc.startX - apc.sx) * k,
@@ -7553,9 +7536,6 @@
       // shadow stays on screen for the whole drop instead of vanishing.
       apc.planeShadow.position.x += apc.planeDx * apc.planeSpeed * dt;
       apc.planeShadow.position.z += apc.planeDz * apc.planeSpeed * dt;
-      apc.shadow.visible = true;
-      apc.shadow.position.set(apc.x, 0.05, apc.z);
-      apc.shadow.scale.setScalar(0.7 + 0.3 * k);
       if (k >= 1) {
         apc.planeShadow.visible = false;
         apc.phase = 2;
@@ -7654,8 +7634,6 @@
     apc.z = clamp(apc.z, -HALF_D + 1.8, HALF_D - 1.8);
     apc.group.position.set(apc.x, 0, apc.z);
     apc.group.rotation.y = -apc.angle + Math.PI * 1.5; // body faces 180 further
-    apc.shadow.rotation.y = -apc.angle;
-    apc.shadow.position.set(apc.x, 0.05, apc.z);
     if (apc.mounted) {
       player.x = apc.x;
       player.z = apc.z;
